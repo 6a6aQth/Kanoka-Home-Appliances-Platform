@@ -1,0 +1,27 @@
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { products } from "@/lib/data";
+import ProductCard from "@/components/product/ProductCard";
+
+export default function FeaturedProducts() {
+  const featured = products.filter((p) => p.featured).slice(0, 4);
+
+  return (
+    <section className="mx-auto max-w-7xl px-6 py-24 lg:px-10">
+      <div className="mb-12 flex items-end justify-between">
+        <div>
+          <p className="eyebrow text-gold-600">Editor's Selection</p>
+          <h2 className="mt-3 font-display text-3xl text-indigo-950 sm:text-4xl">Featured this month</h2>
+        </div>
+        <Link href="/products" className="hidden items-center gap-1.5 text-sm font-medium text-indigo-950 hover:text-gold-600 sm:flex">
+          View all <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
+      <div className="grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
+        {featured.map((p) => (
+          <ProductCard key={p.id} product={p} />
+        ))}
+      </div>
+    </section>
+  );
+}

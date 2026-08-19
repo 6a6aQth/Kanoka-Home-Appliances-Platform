@@ -1,0 +1,68 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Phone, MapPin } from "lucide-react";
+import { deliveryStations } from "@/lib/data";
+
+export default function Footer() {
+  const pathname = usePathname();
+  if (pathname?.startsWith("/dashboard")) return null;
+
+  return (
+    <footer className="border-t border-indigo-950/10 bg-indigo-950 text-ivory">
+      <div className="mx-auto max-w-7xl px-6 py-16 lg:px-10">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
+          <div>
+            <span className="font-display text-xl tracking-wide text-ivory">KANOKA</span>
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-ivory/60">
+              Home appliances, delivered across Malawi. A division of Kanoka Group — trusted quality
+              in every dimension of modern living.
+            </p>
+            <a href="tel:+265984424735" className="mt-5 inline-flex items-center gap-2 text-sm text-gold-300">
+              <Phone className="h-3.5 w-3.5" /> +265 (0) 984 424 735
+            </a>
+          </div>
+
+          <div>
+            <p className="eyebrow text-gold-400/80">Showroom</p>
+            <ul className="mt-4 space-y-2.5 text-sm text-ivory/70">
+              <li><Link href="/products?category=Washing+Machines" className="hover:text-gold-300">Washing Machines</Link></li>
+              <li><Link href="/products?category=Televisions" className="hover:text-gold-300">Televisions</Link></li>
+              <li><Link href="/products?category=Microwaves" className="hover:text-gold-300">Microwaves</Link></li>
+              <li><Link href="/products?category=Refrigerators" className="hover:text-gold-300">Refrigerators</Link></li>
+              <li><Link href="/products?category=Cookers" className="hover:text-gold-300">Cookers</Link></li>
+              <li><Link href="/bundles" className="hover:text-gold-300">Smart Bundles</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <p className="eyebrow text-gold-400/80">Company</p>
+            <ul className="mt-4 space-y-2.5 text-sm text-ivory/70">
+              <li><Link href="/delivery" className="hover:text-gold-300">Delivery Network</Link></li>
+              <li><Link href="/warranty" className="hover:text-gold-300">Warranty Registration</Link></li>
+              <li><Link href="/login" className="hover:text-gold-300">My Account</Link></li>
+              <li><Link href="/dashboard" className="hover:text-gold-300">Admin Dashboard</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <p className="eyebrow text-gold-400/80">Delivery Districts</p>
+            <ul className="mt-4 space-y-2 text-sm text-ivory/70">
+              {deliveryStations.map((s) => (
+                <li key={s.district} className="flex items-center gap-2">
+                  <MapPin className="h-3.5 w-3.5 text-gold-400/70" /> {s.district}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-16 flex flex-col items-center justify-between gap-4 border-t border-ivory/10 pt-8 text-xs text-ivory/40 sm:flex-row">
+          <span>© 2026 Kanoka Group. All rights reserved.</span>
+          <span>Est. 2026 · Lilongwe, Malawi</span>
+        </div>
+      </div>
+    </footer>
+  );
+}

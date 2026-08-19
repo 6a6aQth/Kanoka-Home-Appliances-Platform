@@ -1,0 +1,62 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #F7F4EC;
+  color: #100B24;
+}
+
+::selection {
+  background-color: #B89A59;
+  color: #0A0630;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid #B89A59;
+  outline-offset: 3px;
+}
+
+.woven-pattern {
+  background-image: repeating-linear-gradient(
+      45deg,
+      rgba(184, 154, 89, 0.10) 0px,
+      rgba(184, 154, 89, 0.10) 2px,
+      transparent 2px,
+      transparent 14px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(247, 244, 236, 0.06) 0px,
+      rgba(247, 244, 236, 0.06) 2px,
+      transparent 2px,
+      transparent 14px
+    );
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

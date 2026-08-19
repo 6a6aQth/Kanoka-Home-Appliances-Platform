@@ -1,0 +1,115 @@
+"use client";
+
+import Link from "next/link";
+import Image from "next/image";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { Heart, ShoppingBag, User, Menu, X, Search } from "lucide-react";
+import { useCart } from "@/context/CartContext";
+import { useWishlist } from "@/context/WishlistContext";
+import { useAuth } from "@/context/AuthContext";
+
+const links = [
+  { href: "/products", label: "Showroom" },
+  { href: "/bundles", label: "Bundles" },
+  { href: "/delivery", label: "Delivery" },
+  { href: "/warranty", label: "Warranty" },
+];
+
+export default function Navbar() {
+  const pathname = usePathname();
+  const { itemCount } = useCart();
+  const { items } = useWishlist();
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+
+  if (pathname?.startsWith("/dashboard")) return null;
+
+  return (
+    <header className="sticky top-0 z-50 border-b border-indigo-950/10 bg-ivory/90 backdrop-blur-md">
+      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6 lg:px-10">
+        <Link href="/" className="flex items-center gap-3">
+          <Image
+            src="/Actual Logo.png"
+            alt="Kanoka Logo"
+            width={340}
+            height={96}
+            className="h-24 w-auto ml-4 object-contain"
+            priority
+          />
+        </Link>
+
+        <nav className="hidden items-center gap-9 lg:flex">
+          {links.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              className={`text-sm tracking-wide transition hover:text-gold-600 ${pathname === l.href ? "text-indigo-950 font-medium" : "text-indigo-950/60"
+                }`}
+            >
+              {l.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-2">
+          <button aria-label="Search catalogue" className="hidden h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5 md:flex">
+            <Search className="h-4.5 w-4.5" />
+          </button>
+          <Link
+            href="/login"
+            aria-label="Account"
+            className="hidden h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5 md:flex"
+          >
+            <User className="h-4.5 w-4.5" />
+            {user && <span className="sr-only">Signed in as {user.name}</span>}
+          </Link>
+          <Link
+            href="/wishlist"
+            aria-label="Wishlist"
+            className="relative flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5"
+          >
+            <Heart className="h-4.5 w-4.5" />
+            {items.length > 0 && (
+              <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rust text-[0.6rem] text-ivory">
+                {items.length}
+              </span>
+            )}
+          </Link>
+          <Link
+            href="/cart"
+            aria-label="Cart"
+            className="relative flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5"
+          >
+            <ShoppingBag className="h-4.5 w-4.5" />
+            {itemCount > 0 && (
+              <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-gold-500 text-[0.6rem] text-indigo-950">
+                {itemCount}
+              </span>
+            )}
+          </Link>
+          <button
+            aria-label="Open menu"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 lg:hidden"
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
+      </div>
+
+      {open && (
+        <nav className="flex flex-col gap-1 border-t border-indigo-950/10 bg-ivory px-6 py-4 lg:hidden">
+          {links.map((l) => (
+            <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-sm text-indigo-950/80 hover:bg-indigo-950/5">
+              {l.label}
+            </Link>
+          ))}
+          <Link href="/login" onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-sm text-indigo-950/80 hover:bg-indigo-950/5">
+            Account
+          </Link>
+        </nav>
+      )}
+    </header>
+  );
+}
