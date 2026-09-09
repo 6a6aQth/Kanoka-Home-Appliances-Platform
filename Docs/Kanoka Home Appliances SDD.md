@@ -3,7 +3,7 @@
 **Last Updated:** 22 August 2026
 **Version:** v1.1 (Reconciled with prototype audit)
 **Owner / Solo Dev:** MidasCreed Technologies
-**Framework:** M.A.S.T.E.R. (Model → Architecture → Scale → Tradeoffs → Execution → Resilience)
+**Framework:** M.A.S.T.E.R. (Model → Architecture → Scale → Tradeoffs → Execution → Resilience )
 
 **Brief Project Description:**
 A digital showroom and e-commerce platform for Kanoka Group's Home Appliances division. Customers browse a full product catalogue (washing machines, TVs, microwaves, refrigerators, cookers), buy individually or via curated bundles, pay online, track warranty, and leave reviews. Admin staff manage stock, orders and the catalogue from a dashboard.
