@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   date,
@@ -9,6 +9,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -28,16 +29,27 @@ export type SpecEntry = { label: string; value: string };
 
 /**
  * `users` not `user` — USER is a reserved Postgres word.
- * Neon Auth upsert (2.3) will write this table; 1.0 only creates it.
+ * `district` is not in the SDD v1.1 ERD; required by 2.4 / 4.6 (signup + checkout).
+ * `password_hash` is only set on the single admin row (password-only /dashboard login).
  */
-export const users = pgTable("users", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  email: text("email").notNull().unique(),
-  name: text("name").notNull(),
-  authProvider: text("auth_provider").notNull(),
-  role: userRoleEnum("role").notNull().default("customer"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull().unique(),
+    name: text("name").notNull(),
+    authProvider: text("auth_provider").notNull(),
+    role: userRoleEnum("role").notNull().default("customer"),
+    district: text("district"),
+    passwordHash: text("password_hash"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("users_single_admin")
+      .on(table.role)
+      .where(sql`${table.role} = 'admin'`),
+  ]
+);
 
 export const categories = pgTable("category", {
   id: uuid("id").primaryKey().defaultRandom(),

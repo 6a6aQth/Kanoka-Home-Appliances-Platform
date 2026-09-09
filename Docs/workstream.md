@@ -7,6 +7,7 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 - 9 September 2026 — Initial roadmap generated (11 parent tasks, against SDD v1.1)
 - 9 September 2026 — 1.0 Platform Foundation applied to Neon (migrate + seed). See capsule log for WSL2 IPv6 / Happy Eyeballs gotcha.
+- 9 September 2026 — 2.0 Authentication: single admin (password-only at `/dashboard`); customers via Neon Auth + Google. See capsule log.
 
 ---
 
@@ -28,13 +29,13 @@ The prototype has no database, ORM, or env contract. Everything below is require
 
 Login/signup UI exists but `AuthContext` accepts any email, ignores passwords, hardcodes district `Lilongwe`, and has no `role`. `/dashboard` is publicly reachable.
 
-- [ ] 2.1 Enable Neon Auth (Stack Auth) with email/password against the Neon project already named in the SDD.
-- [ ] 2.2 Enable Google as the social login provider (SDD default for Malawi). Other providers stay out of scope until the SDD says otherwise.
-- [ ] 2.3 On first sign-in, upsert `USER` with `email`, `name`, `auth_provider`, `role` (`customer` | `admin`), and `created_at`. Provide a documented way to grant the first `admin` role (SQL or env allowlist) — do not leave every user as customer with an ungated dashboard.
-- [ ] 2.4 Replace simulated `AuthContext.signIn` with the real Neon Auth session. Signup must persist the selected delivery district onto the user (the current `<select>` is unused).
-- [ ] 2.5 Gate all `/dashboard` routes: unauthenticated users go to `/login`; authenticated non-admins get a forbidden/not-found response. Check `role: admin` on every admin API as well as the page layout.
-- [ ] 2.6 Require a customer session for cart/wishlist/checkout/warranty/review-submit APIs. Public GETs (products, bundles, delivery stations, reviews) stay public.
-- [ ] 2.7 Wire navbar account to session state: signed-in users should not be sent to `/login` as if they were guests; include sign-out.
+- [x] 2.1 Enable Neon Auth (Stack Auth) with email/password against the Neon project already named in the SDD.
+- [x] 2.2 Enable Google as the social login provider (SDD default for Malawi). Other providers stay out of scope until the SDD says otherwise.
+- [x] 2.3 On first sign-in, upsert `USER` with `email`, `name`, `auth_provider`, `role` (`customer` | `admin`), and `created_at`. Provide a documented way to grant the first `admin` role (SQL or env allowlist) — do not leave every user as customer with an ungated dashboard.
+- [x] 2.4 Replace simulated `AuthContext.signIn` with the real Neon Auth session. Signup must persist the selected delivery district onto the user (the current `<select>` is unused).
+- [x] 2.5 Gate all `/dashboard` routes: unauthenticated users go to `/login`; authenticated non-admins get a forbidden/not-found response. Check `role: admin` on every admin API as well as the page layout.
+- [x] 2.6 Require a customer session for cart/wishlist/checkout/warranty/review-submit APIs. Public GETs (products, bundles, delivery stations, reviews) stay public.
+- [x] 2.7 Wire navbar account to session state: signed-in users should not be sent to `/login` as if they were guests; include sign-out.
 
 ### 3.0 Catalogue & Delivery APIs (generated against SDD v1.1)
 

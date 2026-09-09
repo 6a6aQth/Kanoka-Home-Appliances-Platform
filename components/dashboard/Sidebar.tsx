@@ -45,9 +45,21 @@ export default function DashboardSidebar() {
         </nav>
       </div>
 
-      <Link href="/" className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-ivory/50 hover:bg-ivory/5 hover:text-ivory">
-        <ArrowLeft className="h-4 w-4" /> Back to storefront
-      </Link>
+      <div className="space-y-1">
+        <Link href="/" className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-ivory/50 hover:bg-ivory/5 hover:text-ivory">
+          <ArrowLeft className="h-4 w-4" /> Back to storefront
+        </Link>
+        <button
+          type="button"
+          onClick={async () => {
+            await fetch("/api/admin/logout", { method: "POST" });
+            window.location.assign("/dashboard");
+          }}
+          className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm text-ivory/50 hover:bg-ivory/5 hover:text-ivory"
+        >
+          Sign out
+        </button>
+      </div>
     </aside>
   );
 }

@@ -42,7 +42,6 @@ export default function Footer() {
               <li><Link href="/delivery" className="hover:text-gold-300">Delivery Network</Link></li>
               <li><Link href="/warranty" className="hover:text-gold-300">Warranty Registration</Link></li>
               <li><Link href="/login" className="hover:text-gold-300">My Account</Link></li>
-              <li><Link href="/dashboard" className="hover:text-gold-300">Admin Dashboard</Link></li>
             </ul>
           </div>
 

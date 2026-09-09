@@ -20,8 +20,9 @@ export default function Navbar() {
   const pathname = usePathname();
   const { itemCount } = useCart();
   const { items } = useWishlist();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const [open, setOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   if (pathname?.startsWith("/dashboard")) return null;
 
@@ -56,38 +57,70 @@ export default function Navbar() {
           <button aria-label="Search catalogue" className="hidden h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5 md:flex">
             <Search className="h-4.5 w-4.5" />
           </button>
-          <Link
-            href="/login"
-            aria-label="Account"
-            className="hidden h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5 md:flex"
-          >
-            <User className="h-4.5 w-4.5" />
-            {user && <span className="sr-only">Signed in as {user.name}</span>}
-          </Link>
-          <Link
-            href="/wishlist"
-            aria-label="Wishlist"
-            className="relative flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5"
-          >
-            <Heart className="h-4.5 w-4.5" />
-            {items.length > 0 && (
-              <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rust text-[0.6rem] text-ivory">
-                {items.length}
-              </span>
-            )}
-          </Link>
-          <Link
-            href="/cart"
-            aria-label="Cart"
-            className="relative flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5"
-          >
-            <ShoppingBag className="h-4.5 w-4.5" />
-            {itemCount > 0 && (
-              <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-gold-500 text-[0.6rem] text-indigo-950">
-                {itemCount}
-              </span>
-            )}
-          </Link>
+          {user ? (
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Account"
+                onClick={() => setAccountOpen((v) => !v)}
+                className="flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5"
+              >
+                <User className="h-4.5 w-4.5" />
+                <span className="sr-only">Signed in as {user.name}</span>
+              </button>
+              {accountOpen && (
+                <div className="absolute right-0 top-12 z-50 w-56 rounded-2xl border border-indigo-950/10 bg-ivory p-4 shadow-lg">
+                  <p className="truncate text-sm font-medium text-indigo-950">{user.name}</p>
+                  <p className="truncate text-xs text-indigo-950/50">{user.email}</p>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await signOut();
+                      setAccountOpen(false);
+                    }}
+                    className="mt-3 w-full rounded-full bg-indigo-950 py-2 text-xs font-medium text-ivory"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Link
+              href="/login"
+              className="rounded-full bg-indigo-950 px-5 py-2.5 text-sm font-medium text-ivory transition hover:bg-indigo-900"
+            >
+              Sign In
+            </Link>
+          )}
+          {user && (
+            <>
+              <Link
+                href="/wishlist"
+                aria-label="Wishlist"
+                className="relative flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5"
+              >
+                <Heart className="h-4.5 w-4.5" />
+                {items.length > 0 && (
+                  <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rust text-[0.6rem] text-ivory">
+                    {items.length}
+                  </span>
+                )}
+              </Link>
+              <Link
+                href="/cart"
+                aria-label="Cart"
+                className="relative flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5"
+              >
+                <ShoppingBag className="h-4.5 w-4.5" />
+                {itemCount > 0 && (
+                  <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-gold-500 text-[0.6rem] text-indigo-950">
+                    {itemCount}
+                  </span>
+                )}
+              </Link>
+            </>
+          )}
           <button
             aria-label="Open menu"
             className="flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 lg:hidden"
@@ -105,9 +138,34 @@ export default function Navbar() {
               {l.label}
             </Link>
           ))}
-          <Link href="/login" onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-sm text-indigo-950/80 hover:bg-indigo-950/5">
-            Account
-          </Link>
+          {user ? (
+            <>
+              <Link href="/wishlist" onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-sm text-indigo-950/80 hover:bg-indigo-950/5">
+                Wishlist
+              </Link>
+              <Link href="/cart" onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-sm text-indigo-950/80 hover:bg-indigo-950/5">
+                Cart
+              </Link>
+              <button
+                type="button"
+                onClick={async () => {
+                  await signOut();
+                  setOpen(false);
+                }}
+                className="rounded-lg px-2 py-3 text-left text-sm text-indigo-950/80 hover:bg-indigo-950/5"
+              >
+                Sign out
+              </button>
+            </>
+          ) : (
+            <Link
+              href="/login"
+              onClick={() => setOpen(false)}
+              className="mt-2 rounded-full bg-indigo-950 px-4 py-3 text-center text-sm font-medium text-ivory"
+            >
+              Sign In
+            </Link>
+          )}
         </nav>
       )}
     </header>
