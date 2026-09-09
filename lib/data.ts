@@ -1,4 +1,5 @@
 import { Product, Bundle, DeliveryStation, Order, Review } from "./types";
+import { deriveStockStatus } from "./stock";
 
 const r = (
   id: string,
@@ -11,7 +12,7 @@ const r = (
   verifiedPurchase = true
 ): Review => ({ id, author, district, rating, date, title, body, verifiedPurchase });
 
-export const products: Product[] = [
+const catalogue: Product[] = [
   {
     id: "p1",
     slug: "defy-9kg-front-loader-steamcure",
@@ -198,6 +199,7 @@ export const products: Product[] = [
     currency: "MWK",
     stockStatus: "Pre-Order",
     stockCount: 0,
+    isPreorder: true,
     rating: 4.8,
     reviewCount: 6,
     icon: "washer",
@@ -466,6 +468,7 @@ export const products: Product[] = [
     currency: "MWK",
     stockStatus: "Pre-Order",
     stockCount: 0,
+    isPreorder: true,
     rating: 5.0,
     reviewCount: 3,
     icon: "tv",
@@ -768,6 +771,11 @@ export const products: Product[] = [
     reviews: [],
   },
 ];
+
+export const products: Product[] = catalogue.map((p) => ({
+  ...p,
+  stockStatus: deriveStockStatus(p.stockCount, Boolean(p.isPreorder)),
+}));
 
 export const bundles: Bundle[] = [
   {

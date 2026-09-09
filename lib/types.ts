@@ -32,6 +32,8 @@ export interface Product {
   currency: "MWK";
   stockStatus: StockStatus;
   stockCount: number;
+  /** Admin-set; when true and count is 0, derived status is Pre-Order (F18). */
+  isPreorder?: boolean;
   rating: number;
   reviewCount: number;
   icon: "washer" | "tv" | "microwave" | "fridge" | "cooker";

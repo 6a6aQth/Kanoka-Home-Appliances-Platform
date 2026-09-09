@@ -1,0 +1,138 @@
+# Kanoka Home Appliances Workstream
+This file combines the planned development roadmap and the reactive work log (fixes & debug sessions). It is managed by `@tasklist` (Planned Roadmap section only) and `@intake` (Reactive Log section only — `@tasklist` never writes here). It does not carry its own version number; git history and the `[x]` markers are sufficient. The SDD (`/Docs/SDD.md`) is versioned and is the contract this roadmap implements.
+
+---
+
+## Recent Activity Index
+
+- 9 September 2026 — Initial roadmap generated (11 parent tasks, against SDD v1.1)
+- 9 September 2026 — 1.0 Platform Foundation applied to Neon (migrate + seed). See capsule log for WSL2 IPv6 / Happy Eyeballs gotcha.
+
+---
+
+## Planned Roadmap
+
+### 1.0 Platform Foundation (generated against SDD v1.1)
+
+The prototype has no database, ORM, or env contract. Everything below is required before any API or admin write can be real.
+
+- [x] 1.1 Add a `.env.example` listing Neon connection string, Neon Auth keys, Paychangu keys, Resend API key, and Vercel Blob token. Do not commit real secrets; document that production values live as Vercel environment variables.
+- [x] 1.2 Install Drizzle ORM and a Postgres driver (SDD recommended choice). Treat the README's Prisma mention as superseded by the SDD — do not add Prisma unless the SDD is later changed.
+- [x] 1.3 Author the Drizzle schema to match the SDD v1.1 ERD: `USER`, `CATEGORY`, `PRODUCT`, `BUNDLE`, `BUNDLE_ITEM`, `ORDER`, `ORDER_ITEM`, `PAYMENT`, `WISHLIST_ITEM`, `REVIEW`, `WARRANTY_REGISTRATION`, `DELIVERY_STATION`. Include FKs and the `PRODUCT.slug` unique constraint.
+- [x] 1.4 On `PRODUCT`, include `sku` (required even though the prototype omitted it), merchandising fields (`description`, `highlights`, `compare_at_price_mwk`, `featured`, `new_arrival`, `icon`, `sub_category`), `is_preorder`, and `stock_count`. Implement `stock_status` as derived (application helper or generated column) with `LOW_STOCK_THRESHOLD = 4` and SDD precedence: In Stock → Low Stock → Pre-Order → Out of Stock.
+- [x] 1.5 Generate the initial Drizzle migration and apply it to the existing Neon project.
+- [x] 1.6 Seed categories, the current 34-SKU catalogue from `lib/data.ts`, the four Smart Bundles, and the five delivery stations (Lilongwe, Blantyre, Mzuzu, Zomba, Mangochi). Keep placeholder depot addresses until the client confirms real ones (SDD open item).
+- [x] 1.7 Extract a single `deriveStockStatus(stockCount, isPreorder)` helper and use it in seed, stock writes, and product reads so admin and storefront cannot diverge.
+
+### 2.0 Authentication & Authorization (generated against SDD v1.1)
+
+Login/signup UI exists but `AuthContext` accepts any email, ignores passwords, hardcodes district `Lilongwe`, and has no `role`. `/dashboard` is publicly reachable.
+
+- [ ] 2.1 Enable Neon Auth (Stack Auth) with email/password against the Neon project already named in the SDD.
+- [ ] 2.2 Enable Google as the social login provider (SDD default for Malawi). Other providers stay out of scope until the SDD says otherwise.
+- [ ] 2.3 On first sign-in, upsert `USER` with `email`, `name`, `auth_provider`, `role` (`customer` | `admin`), and `created_at`. Provide a documented way to grant the first `admin` role (SQL or env allowlist) — do not leave every user as customer with an ungated dashboard.
+- [ ] 2.4 Replace simulated `AuthContext.signIn` with the real Neon Auth session. Signup must persist the selected delivery district onto the user (the current `<select>` is unused).
+- [ ] 2.5 Gate all `/dashboard` routes: unauthenticated users go to `/login`; authenticated non-admins get a forbidden/not-found response. Check `role: admin` on every admin API as well as the page layout.
+- [ ] 2.6 Require a customer session for cart/wishlist/checkout/warranty/review-submit APIs. Public GETs (products, bundles, delivery stations, reviews) stay public.
+- [ ] 2.7 Wire navbar account to session state: signed-in users should not be sent to `/login` as if they were guests; include sign-out.
+
+### 3.0 Catalogue & Delivery APIs (generated against SDD v1.1)
+
+Storefront pages already render the showroom from `lib/data.ts`. This parent makes that data live and closes the remaining F1/F2/F17 gaps.
+
+- [ ] 3.1 Implement `GET /api/products` with `?category=`, `?subCategory=`, `?brand=`, `?featured=true`, `?newArrival=true`. Return derived `stock_status`. Public.
+- [ ] 3.2 Implement `GET /api/products/[slug]` for product detail (specs, highlights, compare-at price, reviews summary). Public. Keep `/products/[slug]` as the page route.
+- [ ] 3.3 Implement `GET /api/bundles` including `tagline`, `icon`, `audience`, `bundle_price_mwk`, and contained product ids. Public.
+- [ ] 3.4 Implement `GET /api/delivery-stations` (district, address, lead time, phone). Public.
+- [ ] 3.5 Point homepage, `/products`, `/products/[slug]`, `/bundles`, `/delivery`, and related components at these APIs (server fetch and/or SWR). `lib/data.ts` must stop being the runtime catalogue.
+- [ ] 3.6 Add sub-category filtering to `ProductsBrowser` (F1). Drive options from the current category's products, not a second normalized table.
+- [ ] 3.7 When `compare_at_price_mwk` is set, render strike-through / discount UI on product cards and `PurchasePanel` (F2). Seed at least one discounted SKU or leave the field null until merchandising needs it — but the UI path must work.
+- [ ] 3.8 Add a homepage **New Arrival** rail driven by `new_arrival`, matching the existing Featured rail (F17). Keep the "New" badge on cards.
+- [ ] 3.9 Either implement navbar catalogue search against `GET /api/products` or remove the dead search control. Do not leave a no-op button.
+
+### 4.0 Cart, Wishlist & Bundle Purchase (generated against SDD v1.1)
+
+Cart and wishlist work in React memory and reset on reload. Bundles cannot be purchased as a unit (`Build this bundle` links to the first product).
+
+- [ ] 4.1 Implement `/api/cart` `GET`, `POST`, `PATCH`, `DELETE` for the authenticated customer. Allow Pre-Order lines. Reject adds when derived status is `Out of Stock`.
+- [ ] 4.2 Define guest behaviour: keep a client cart until sign-in, then merge into the server cart at login (SDD checkout flow requires sign-in before Paychangu). Document the merge rule (qty sum vs server-wins) in the implementation.
+- [ ] 4.3 Implement `/api/wishlist` `GET`, `POST`, `DELETE` keyed to `user_id` + `product_id`.
+- [ ] 4.4 Replace (or wrap) `CartContext` / `WishlistContext` so the UI reads/writes the APIs and survives reload for signed-in users.
+- [ ] 4.5 Implement Smart Bundle purchase (F5): adding a bundle puts its products in the cart at the bundle price (store `unit_price_mwk` snapshots on the eventual order items). The bundles page CTA must add the bundle, not navigate to the first SKU.
+- [ ] 4.6 At cart/checkout, resolve `delivery_station_id` from the customer's district. Do not invent a shipping-fee field in the schema; if the prototype's MWK 25,000 estimate remains on the cart UI, label it as an estimate only until the SDD specifies pricing.
+
+### 5.0 Checkout & Paychangu (generated against SDD v1.1)
+
+Critical path. Current cart button is `Checkout (demo)` and processes nothing.
+
+- [ ] 5.1 Implement `POST /api/checkout`: require customer session, persist `ORDER` with `status = awaiting_payment`, `ORDER_ITEM` rows with `unit_price_mwk` snapshots, `total_mwk`, `district`, and `delivery_station_id`.
+- [ ] 5.2 Create a Paychangu Standard Checkout session and return the redirect URL. Kanoka must never collect card or mobile-money credentials.
+- [ ] 5.3 Redirect the customer to Paychangu; on cancel/failure send them back to `/cart` with an error state (SDD user flow).
+- [ ] 5.4 Implement `POST /api/webhooks/paychangu`: verify the Paychangu signature before trusting the body; upsert `PAYMENT` (`paychangu_ref`, status, `confirmed_at`); set order to `processing` or `payment_failed`. Idempotent on `paychangu_ref` so retries never double-fulfill.
+- [ ] 5.5 On successful payment confirmation, decrement stock in the same Postgres transaction as the status update. Pre-Order items with `stock_count = 0` remain orderable and must not be blocked as Out of Stock (F18).
+- [ ] 5.6 Add `/orders/[id]/confirmation` and poll `GET /api/orders/[id]` with SWR until status leaves `awaiting_payment` (webhook may lag the redirect).
+- [ ] 5.7 Add `payment_failed` to the frontend `Order` status union (currently `"Processing" | "Dispatched" | "Delivered" | "Awaiting Payment"`) so failed charges have a UI state.
+- [ ] 5.8 Wrap outbound Paychangu calls in a simple retry/backoff (SDD Resilience — not a circuit breaker).
+- [ ] 5.9 Apply basic rate limiting to `POST /api/checkout` and `POST /api/webhooks/paychangu`.
+
+### 6.0 Orders — Customer History & Admin Fulfilment (generated against SDD v1.1)
+
+No customer order pages exist. Admin `/dashboard/orders` is a read-only dummy table with no status controls.
+
+- [ ] 6.1 Implement `GET /api/orders`: customers receive only their orders; admins receive all orders.
+- [ ] 6.2 Implement `GET /api/orders/[id]`: customer may read own; include line items, status, district, and delivery-station address/lead-time/phone (F19 order-tracking).
+- [ ] 6.3 Build a customer order-history (and order-detail) view covering `awaiting_payment | processing | dispatched | delivered | payment_failed`.
+- [ ] 6.4 Implement `PATCH /api/orders/[id]` admin-only, allowing `processing → dispatched → delivered` (and visibility of `payment_failed`). Do not allow arbitrary jumps that skip the SDD sequence without an explicit reason in the handler.
+- [ ] 6.5 Replace the dashboard orders table dummy data with the API and add status-update controls.
+
+### 7.0 Reviews (generated against SDD v1.1)
+
+Reviews render from nested dummy data. `Write a review` is a dead button. Verified-purchase and district snapshot are display-only.
+
+- [ ] 7.1 Implement `GET /api/reviews` (optionally `?product=` / by slug). Public. `district` is the stored snapshot, not a live user join.
+- [ ] 7.2 Implement `POST /api/reviews` for authenticated customers: require a delivered/processing order containing that product (`verified_purchase`); copy `district` from that `ORDER` server-side; ignore any client-supplied district; set nullable `order_id` for lineage.
+- [ ] 7.3 Wire `ReviewsSection` so `Write a review` opens a form that submits to the API and refuses unverified buyers with a clear message.
+- [ ] 7.4 Rate-limit `POST /api/reviews`.
+
+### 8.0 Warranty Registration (generated against SDD v1.1)
+
+`/warranty` collects order number, serial, and delivery date then sets local `submitted`. No persistence, no admin list, and the success copy claims an email was sent.
+
+- [ ] 8.1 Implement `POST /api/warranty` for the authenticated customer: validate order belongs to the user; store `serial_number`, `delivery_date`, `order_id`, `user_id`.
+- [ ] 8.2 Wire the warranty page to the API. Remove the fake “email sent” success unless Resend is actually firing (see 10.x).
+- [ ] 8.3 Admin: list warranty registrations (F15) — new dashboard view or section, not a storefront page.
+
+### 9.0 Admin Catalogue, Stock & Depots (generated against SDD v1.1)
+
+Dashboard can locally bump stock on a copy of seed data. Pencil is a no-op. No product/category/bundle CRUD. Stock `0` is forced to Out of Stock and drops Pre-Order.
+
+- [ ] 9.1 Implement `POST /api/products` (admin) with the full merchandising field set, including `sku`, `slug`, `is_preorder`, flags, and specs JSON.
+- [ ] 9.2 Implement `PATCH` and `DELETE` `/api/products/[id]` (admin).
+- [ ] 9.3 Implement `PATCH /api/products/[id]/stock` (admin): accept `stock_count` and `is_preorder`; recompute `stock_status` via the 1.7 helper. A Pre-Order SKU at count `0` must remain Pre-Order.
+- [ ] 9.4 Implement admin `POST /api/bundles` (and PATCH as needed) including `tagline` and `icon`.
+- [ ] 9.5 Implement admin create/update for categories (F12).
+- [ ] 9.6 Implement `POST` / `PATCH` `/api/delivery-stations` (admin) so depot copy can change without a deploy.
+- [ ] 9.7 Admin UI: working create/edit product (the pencil), featured / new-arrival / pre-order toggles, bundle editor, depot editor. Edits must be visible on the storefront after revalidation.
+- [ ] 9.8 Implement `POST /api/upload` (admin) to Vercel Blob and attach the URL to the product. Replace `ProductVisual` placeholders where a real image exists.
+
+### 10.0 Transactional Email & Production Hardening (generated against SDD v1.1)
+
+No Resend, no rate-limit middleware beyond checkout/reviews called out above, no GitHub→Vercel pipeline in-repo.
+
+- [ ] 10.1 Add the Resend client and keep the API key in environment variables only.
+- [ ] 10.2 Send an order-confirmation email when a webhook marks an order `processing` (minimum viable event). Warranty-registration and admin low-stock alerts stay follow-ups unless implemented in the same pass — record any skipped events as still-open SDD items, do not pretend they send.
+- [ ] 10.3 Retry/backoff on outbound Resend calls (same simple wrapper pattern as Paychangu).
+- [ ] 10.4 Confirm GitHub → Vercel: feature-branch preview deploys, `main` production. Database migrations remain a manual step before merging schema changes, per SDD.
+- [ ] 10.5 Document the client DNS handoff (Kanoka owns the domain; MidasCreed configures it in Vercel once records point here). No IaC in v1.
+
+### 11.0 AI Shopping Assistant — Live Catalogue Grounding (generated against SDD v1.1)
+
+The floating assistant already matches SDD v1 (rule-based). It still imports `lib/data.ts` and will go stale once the catalogue is in Neon.
+
+- [ ] 11.1 Keep the assistant rule-based / simulated — do not add a live LLM in this parent (SDD open item, deferred).
+- [ ] 11.2 Ground stock, bundle, and delivery replies on the live catalogue/delivery-station APIs (or a shared server helper) instead of `lib/data.ts`.
+- [ ] 11.3 Continue hiding the assistant on `/dashboard`.
+
+---
+
+## Reactive Log

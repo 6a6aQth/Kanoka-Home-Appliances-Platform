@@ -1,0 +1,257 @@
+import { relations } from "drizzle-orm";
+import {
+  boolean,
+  date,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+export const userRoleEnum = pgEnum("user_role", ["customer", "admin"]);
+
+export const orderStatusEnum = pgEnum("order_status", [
+  "awaiting_payment",
+  "processing",
+  "dispatched",
+  "delivered",
+  "payment_failed",
+]);
+
+export const stockStatusEnum = pgEnum("stock_status", ["In Stock", "Low Stock", "Pre-Order", "Out of Stock"]);
+
+export type SpecEntry = { label: string; value: string };
+
+/**
+ * `users` not `user` — USER is a reserved Postgres word.
+ * Neon Auth upsert (2.3) will write this table; 1.0 only creates it.
+ */
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  authProvider: text("auth_provider").notNull(),
+  role: userRoleEnum("role").notNull().default("customer"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const categories = pgTable("category", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+});
+
+export const products = pgTable(
+  "product",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sku: text("sku").notNull().unique(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    brand: text("brand").notNull(),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => categories.id),
+    subCategory: text("sub_category").notNull(),
+    priceMwk: integer("price_mwk").notNull(),
+    compareAtPriceMwk: integer("compare_at_price_mwk"),
+    stockCount: integer("stock_count").notNull().default(0),
+    isPreorder: boolean("is_preorder").notNull().default(false),
+    stockStatus: stockStatusEnum("stock_status").notNull(),
+    warrantyDays: integer("warranty_days").notNull(),
+    description: text("description").notNull(),
+    specs: jsonb("specs").$type<SpecEntry[]>().notNull(),
+    highlights: text("highlights").array().notNull(),
+    icon: text("icon").notNull(),
+    featured: boolean("featured").notNull().default(false),
+    newArrival: boolean("new_arrival").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  }
+);
+
+export const bundles = pgTable("bundle", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  tagline: text("tagline").notNull(),
+  icon: text("icon").notNull(),
+  bundlePriceMwk: integer("bundle_price_mwk").notNull(),
+  audience: text("audience").notNull(),
+});
+
+export const bundleItems = pgTable(
+  "bundle_item",
+  {
+    bundleId: uuid("bundle_id")
+      .notNull()
+      .references(() => bundles.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "restrict" }),
+  },
+  (table) => [primaryKey({ columns: [table.bundleId, table.productId] })]
+);
+
+export const deliveryStations = pgTable("delivery_station", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  district: text("district").notNull().unique(),
+  address: text("address").notNull(),
+  leadTime: text("lead_time").notNull(),
+  phone: text("phone").notNull(),
+});
+
+/** `orders` not `order` — ORDER is a reserved Postgres word. */
+export const orders = pgTable("orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id),
+  status: orderStatusEnum("status").notNull().default("awaiting_payment"),
+  totalMwk: integer("total_mwk").notNull(),
+  district: text("district").notNull(),
+  deliveryStationId: uuid("delivery_station_id")
+    .notNull()
+    .references(() => deliveryStations.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const orderItems = pgTable(
+  "order_item",
+  {
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "restrict" }),
+    quantity: integer("quantity").notNull(),
+    unitPriceMwk: integer("unit_price_mwk").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.orderId, table.productId] })]
+);
+
+export const payments = pgTable("payment", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id")
+    .notNull()
+    .unique()
+    .references(() => orders.id),
+  paychanguRef: text("paychangu_ref").notNull().unique(),
+  status: text("status").notNull(),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+});
+
+export const wishlistItems = pgTable(
+  "wishlist_item",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.productId] })]
+);
+
+export const reviews = pgTable("review", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id),
+  productId: uuid("product_id")
+    .notNull()
+    .references(() => products.id, { onDelete: "cascade" }),
+  orderId: uuid("order_id").references(() => orders.id),
+  rating: integer("rating").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  district: text("district").notNull(),
+  verifiedPurchase: boolean("verified_purchase").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const warrantyRegistrations = pgTable("warranty_registration", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id),
+  orderId: uuid("order_id")
+    .notNull()
+    .references(() => orders.id),
+  serialNumber: text("serial_number").notNull(),
+  deliveryDate: date("delivery_date").notNull(),
+  registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const usersRelations = relations(users, ({ many }) => ({
+  orders: many(orders),
+  wishlistItems: many(wishlistItems),
+  reviews: many(reviews),
+  warrantyRegistrations: many(warrantyRegistrations),
+}));
+
+export const categoriesRelations = relations(categories, ({ many }) => ({
+  products: many(products),
+}));
+
+export const productsRelations = relations(products, ({ one, many }) => ({
+  category: one(categories, { fields: [products.categoryId], references: [categories.id] }),
+  orderItems: many(orderItems),
+  wishlistItems: many(wishlistItems),
+  reviews: many(reviews),
+  bundleItems: many(bundleItems),
+}));
+
+export const bundlesRelations = relations(bundles, ({ many }) => ({
+  items: many(bundleItems),
+}));
+
+export const bundleItemsRelations = relations(bundleItems, ({ one }) => ({
+  bundle: one(bundles, { fields: [bundleItems.bundleId], references: [bundles.id] }),
+  product: one(products, { fields: [bundleItems.productId], references: [products.id] }),
+}));
+
+export const deliveryStationsRelations = relations(deliveryStations, ({ many }) => ({
+  orders: many(orders),
+}));
+
+export const ordersRelations = relations(orders, ({ one, many }) => ({
+  user: one(users, { fields: [orders.userId], references: [users.id] }),
+  deliveryStation: one(deliveryStations, {
+    fields: [orders.deliveryStationId],
+    references: [deliveryStations.id],
+  }),
+  items: many(orderItems),
+  payment: one(payments),
+  warrantyRegistrations: many(warrantyRegistrations),
+}));
+
+export const orderItemsRelations = relations(orderItems, ({ one }) => ({
+  order: one(orders, { fields: [orderItems.orderId], references: [orders.id] }),
+  product: one(products, { fields: [orderItems.productId], references: [products.id] }),
+}));
+
+export const paymentsRelations = relations(payments, ({ one }) => ({
+  order: one(orders, { fields: [payments.orderId], references: [orders.id] }),
+}));
+
+export const wishlistItemsRelations = relations(wishlistItems, ({ one }) => ({
+  user: one(users, { fields: [wishlistItems.userId], references: [users.id] }),
+  product: one(products, { fields: [wishlistItems.productId], references: [products.id] }),
+}));
+
+export const reviewsRelations = relations(reviews, ({ one }) => ({
+  user: one(users, { fields: [reviews.userId], references: [users.id] }),
+  product: one(products, { fields: [reviews.productId], references: [products.id] }),
+  order: one(orders, { fields: [reviews.orderId], references: [orders.id] }),
+}));
+
+export const warrantyRegistrationsRelations = relations(warrantyRegistrations, ({ one }) => ({
+  user: one(users, { fields: [warrantyRegistrations.userId], references: [users.id] }),
+  order: one(orders, { fields: [warrantyRegistrations.orderId], references: [orders.id] }),
+}));

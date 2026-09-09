@@ -5,6 +5,7 @@ import { Search, Pencil, Minus, Plus } from "lucide-react";
 import { products as initialProducts } from "@/lib/data";
 import { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
+import { deriveStockStatus } from "@/lib/stock";
 import StockBadge from "@/components/ui/StockBadge";
 
 export default function DashboardProductsPage() {
@@ -21,9 +22,11 @@ export default function DashboardProductsPage() {
       prev.map((p) => {
         if (p.id !== id) return p;
         const nextCount = Math.max(0, p.stockCount + delta);
-        const nextStatus =
-          nextCount === 0 ? "Out of Stock" : nextCount <= 4 ? "Low Stock" : p.stockStatus === "Pre-Order" ? "Pre-Order" : "In Stock";
-        return { ...p, stockCount: nextCount, stockStatus: nextStatus };
+        return {
+          ...p,
+          stockCount: nextCount,
+          stockStatus: deriveStockStatus(nextCount, Boolean(p.isPreorder)),
+        };
       })
     );
   };
