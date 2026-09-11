@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { WovenMarkGlyph } from "@/components/brand/WovenMark";
 import { authClient } from "@/lib/auth/client";
 import { useAuth } from "@/context/AuthContext";
+import { authFailureMessage } from "@/lib/auth/client-errors";
+import PasswordField from "@/components/auth/PasswordField";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,14 +29,18 @@ export default function LoginPage() {
     try {
       const { error: authError } = await authClient.signIn.email({ email, password });
       if (authError) {
-        setError(authError.message || "Could not sign in");
+        setError(authFailureMessage(authError, "Could not sign in"));
         return;
       }
-      await fetch("/api/me", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ authProvider: "email" }) });
+      await fetch("/api/me", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ authProvider: "email" }),
+      });
       router.push("/");
       router.refresh();
-    } catch {
-      setError("Customer sign-in is not available yet. Check Neon Auth env keys.");
+    } catch (err) {
+      setError(authFailureMessage(err, "Could not sign in. Try again."));
     } finally {
       setBusy(false);
     }
@@ -42,10 +48,12 @@ export default function LoginPage() {
 
   const google = async () => {
     setError(null);
+    setBusy(true);
     try {
       await authClient.signIn.social({ provider: "google", callbackURL: "/" });
-    } catch {
-      setError("Google sign-in is not available. Enable Google on the Neon Auth project.");
+    } catch (err) {
+      setError(authFailureMessage(err, "Google sign-in is not available. Enable Google on the Neon Auth project."));
+      setBusy(false);
     }
   };
 
@@ -65,37 +73,29 @@ export default function LoginPage() {
           <input
             type="email"
             required
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
             className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm text-indigo-950 outline-none focus:border-gold-500"
           />
         </div>
-        <div>
-          <label className="mb-2 block text-xs font-medium uppercase tracking-wideish text-indigo-950/50">Password</label>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm text-indigo-950 outline-none focus:border-gold-500"
-          />
-        </div>
+        <PasswordField value={password} onChange={setPassword} autoComplete="current-password" />
         {error && <p className="text-sm text-rust">{error}</p>}
         <button
           type="submit"
           disabled={busy}
           className="flex w-full items-center justify-center gap-2 rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory transition hover:bg-indigo-900 disabled:opacity-60"
         >
-          Sign in <ArrowRight className="h-4 w-4" />
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Sign in <ArrowRight className="h-4 w-4" /></>}
         </button>
       </form>
 
       <button
         type="button"
+        disabled={busy}
         onClick={() => void google()}
-        className="mt-4 w-full rounded-full border border-indigo-950/15 py-4 text-sm font-medium text-indigo-950 transition hover:border-gold-500"
+        className="mt-4 w-full rounded-full border border-indigo-950/15 py-4 text-sm font-medium text-indigo-950 transition hover:border-gold-500 disabled:opacity-60"
       >
         Continue with Google
       </button>

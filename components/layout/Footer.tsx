@@ -42,6 +42,8 @@ export default function Footer() {
               <li><Link href="/delivery" className="hover:text-gold-300">Delivery Network</Link></li>
               <li><Link href="/warranty" className="hover:text-gold-300">Warranty Registration</Link></li>
               <li><Link href="/login" className="hover:text-gold-300">My Account</Link></li>
+              <li><Link href="/privacy" className="hover:text-gold-300">Privacy Policy</Link></li>
+              <li><Link href="/terms" className="hover:text-gold-300">Terms of Sale</Link></li>
             </ul>
           </div>
 
@@ -59,7 +61,11 @@ export default function Footer() {
 
         <div className="mt-16 flex flex-col items-center justify-between gap-4 border-t border-ivory/10 pt-8 text-xs text-ivory/40 sm:flex-row">
           <span>© 2026 Kanoka Group. All rights reserved.</span>
-          <span>Est. 2026 · Lilongwe, Malawi</span>
+          <div className="flex items-center gap-4">
+            <Link href="/privacy" className="hover:text-gold-300">Privacy</Link>
+            <Link href="/terms" className="hover:text-gold-300">Terms</Link>
+            <span>Est. 2026 · Lilongwe, Malawi</span>
+          </div>
         </div>
       </div>
     </footer>

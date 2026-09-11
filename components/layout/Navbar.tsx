@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Heart, ShoppingBag, User, Menu, X, Search } from "lucide-react";
+import { Heart, ShoppingBag, User, Menu, X, Search, Loader2 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useAuth } from "@/context/AuthContext";
@@ -23,6 +23,19 @@ export default function Navbar() {
   const { user, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+      setAccountOpen(false);
+      setOpen(false);
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   if (pathname?.startsWith("/dashboard")) return null;
 
@@ -74,13 +87,11 @@ export default function Navbar() {
                   <p className="truncate text-xs text-indigo-950/50">{user.email}</p>
                   <button
                     type="button"
-                    onClick={async () => {
-                      await signOut();
-                      setAccountOpen(false);
-                    }}
-                    className="mt-3 w-full rounded-full bg-indigo-950 py-2 text-xs font-medium text-ivory"
+                    disabled={signingOut}
+                    onClick={() => void handleSignOut()}
+                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-indigo-950 py-2 text-xs font-medium text-ivory disabled:opacity-60"
                   >
-                    Sign out
+                    {signingOut ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Sign out"}
                   </button>
                 </div>
               )}
@@ -148,12 +159,11 @@ export default function Navbar() {
               </Link>
               <button
                 type="button"
-                onClick={async () => {
-                  await signOut();
-                  setOpen(false);
-                }}
-                className="rounded-lg px-2 py-3 text-left text-sm text-indigo-950/80 hover:bg-indigo-950/5"
+                disabled={signingOut}
+                onClick={() => void handleSignOut()}
+                className="flex items-center gap-2 rounded-lg px-2 py-3 text-left text-sm text-indigo-950/80 hover:bg-indigo-950/5 disabled:opacity-60"
               >
+                {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Sign out
               </button>
             </>

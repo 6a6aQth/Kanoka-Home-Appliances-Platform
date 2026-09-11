@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { WovenMarkGlyph } from "@/components/brand/WovenMark";
 import { authClient } from "@/lib/auth/client";
 import { useAuth } from "@/context/AuthContext";
 import { DISTRICTS } from "@/lib/districts";
 import type { District } from "@/lib/types";
+import { authFailureMessage } from "@/lib/auth/client-errors";
+import PasswordField from "@/components/auth/PasswordField";
 
 export default function SignupPage() {
   const { user, isPending } = useAuth();
@@ -31,7 +33,7 @@ export default function SignupPage() {
     try {
       const { error: authError } = await authClient.signUp.email({ email, password, name });
       if (authError) {
-        setError(authError.message || "Could not create account");
+        setError(authFailureMessage(authError, "Could not create account"));
         return;
       }
       await fetch("/api/me", {
@@ -41,8 +43,8 @@ export default function SignupPage() {
       });
       router.push("/");
       router.refresh();
-    } catch {
-      setError("Customer sign-up is not available yet. Check Neon Auth env keys.");
+    } catch (err) {
+      setError(authFailureMessage(err, "Could not create account. Try again."));
     } finally {
       setBusy(false);
     }
@@ -50,10 +52,12 @@ export default function SignupPage() {
 
   const google = async () => {
     setError(null);
+    setBusy(true);
     try {
       await authClient.signIn.social({ provider: "google", callbackURL: "/" });
-    } catch {
-      setError("Google sign-in is not available. Enable Google on the Neon Auth project.");
+    } catch (err) {
+      setError(authFailureMessage(err, "Google sign-in is not available. Enable Google on the Neon Auth project."));
+      setBusy(false);
     }
   };
 
@@ -83,6 +87,7 @@ export default function SignupPage() {
           <input
             type="email"
             required
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
@@ -105,32 +110,33 @@ export default function SignupPage() {
             ))}
           </select>
         </div>
-        <div>
-          <label className="mb-2 block text-xs font-medium uppercase tracking-wideish text-indigo-950/50">Password</label>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            minLength={8}
-            className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm text-indigo-950 outline-none focus:border-gold-500"
-          />
-        </div>
+        <PasswordField value={password} onChange={setPassword} minLength={8} autoComplete="new-password" />
         {error && <p className="text-sm text-rust">{error}</p>}
+        <p className="text-xs leading-relaxed text-indigo-950/45">
+          By creating an account you agree to our{" "}
+          <Link href="/terms" className="font-medium text-indigo-950 hover:text-gold-600">
+            Terms of Sale
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="font-medium text-indigo-950 hover:text-gold-600">
+            Privacy Policy
+          </Link>
+          .
+        </p>
         <button
           type="submit"
           disabled={busy}
           className="flex w-full items-center justify-center gap-2 rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory transition hover:bg-indigo-900 disabled:opacity-60"
         >
-          Create account <ArrowRight className="h-4 w-4" />
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Create account <ArrowRight className="h-4 w-4" /></>}
         </button>
       </form>
 
       <button
         type="button"
+        disabled={busy}
         onClick={() => void google()}
-        className="mt-4 w-full rounded-full border border-indigo-950/15 py-4 text-sm font-medium text-indigo-950 transition hover:border-gold-500"
+        className="mt-4 w-full rounded-full border border-indigo-950/15 py-4 text-sm font-medium text-indigo-950 transition hover:border-gold-500 disabled:opacity-60"
       >
         Continue with Google
       </button>

@@ -96,7 +96,17 @@ export default function CartPage() {
           <button className="mt-8 w-full rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory transition hover:bg-indigo-900">
             Checkout (demo)
           </button>
-          <p className="mt-4 text-center text-xs text-indigo-950/40">Checkout is simulated in this preview — no payment is processed.</p>
+          <p className="mt-4 text-center text-xs text-indigo-950/40">
+            Checkout is simulated in this preview — no payment is processed. Live orders will be subject to our{" "}
+            <Link href="/terms" className="text-indigo-950/70 hover:text-gold-600">
+              Terms of Sale
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" className="text-indigo-950/70 hover:text-gold-600">
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </div>
       </div>
     </div>

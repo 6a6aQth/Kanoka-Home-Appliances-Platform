@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, Boxes, ClipboardList, ArrowLeft } from "lucide-react";
+import { useState } from "react";
+import { LayoutGrid, Boxes, ClipboardList, ArrowLeft, Loader2 } from "lucide-react";
 import { WovenMarkGlyph } from "@/components/brand/WovenMark";
 
 const links = [
@@ -13,6 +14,7 @@ const links = [
 
 export default function DashboardSidebar() {
   const pathname = usePathname();
+  const [signingOut, setSigningOut] = useState(false);
 
   return (
     <aside className="flex h-screen w-64 shrink-0 flex-col justify-between bg-indigo-950 px-5 py-8">
@@ -51,12 +53,20 @@ export default function DashboardSidebar() {
         </Link>
         <button
           type="button"
+          disabled={signingOut}
           onClick={async () => {
-            await fetch("/api/admin/logout", { method: "POST" });
-            window.location.assign("/dashboard");
+            if (signingOut) return;
+            setSigningOut(true);
+            try {
+              await fetch("/api/admin/logout", { method: "POST" });
+              window.location.assign("/dashboard");
+            } finally {
+              setSigningOut(false);
+            }
           }}
-          className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm text-ivory/50 hover:bg-ivory/5 hover:text-ivory"
+          className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-ivory/50 hover:bg-ivory/5 hover:text-ivory disabled:opacity-60"
         >
+          {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           Sign out
         </button>
       </div>
