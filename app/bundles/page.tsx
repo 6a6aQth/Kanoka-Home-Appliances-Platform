@@ -1,12 +1,11 @@
 import Link from "next/link";
-import Image from "next/image";
 import { PackageCheck } from "lucide-react";
-import { productImageMap } from "@/lib/imageMap";
-import { formatMWK } from "@/lib/format";
-import ProductVisual from "@/components/product/ProductVisual";
+import CatalogueImage from "@/components/product/CatalogueImage";
+import { productImageSrc } from "@/lib/product-image";
 import { listBundles, listProducts } from "@/lib/catalogue";
 import type { Product } from "@/lib/types";
 import AddBundleButton from "@/components/product/AddBundleButton";
+import { formatMWK } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -58,22 +57,18 @@ export default async function BundlesPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                {items.map((p) => {
-                  const imageSrc = productImageMap[p.name];
-                  return (
+                {items.map((p) => (
                     <Link key={p.id} href={`/products/${p.slug}`} className="group">
-                      {imageSrc ? (
-                        <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-indigo-plinth transition-transform duration-500 group-hover:-translate-y-1">
-                          <Image src={imageSrc} alt={p.name} fill className="object-cover" />
-                        </div>
-                      ) : (
-                        <ProductVisual icon={p.icon} className="aspect-square w-full transition-transform duration-500 group-hover:-translate-y-1" />
-                      )}
+                      <CatalogueImage
+                        src={productImageSrc(p)}
+                        alt={p.name}
+                        icon={p.icon}
+                        className="aspect-square w-full transition-transform duration-500 group-hover:-translate-y-1"
+                      />
                       <p className="mt-3 text-xs font-medium text-indigo-950 line-clamp-2">{p.name}</p>
                       <p className="mt-1 font-mono text-xs text-indigo-950/50">{formatMWK(p.price)}</p>
                     </Link>
-                  );
-                })}
+                  ))}
               </div>
             </div>
           );

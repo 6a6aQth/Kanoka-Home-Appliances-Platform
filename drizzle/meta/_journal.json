@@ -43,6 +43,13 @@
       "when": 1789391385302,
       "tag": "0005_warranty_order_serial",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1789391906787,
+      "tag": "0006_typical_raza",
+      "breakpoints": true
     }
   ]
 }

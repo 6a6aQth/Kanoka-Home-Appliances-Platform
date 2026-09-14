@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { Heart, Plus, Check } from "lucide-react";
 import { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
 import { hasDiscount } from "@/lib/price";
-import ProductVisual from "./ProductVisual";
+import CatalogueImage from "./CatalogueImage";
 import StockBadge from "@/components/ui/StockBadge";
 import RatingStars from "@/components/ui/RatingStars";
 import { useCart } from "@/context/CartContext";
@@ -15,7 +14,7 @@ import { useAuth } from "@/context/AuthContext";
 import { usePathname, useRouter } from "next/navigation";
 import { loginHref } from "@/lib/auth/safe-next";
 
-import { productImageMap } from "@/lib/imageMap";
+import { productImageSrc } from "@/lib/product-image";
 
 export default function ProductCard({ product }: { product: Product }) {
   const pathname = usePathname();
@@ -25,25 +24,19 @@ export default function ProductCard({ product }: { product: Product }) {
   const { toggleWishlist, isWishlisted } = useWishlist();
   const wishlisted = isWishlisted(product.id);
   const justAdded = lastAdded === product.id;
-  const imageSrc = productImageMap[product.name];
+  const imageSrc = productImageSrc(product);
   const signIn = loginHref(pathname);
 
   return (
     <div className="group relative flex flex-col">
       <div className="relative">
         <Link href={`/products/${product.slug}`} className="block">
-          {imageSrc ? (
-            <div className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl bg-indigo-plinth transition-transform duration-500 group-hover:scale-[1.02]">
-              <Image
-                src={imageSrc}
-                alt={product.name}
-                fill
-                className="object-cover"
-              />
-            </div>
-          ) : (
-            <ProductVisual icon={product.icon} className="aspect-[4/5] w-full transition-transform duration-500 group-hover:scale-[1.02]" />
-          )}
+          <CatalogueImage
+            src={imageSrc}
+            alt={product.name}
+            icon={product.icon}
+            className="aspect-[4/5] w-full transition-transform duration-500 group-hover:scale-[1.02]"
+          />
         </Link>
         <button
           onClick={() => {

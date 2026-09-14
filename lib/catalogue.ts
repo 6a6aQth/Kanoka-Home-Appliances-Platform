@@ -6,10 +6,11 @@ import type { SpecEntry } from "@/lib/db/schema";
 import { isDistrict } from "@/lib/districts";
 import { deriveStockStatus } from "@/lib/stock";
 import { listReviewsForProduct } from "@/lib/reviews";
+import { isUuid } from "@/lib/uuid";
+import { BUNDLE_ICONS, PRODUCT_ICONS } from "@/lib/catalogue-icons";
 import type { Bundle, Category, DeliveryStation, Product, Review } from "@/lib/types";
 
-const PRODUCT_ICONS = ["washer", "tv", "microwave", "fridge", "cooker"] as const;
-const BUNDLE_ICONS = ["bachelor", "student", "family", "newlywed"] as const;
+export { BUNDLE_ICONS, PRODUCT_ICONS } from "@/lib/catalogue-icons";
 
 export type ProductListFilters = {
   category?: string;
@@ -67,6 +68,8 @@ function mapProduct(
     reviews: nestedReviews,
     featured: row.featured,
     newArrival: row.newArrival,
+    imageUrl: row.imageUrl ?? undefined,
+    categoryId: row.categoryId,
   };
 }
 
@@ -96,11 +99,11 @@ async function reviewStatsByProduct(
   return map;
 }
 
-export async function listCategories(): Promise<{ name: Category; slug: string }[]> {
+export async function listCategories(): Promise<{ id: string; name: Category; slug: string }[]> {
   noStore();
   const db = createDb();
   const rows = await db.select().from(categories).orderBy(categories.name);
-  return rows.map((c) => ({ name: asCategory(c.name), slug: c.slug }));
+  return rows.map((c) => ({ id: c.id, name: asCategory(c.name), slug: c.slug }));
 }
 
 export async function listProducts(filters: ProductListFilters = {}): Promise<Product[]> {
@@ -161,14 +164,14 @@ export async function getProductsByIds(ids: string[]): Promise<Product[]> {
   });
 }
 
-export async function getProductBySlug(slug: string): Promise<Product | null> {
+async function loadProductWhere(where: SQL): Promise<Product | null> {
   noStore();
   const db = createDb();
   const [row] = await db
     .select({ product: products, categoryName: categories.name })
     .from(products)
     .innerJoin(categories, eq(products.categoryId, categories.id))
-    .where(eq(products.slug, slug))
+    .where(where)
     .limit(1);
 
   if (!row) return null;
@@ -181,6 +184,20 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     stats.get(row.product.id) ?? { rating: 0, reviewCount: 0 },
     nested
   );
+}
+
+export async function getProductById(id: string): Promise<Product | null> {
+  if (!isUuid(id)) return null;
+  return loadProductWhere(eq(products.id, id));
+}
+
+export async function getProductBySlug(slug: string): Promise<Product | null> {
+  return loadProductWhere(eq(products.slug, slug));
+}
+
+export async function getProductBySlugOrId(key: string): Promise<Product | null> {
+  if (isUuid(key)) return getProductById(key);
+  return getProductBySlug(key);
 }
 
 export async function listBundles(): Promise<Bundle[]> {

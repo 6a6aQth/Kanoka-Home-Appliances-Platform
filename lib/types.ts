@@ -46,6 +46,9 @@ export interface Product {
   reviews: Review[];
   featured?: boolean;
   newArrival?: boolean;
+  /** Admin-uploaded Vercel Blob URL, or unset to use the static name map. */
+  imageUrl?: string;
+  categoryId?: string;
 }
 
 export interface Bundle {

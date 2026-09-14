@@ -82,6 +82,8 @@ export const products = pgTable(
     icon: text("icon").notNull(),
     featured: boolean("featured").notNull().default(false),
     newArrival: boolean("new_arrival").notNull().default(false),
+    /** Not in SDD ERD; required to attach Vercel Blob URLs (F2 / A.5 `/api/upload`). */
+    imageUrl: text("image_url"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   }
 );

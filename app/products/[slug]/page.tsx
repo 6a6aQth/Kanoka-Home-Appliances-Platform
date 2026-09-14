@@ -1,13 +1,12 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import { ChevronRight } from "lucide-react";
-import ProductVisual from "@/components/product/ProductVisual";
+import CatalogueImage from "@/components/product/CatalogueImage";
 import RatingStars from "@/components/ui/RatingStars";
 import PurchasePanel from "@/components/product/PurchasePanel";
 import ReviewsSection from "@/components/product/ReviewsSection";
 import RelatedProducts from "@/components/product/RelatedProducts";
-import { productImageMap } from "@/lib/imageMap";
+import { productImageSrc } from "@/lib/product-image";
 import { getProductBySlug, listProducts } from "@/lib/catalogue";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +15,7 @@ export default async function ProductDetailPage({ params }: { params: { slug: st
   const product = await getProductBySlug(params.slug);
   if (!product) notFound();
   const related = (await listProducts({ category: product.category })).filter((p) => p.id !== product.id);
-  const imageSrc = productImageMap[product.name];
+  const imageSrc = productImageSrc(product);
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-10 lg:px-10">
@@ -32,18 +31,13 @@ export default async function ProductDetailPage({ params }: { params: { slug: st
 
       <div className="grid grid-cols-1 gap-14 lg:grid-cols-2">
         <div className="lg:sticky lg:top-28 lg:self-start">
-          {imageSrc ? (
-            <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-indigo-plinth">
-              <Image
-                src={imageSrc}
-                alt={product.name}
-                fill
-                className="object-cover"
-              />
-            </div>
-          ) : (
-            <ProductVisual icon={product.icon} featured className="aspect-square w-full" />
-          )}
+          <CatalogueImage
+            src={imageSrc}
+            alt={product.name}
+            icon={product.icon}
+            featured
+            className="aspect-square w-full"
+          />
         </div>
 
         <div>

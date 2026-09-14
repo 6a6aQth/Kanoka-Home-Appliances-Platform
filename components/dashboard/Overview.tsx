@@ -13,7 +13,7 @@ export default function DashboardOverview() {
   return (
     <div className="px-8 py-10">
       <p className="eyebrow text-gold-600">Dashboard</p>
-      <h1 className="mt-3 font-display text-3xl text-indigo-950">Good morning, Admin</h1>
+      <h1 className="mt-3 font-display text-3xl text-indigo-950">Good Evening, Gift Saka</h1>
       <p className="mt-1 text-sm text-indigo-950/50">Here's what's happening across all five districts today.</p>
 
       <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">

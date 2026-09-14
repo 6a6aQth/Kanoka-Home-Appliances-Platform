@@ -10,9 +10,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   return (
-    <div className="flex bg-ivory">
+    <div className="flex min-h-screen bg-ivory">
       <DashboardSidebar />
-      <div className="min-h-screen flex-1 overflow-x-hidden">{children}</div>
+      <div className="min-h-screen min-w-0 flex-1 overflow-x-hidden">{children}</div>
     </div>
   );
 }

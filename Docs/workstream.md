@@ -5,6 +5,7 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 ## Recent Activity Index
 
+- 14 September 2026 — 9.0 Admin catalogue, stock, depots, bundles, categories, Blob upload. Tests deferred. See capsule log.
 - 14 September 2026 — 8.0 Warranty registration: customer POST, storefront form (no fake email), admin list. Tests deferred. See capsule log.
 - 9 September 2026 — Initial roadmap generated (11 parent tasks, against SDD v1.1)
 - 9 September 2026 — 1.0 Platform Foundation applied to Neon (migrate + seed). See capsule log for WSL2 IPv6 / Happy Eyeballs gotcha.
@@ -114,14 +115,14 @@ Reviews render from nested dummy data. `Write a review` is a dead button. Verifi
 
 Dashboard can locally bump stock on a copy of seed data. Pencil is a no-op. No product/category/bundle CRUD. Stock `0` is forced to Out of Stock and drops Pre-Order.
 
-- [ ] 9.1 Implement `POST /api/products` (admin) with the full merchandising field set, including `sku`, `slug`, `is_preorder`, flags, and specs JSON.
-- [ ] 9.2 Implement `PATCH` and `DELETE` `/api/products/[id]` (admin).
-- [ ] 9.3 Implement `PATCH /api/products/[id]/stock` (admin): accept `stock_count` and `is_preorder`; recompute `stock_status` via the 1.7 helper. A Pre-Order SKU at count `0` must remain Pre-Order.
-- [ ] 9.4 Implement admin `POST /api/bundles` (and PATCH as needed) including `tagline` and `icon`.
-- [ ] 9.5 Implement admin create/update for categories (F12).
-- [ ] 9.6 Implement `POST` / `PATCH` `/api/delivery-stations` (admin) so depot copy can change without a deploy.
-- [ ] 9.7 Admin UI: working create/edit product (the pencil), featured / new-arrival / pre-order toggles, bundle editor, depot editor. Edits must be visible on the storefront after revalidation.
-- [ ] 9.8 Implement `POST /api/upload` (admin) to Vercel Blob and attach the URL to the product. Replace `ProductVisual` placeholders where a real image exists.
+- [x] 9.1 Implement `POST /api/products` (admin) with the full merchandising field set, including `sku`, `slug`, `is_preorder`, flags, and specs JSON.
+- [x] 9.2 Implement `PATCH` and `DELETE` `/api/products/[id]` (admin).
+- [x] 9.3 Implement `PATCH /api/products/[id]/stock` (admin): accept `stock_count` and `is_preorder`; recompute `stock_status` via the 1.7 helper. A Pre-Order SKU at count `0` must remain Pre-Order.
+- [x] 9.4 Implement admin `POST /api/bundles` (and PATCH as needed) including `tagline` and `icon`.
+- [x] 9.5 Implement admin create/update for categories (F12).
+- [x] 9.6 Implement `POST` / `PATCH` `/api/delivery-stations` (admin) so depot copy can change without a deploy.
+- [x] 9.7 Admin UI: working create/edit product (the pencil), featured / new-arrival / pre-order toggles, bundle editor, depot editor. Edits must be visible on the storefront after revalidation.
+- [x] 9.8 Implement `POST /api/upload` (admin) to Vercel Blob and attach the URL to the product. Replace `ProductVisual` placeholders where a real image exists.
 
 ### 10.0 Transactional Email & Production Hardening (generated against SDD v1.1)
 

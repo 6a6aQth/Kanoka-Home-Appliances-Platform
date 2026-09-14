@@ -9,8 +9,9 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { formatMWK } from "@/lib/format";
 import { loginHref } from "@/lib/auth/safe-next";
-import ProductVisual from "@/components/product/ProductVisual";
+import CatalogueImage from "@/components/product/CatalogueImage";
 import { productImageMap } from "@/lib/imageMap";
+import { productImageSrc } from "@/lib/product-image";
 import CheckoutOverlay from "@/components/checkout/CheckoutOverlay";
 
 export default function CartPage() {
@@ -182,18 +183,17 @@ export default function CartPage() {
               );
             }
 
-            const imageSrc = productImageMap[l.product.name];
+            const imageSrc = productImageSrc(l.product);
             const lineTotal = l.unitPriceMwk * l.qty;
             return (
               <div key={l.id} className="flex gap-5 border-b border-indigo-950/10 pb-8">
                 <Link href={`/products/${l.product.slug}`} className="shrink-0">
-                  {imageSrc ? (
-                    <div className="relative h-28 w-28 overflow-hidden rounded-2xl bg-indigo-plinth">
-                      <Image src={imageSrc} alt={l.product.name} fill className="object-cover" />
-                    </div>
-                  ) : (
-                    <ProductVisual icon={l.product.icon} className="h-28 w-28" />
-                  )}
+                  <CatalogueImage
+                    src={imageSrc}
+                    alt={l.product.name}
+                    icon={l.product.icon}
+                    className="h-28 w-28"
+                  />
                 </Link>
                 <div className="flex flex-1 flex-col justify-between">
                   <div className="flex items-start justify-between gap-4">
