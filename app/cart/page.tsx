@@ -28,6 +28,9 @@ export default function CartPage() {
     isLoading,
   } = useCart();
   const [ready, setReady] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkingOut, setCheckingOut] = useState(false);
 
   useEffect(() => {
     if (isPending) return;
@@ -37,6 +40,35 @@ export default function CartPage() {
     }
     setReady(true);
   }, [isPending, user, router, pathname]);
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("payment") === "failed") {
+      setPayError("Payment was cancelled or failed. You have not been charged. You can try checkout again.");
+    }
+  }, []);
+
+  const blocked = lines.some((l) =>
+    l.kind === "bundle" ? l.products.some((p) => p.stockStatus === "Out of Stock") : l.product.stockStatus === "Out of Stock"
+  );
+
+  async function startCheckout() {
+    setCheckoutError(null);
+    setCheckingOut(true);
+    try {
+      const res = await fetch("/api/checkout", { method: "POST" });
+      const body = (await res.json().catch(() => null)) as { checkoutUrl?: string; error?: string } | null;
+      if (!res.ok || !body?.checkoutUrl) {
+        setCheckoutError(body?.error ?? "Could not start checkout");
+        return;
+      }
+      window.location.href = body.checkoutUrl;
+    } catch {
+      setCheckoutError("Could not start checkout");
+    } finally {
+      setCheckingOut(false);
+    }
+  }
 
   if (!ready || isPending || !user) {
     return (
@@ -53,6 +85,7 @@ export default function CartPage() {
           <ShoppingBag className="h-6 w-6 text-indigo-950/40" />
         </span>
         <h1 className="mt-6 font-display text-3xl text-indigo-950">Your cart is empty</h1>
+        {payError && <p className="mt-3 max-w-md text-sm text-rust">{payError}</p>}
         <p className="mt-2 text-indigo-950/50">Browse the showroom to find something for the house.</p>
         <Link href="/products" className="mt-8 inline-flex items-center gap-2 rounded-full bg-indigo-950 px-7 py-3.5 text-sm font-medium text-ivory hover:bg-indigo-900">
           Enter the showroom <ArrowRight className="h-4 w-4" />
@@ -66,6 +99,8 @@ export default function CartPage() {
       <p className="eyebrow text-gold-600">Cart</p>
       <h1 className="mt-3 font-display text-4xl text-indigo-950">Your cart · {itemCount} items</h1>
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
+      {payError && <p className="mt-4 text-sm text-rust">{payError}</p>}
+      {checkoutError && <p className="mt-4 text-sm text-rust">{checkoutError}</p>}
 
       <div className="mt-12 grid grid-cols-1 gap-14 lg:grid-cols-[1fr_380px]">
         <div className="space-y-8">
@@ -218,16 +253,26 @@ export default function CartPage() {
             <span>Total</span>
             <span>{formatMWK(subtotal + deliveryEstimate)}</span>
           </div>
-          <p className="mt-2 text-xs text-indigo-950/40">Delivery is an estimate only — not a charged shipping fee.</p>
+          <p className="mt-2 text-xs text-indigo-950/40">
+            You pay the merchandise subtotal ({formatMWK(subtotal)}) on Paychangu. Delivery is an estimate only — not a charged
+            shipping fee.
+          </p>
           <button
             type="button"
-            disabled
-            className="mt-8 w-full rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory opacity-50"
+            onClick={() => void startCheckout()}
+            disabled={checkingOut || !deliveryStation || blocked || lines.length === 0}
+            className="mt-8 w-full rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory hover:bg-indigo-900 disabled:opacity-50"
           >
-            Continue to checkout
+            {checkingOut ? "Starting Paychangu…" : "Continue to checkout"}
           </button>
+          {!deliveryStation && (
+            <p className="mt-3 text-center text-xs text-rust">Add a delivery district on your account to checkout.</p>
+          )}
+          {blocked && (
+            <p className="mt-3 text-center text-xs text-rust">Remove out-of-stock items before checkout.</p>
+          )}
           <p className="mt-4 text-center text-xs text-indigo-950/40">
-            Your cart is saved to your account. Online payment with Paychangu is the next release.{" "}
+            Payment is completed on Paychangu. Kanoka never asks for card or mobile-money PINs.{" "}
             <Link href="/terms" className="text-indigo-950/70 hover:text-gold-600">
               Terms of Sale
             </Link>

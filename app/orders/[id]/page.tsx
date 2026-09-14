@@ -91,6 +91,14 @@ export default function OrderDetailPage() {
         <h1 className="font-display text-3xl text-indigo-950">#{order.id.slice(0, 8)}</h1>
         <OrderStatusBadge status={order.status} />
       </div>
+      {order.status === "awaiting_payment" && (
+        <Link
+          href={`/orders/${order.id}/confirmation`}
+          className="mt-4 inline-flex text-sm text-indigo-950 underline decoration-gold-600/50 hover:text-gold-600"
+        >
+          Continue to payment confirmation
+        </Link>
+      )}
       <p className="mt-2 font-mono text-xs text-indigo-950/40">{order.id}</p>
       <p className="mt-2 text-sm text-indigo-950/50">
         Placed {new Date(order.createdAt).toLocaleString("en-GB")} · {ORDER_STATUS_LABEL[order.status]}

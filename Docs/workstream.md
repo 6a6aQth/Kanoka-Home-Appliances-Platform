@@ -10,10 +10,10 @@ This file combines the planned development roadmap and the reactive work log (fi
 - 9 September 2026 — 2.0 Authentication: single admin (password-only at `/dashboard`); customers via Neon Auth + Google. See capsule log.
 - 11 September 2026 — 3.0 Catalogue & Delivery APIs live from Neon. Sub-category declined (storefront + public API). See capsule log.
 - 14 September 2026 — 4.0 Cart, wishlist, bundle add: signed-in only (no guest cart). See capsule log.
-- 14 September 2026 — 6.0 Customer order history + admin fulfilment (dummy dashboard table replaced). Checkout still 5.0. See capsule log.
+- 14 September 2026 — 6.0 Customer order history + admin fulfilment (dummy dashboard table replaced). See capsule log.
 - 14 September 2026 — 12.0 Privacy Policy and Terms of Sale pages (F20). Code already on the storefront; SDD addendum applied.
 - 14 September 2026 — SDD: product sub-category removed from F1, ERD, and `GET /api/products` (after 3.0). Leftover DB column is an open item.
-- 14 September 2026 — 7.0 Reviews: public GET, verified-purchase POST, PDP form. See capsule log. Checkout still 5.0.
+- 14 September 2026 — 5.0 Checkout & Paychangu: Standard Checkout + verify-on-redirect + signed webhook. Tests deferred. See capsule log.
 
 ---
 
@@ -72,15 +72,15 @@ Cart and wishlist are signed-in only (navbar + pages). Guests browse/search; the
 
 Critical path. Current cart button is `Checkout (demo)` and processes nothing.
 
-- [ ] 5.1 Implement `POST /api/checkout`: require customer session, persist `ORDER` with `status = awaiting_payment`, `ORDER_ITEM` rows with `unit_price_mwk` snapshots, `total_mwk`, `district`, and `delivery_station_id`.
-- [ ] 5.2 Create a Paychangu Standard Checkout session and return the redirect URL. Kanoka must never collect card or mobile-money credentials.
-- [ ] 5.3 Redirect the customer to Paychangu; on cancel/failure send them back to `/cart` with an error state (SDD user flow).
-- [ ] 5.4 Implement `POST /api/webhooks/paychangu`: verify the Paychangu signature before trusting the body; upsert `PAYMENT` (`paychangu_ref`, status, `confirmed_at`); set order to `processing` or `payment_failed`. Idempotent on `paychangu_ref` so retries never double-fulfill.
-- [ ] 5.5 On successful payment confirmation, decrement stock in the same Postgres transaction as the status update. Pre-Order items with `stock_count = 0` remain orderable and must not be blocked as Out of Stock (F18).
-- [ ] 5.6 Add `/orders/[id]/confirmation` and poll `GET /api/orders/[id]` with SWR until status leaves `awaiting_payment` (webhook may lag the redirect).
-- [ ] 5.7 Add `payment_failed` to the frontend `Order` status union (currently `"Processing" | "Dispatched" | "Delivered" | "Awaiting Payment"`) so failed charges have a UI state.
-- [ ] 5.8 Wrap outbound Paychangu calls in a simple retry/backoff (SDD Resilience — not a circuit breaker).
-- [ ] 5.9 Apply basic rate limiting to `POST /api/checkout` and `POST /api/webhooks/paychangu`.
+- [x] 5.1 Implement `POST /api/checkout`: require customer session, persist `ORDER` with `status = awaiting_payment`, `ORDER_ITEM` rows with `unit_price_mwk` snapshots, `total_mwk`, `district`, and `delivery_station_id`.
+- [x] 5.2 Create a Paychangu Standard Checkout session and return the redirect URL. Kanoka must never collect card or mobile-money credentials.
+- [x] 5.3 Redirect the customer to Paychangu; on cancel/failure send them back to `/cart` with an error state (SDD user flow).
+- [x] 5.4 Implement `POST /api/webhooks/paychangu`: verify the Paychangu signature before trusting the body; upsert `PAYMENT` (`paychangu_ref`, status, `confirmed_at`); set order to `processing` or `payment_failed`. Idempotent on `paychangu_ref` so retries never double-fulfill.
+- [x] 5.5 On successful payment confirmation, decrement stock in the same Postgres transaction as the status update. Pre-Order items with `stock_count = 0` remain orderable and must not be blocked as Out of Stock (F18).
+- [x] 5.6 Add `/orders/[id]/confirmation` and poll `GET /api/orders/[id]` with SWR until status leaves `awaiting_payment` (webhook may lag the redirect).
+- [x] 5.7 Add `payment_failed` to the frontend `Order` status union (currently `"Processing" | "Dispatched" | "Delivered" | "Awaiting Payment"`) so failed charges have a UI state.
+- [x] 5.8 Wrap outbound Paychangu calls in a simple retry/backoff (SDD Resilience — not a circuit breaker).
+- [x] 5.9 Apply basic rate limiting to `POST /api/checkout` and `POST /api/webhooks/paychangu`.
 
 ### 6.0 Orders — Customer History & Admin Fulfilment (generated against SDD v1.1)
 
