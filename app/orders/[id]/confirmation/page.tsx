@@ -11,6 +11,7 @@ import { formatMWK } from "@/lib/format";
 import type { OrderDetail } from "@/lib/order-types";
 import { ORDER_STATUS_LABEL } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+import CheckoutOverlay from "@/components/checkout/CheckoutOverlay";
 
 async function fetchOrder(url: string): Promise<OrderDetail> {
   const res = await fetch(url);
@@ -32,11 +33,14 @@ export default function OrderConfirmationPage() {
 
   useEffect(() => {
     if (isPending) return;
-    if (!user) {
-      router.replace(loginHref(pathname));
+    if (user) {
+      setReady(true);
       return;
     }
-    setReady(true);
+    const wait = window.setTimeout(() => {
+      router.replace(loginHref(pathname));
+    }, 2500);
+    return () => window.clearTimeout(wait);
   }, [isPending, user, router, pathname]);
 
   const orderId = params.id;
@@ -86,7 +90,10 @@ export default function OrderConfirmationPage() {
 
   if (!ready || isPending || !user) {
     return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Confirming payment…</div>
+      <CheckoutOverlay
+        title="Returning from Paychangu"
+        detail="Restoring your account and confirming the payment. Stay on this page."
+      />
     );
   }
 
@@ -103,7 +110,10 @@ export default function OrderConfirmationPage() {
 
   if (isLoading || !order) {
     return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Confirming payment…</div>
+      <CheckoutOverlay
+        title="Confirming payment"
+        detail="Checking Paychangu and updating your order. This can take a few seconds."
+      />
     );
   }
 
@@ -136,7 +146,7 @@ export default function OrderConfirmationPage() {
             {pending &&
               "Paychangu is confirming the charge. This page updates when the order leaves awaiting payment."}
             {paid && `${ORDER_STATUS_LABEL[order.status]}. A confirmation email will follow once that is wired (10.2).`}
-            {failed && "The charge did not complete. Your cart is unchanged. You can try checkout again."}
+            {failed && "The charge did not complete. You can add items again and retry checkout."}
           </p>
           {pending && confirmError && <p className="mt-3 text-sm text-rust">{confirmError}</p>}
         </div>
@@ -144,6 +154,12 @@ export default function OrderConfirmationPage() {
 
       <section className="mt-10 rounded-2xl border border-indigo-950/10 bg-white p-6">
         <p className="eyebrow text-indigo-950/40">Order {order.id.slice(0, 8)}</p>
+        {(order.customer?.name || user.name) && (
+          <p className="mt-2 text-sm text-indigo-950/70">
+            {order.customer?.name ?? user.name}
+            <span className="text-indigo-950/40"> · {order.customer?.email ?? user.email}</span>
+          </p>
+        )}
         <ul className="mt-4 divide-y divide-indigo-950/5">
           {order.lines.map((line) => (
             <li key={line.productId} className="flex items-start justify-between gap-4 py-4">

@@ -2,6 +2,37 @@
 
 This document serves as a comprehensive prompt for AI assistants to implement Paychangu payment integration in web applications. It includes all technical details, common pitfalls, and debugging solutions discovered during real-world implementation.
 
+## Kanoka storefront — what we actually shipped (read this first)
+
+Capsule **5.0** (`Docs/capsule-logs/5.0-checkout-paychangu.md`). Later sample code in this file that **PATCHes the order from the browser**, **POSTs an unsigned fake webhook**, or **treats `?tx_ref=` as proof of payment** is **not** how Kanoka works. Official Paychangu docs: always [verify the transaction server-side](https://developer.paychangu.com/docs/transaction-verification) before providing value.
+
+**What success looks like**
+
+1. `POST /api/checkout` creates `ORDER` (`awaiting_payment`) and a Paychangu session. `tx_ref` = `orders.id`.
+2. Customer pays on Paychangu (Kanoka never collects card/MoMo PINs).
+3. **Success** → Paychangu sends the browser to `callback_url`: `/orders/{id}/confirmation?tx_ref={id}`. Landing here means “paid on Paychangu,” not “our DB is updated yet.”
+4. **Failure/cancel** → `return_url`: `/cart?payment=failed`.
+5. Confirmation page (signed-in owner) calls `POST /api/orders/{id}/confirm-payment`. The server `GET https://api.paychangu.com/verify-payment/{tx_ref}` with the **secret** key, then fulfils (payment row, `processing`, stock, clear cart). Query-string `status` is ignored.
+6. `POST /api/webhooks/paychangu` is the same fulfil path if Paychangu POSTs; **HMAC required**. Empty `PAYCHANGU_WEBHOOK_SECRET` means webhooks cannot confirm anything.
+
+**14 September 2026 — live pitfall (this is the “I paid and got sent here, why?” bug)**
+
+- Paychangu redirected correctly. The charge was `success` on verify (`MWK` amount matched `orders.total_mwk`).
+- The order stayed `awaiting_payment` because confirmation ran on **`http://localhost` (port 80)** while `pnpm dev` is **`http://localhost:3000`**. Cookies and `/api/orders/.../confirm-payment` never hit Next, so fulfil never ran. Webhook did not save us (`PAYCHANGU_WEBHOOK_SECRET` unset).
+- **Fix:** `NEXT_PUBLIC_APP_URL` must be the **exact origin you browse**, including port (`http://localhost:3000` locally). Checkout now also copies `Host` / `x-forwarded-host` when that env is unset. After paying, open confirmation on **that same origin**, signed in.
+
+**Do not copy from later sections**
+
+| Guide sample | Kanoka |
+| --- | --- |
+| Browser `PATCH /api/orders/:id` to `confirmed` | Admin PATCH is fulfilment only (`processing → dispatched → delivered`) |
+| Browser POST unsigned body to `/api/webhooks/paychangu` | Webhook rejects missing/invalid `Signature` |
+| `return_url` = `/?payment=failed` | `/cart?payment=failed` (SDD) |
+| `callback_url` = webhook route | Confirmation **page**; webhook URL only in Paychangu dashboard |
+| Skip HMAC if no signature header | Never |
+
+**API facts that still apply:** `https://api.paychangu.com/payment`; amount as **string**; nested `data.checkout_url`; Bearer **secret**; neon-http has **no interactive transactions** (fulfilment is one SQL statement).
+
 ## Overview
 
 Implement a complete Paychangu payment integration with:
@@ -718,6 +749,10 @@ const checkoutData = {
 - 🚨 This is a **Paychangu platform issue**, not your implementation
 
 **WORKAROUND**: Use redirect parameters to detect payment completion and manually call your webhook endpoint
+
+### Issue: Paid on Paychangu, landed on confirmation, order still `awaiting_payment`
+**Cause (Kanoka, 14 Sep 2026):** `callback_url` / the address bar origin did not match the Next process. `http://localhost` (port 80) ≠ `http://localhost:3000`. Verify API showed `success` and the amount matched; fulfil never ran because the confirmation page’s `POST /api/orders/{id}/confirm-payment` never reached Next. Empty `PAYCHANGU_WEBHOOK_SECRET` meant the dashboard webhook could not compensate.
+**Solution:** Set `NEXT_PUBLIC_APP_URL` to the exact browse origin (include the port). Re-open `/orders/{id}/confirmation` on that origin while signed in so the server can verify. Do **not** mark the order paid from query-string `tx_ref` alone.
 
 ### Issue: Users stuck on "Confirming Payment" forever
 **Cause**: Over-reliance on webhooks (which **DO NOT WORK** in Paychangu) without handling redirect payment results

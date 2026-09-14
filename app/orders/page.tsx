@@ -98,6 +98,7 @@ export default function OrdersPage() {
           <thead>
             <tr className="border-b border-indigo-950/10 text-left text-xs text-indigo-950/40">
               <th className="px-6 py-4 font-medium">Order</th>
+              <th className="px-6 py-4 font-medium">Name</th>
               <th className="px-6 py-4 font-medium">Date</th>
               <th className="px-6 py-4 font-medium">District</th>
               <th className="px-6 py-4 font-medium">Items</th>
@@ -112,6 +113,10 @@ export default function OrdersPage() {
                   <Link href={`/orders/${o.id}`} className="hover:text-gold-600">
                     {o.id.slice(0, 8)}…
                   </Link>
+                </td>
+                <td className="px-6 py-4 text-indigo-950">
+                  <p>{o.customer?.name ?? user.name}</p>
+                  <p className="text-xs text-indigo-950/40">{o.customer?.email ?? user.email}</p>
                 </td>
                 <td className="px-6 py-4 text-indigo-950/50">{new Date(o.createdAt).toLocaleDateString("en-GB")}</td>
                 <td className="px-6 py-4 text-indigo-950/60">{o.district}</td>

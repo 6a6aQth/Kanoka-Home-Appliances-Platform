@@ -1,4 +1,5 @@
 import { appBaseUrl } from "@/lib/app-url";
+import { splitPersonName } from "@/lib/person-name";
 import { PaychanguHttpError, withBackoff } from "@/lib/retry";
 
 const PAYCHANGU_PAYMENT_URL = "https://api.paychangu.com/payment";
@@ -17,13 +18,6 @@ function secretKey(): string {
     throw new Error("PAYCHANGU_SECRET_KEY is not configured");
   }
   return key;
-}
-
-function splitName(fullName: string): { first_name: string; last_name: string } {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  const first_name = parts[0] || "Customer";
-  const last_name = parts.slice(1).join(" ") || first_name;
-  return { first_name, last_name };
 }
 
 export function isPaychanguSuccessStatus(status: string): boolean {
@@ -49,7 +43,7 @@ export async function createPaychanguCheckout(input: {
   customerEmail: string;
   baseUrl?: string;
 }): Promise<string> {
-  const { first_name, last_name } = splitName(input.customerName);
+  const { first_name, last_name } = splitPersonName(input.customerName, input.customerEmail);
   const base = (input.baseUrl ?? appBaseUrl()).replace(/\/$/, "");
   const callbackUrl = `${base}/orders/${input.orderId}/confirmation`;
   const returnUrl = `${base}/cart?payment=failed`;

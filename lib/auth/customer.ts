@@ -8,6 +8,18 @@ import { ADMIN_SENTINEL_EMAIL } from "@/lib/auth/admin-session";
 
 export type CustomerRow = typeof users.$inferSelect;
 
+function pickBetterName(current: string, incoming: string, email: string): string {
+  const inc = incoming.trim();
+  const cur = current.trim();
+  const local = email.split("@")[0]?.toLowerCase() ?? "";
+  const score = (n: string) => {
+    if (!n) return 0;
+    if (n.toLowerCase() === local) return 1;
+    return 2 + n.split(/\s+/).filter(Boolean).length * 3 + Math.min(n.length, 48);
+  };
+  return score(inc) >= score(cur) ? inc || cur : cur || inc || local || "Customer";
+}
+
 function neonUserIdToUuid(id: string): string | undefined {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : undefined;
 }
@@ -34,7 +46,7 @@ export async function upsertCustomer(input: {
     const [updated] = await db
       .update(users)
       .set({
-        name: input.name || existing.name,
+        name: pickBetterName(existing.name, input.name, email),
         ...(district && !existing.district ? { district } : {}),
       })
       .where(eq(users.id, existing.id))

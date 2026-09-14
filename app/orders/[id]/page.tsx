@@ -100,6 +100,12 @@ export default function OrderDetailPage() {
         </Link>
       )}
       <p className="mt-2 font-mono text-xs text-indigo-950/40">{order.id}</p>
+      {(order.customer?.name || user.name) && (
+        <p className="mt-2 text-sm text-indigo-950/70">
+          {order.customer?.name ?? user.name}
+          <span className="text-indigo-950/40"> · {order.customer?.email ?? user.email}</span>
+        </p>
+      )}
       <p className="mt-2 text-sm text-indigo-950/50">
         Placed {new Date(order.createdAt).toLocaleString("en-GB")} · {ORDER_STATUS_LABEL[order.status]}
       </p>

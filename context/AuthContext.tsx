@@ -23,6 +23,7 @@ type MeResponse = { name: string; email: string; district: string | null };
 export function AuthProvider({ children }: { children: ReactNode }) {
   const session = authClient.useSession();
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [profileReady, setProfileReady] = useState(false);
 
   const sessionUser = session.data?.user;
 
@@ -45,17 +46,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    void refreshProfile();
+    let cancelled = false;
+
+    async function load() {
+      if (session.isPending) return;
+      if (!sessionUser) {
+        setUser(null);
+        setProfileReady(true);
+        return;
+      }
+      setProfileReady(false);
+      await refreshProfile();
+      if (!cancelled) setProfileReady(true);
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionUser?.id]);
+  }, [session.isPending, sessionUser?.id]);
 
   const signOut = async () => {
     await authClient.signOut();
     setUser(null);
+    setProfileReady(true);
   };
 
+  const isPending = session.isPending || Boolean(sessionUser && !profileReady);
+
   return (
-    <AuthContext.Provider value={{ user, isPending: session.isPending, signOut, refreshProfile }}>
+    <AuthContext.Provider value={{ user, isPending, signOut, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

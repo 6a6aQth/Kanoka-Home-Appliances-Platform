@@ -11,6 +11,7 @@ import { formatMWK } from "@/lib/format";
 import { loginHref } from "@/lib/auth/safe-next";
 import ProductVisual from "@/components/product/ProductVisual";
 import { productImageMap } from "@/lib/imageMap";
+import CheckoutOverlay from "@/components/checkout/CheckoutOverlay";
 
 export default function CartPage() {
   const router = useRouter();
@@ -26,6 +27,7 @@ export default function CartPage() {
     deliveryEstimateMwk,
     error,
     isLoading,
+    clearCart,
   } = useCart();
   const [ready, setReady] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
@@ -44,7 +46,7 @@ export default function CartPage() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get("payment") === "failed") {
-      setPayError("Payment was cancelled or failed. You have not been charged. You can try checkout again.");
+      setPayError("Payment was cancelled or failed. You have not been charged. Add items again to retry checkout.");
     }
   }, []);
 
@@ -60,14 +62,24 @@ export default function CartPage() {
       const body = (await res.json().catch(() => null)) as { checkoutUrl?: string; error?: string } | null;
       if (!res.ok || !body?.checkoutUrl) {
         setCheckoutError(body?.error ?? "Could not start checkout");
+        setCheckingOut(false);
         return;
       }
-      window.location.href = body.checkoutUrl;
+      clearCart();
+      window.location.assign(body.checkoutUrl);
     } catch {
       setCheckoutError("Could not start checkout");
-    } finally {
       setCheckingOut(false);
     }
+  }
+
+  if (checkingOut) {
+    return (
+      <CheckoutOverlay
+        title="Opening Paychangu"
+        detail="Stay on this page. We are creating your order and sending you to Paychangu to pay. Do not close the tab."
+      />
+    );
   }
 
   if (!ready || isPending || !user) {

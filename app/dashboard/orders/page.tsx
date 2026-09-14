@@ -18,7 +18,7 @@ export default function DashboardOrdersPage() {
 
   const load = useCallback(async () => {
     setError(null);
-    const res = await fetch("/api/orders");
+    const res = await fetch("/api/orders?admin=1");
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       throw new Error(body?.error ?? "Could not load orders");

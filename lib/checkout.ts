@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { allocateBundleUnitPrices } from "@/lib/bundle-price";
-import { CartError, getCart } from "@/lib/cart";
+import { CartError, clearCartForUser, getCart } from "@/lib/cart";
 import { createDb } from "@/lib/db";
 import { orderItems, orders } from "@/lib/db/schema";
 import { createPaychanguCheckout } from "@/lib/paychangu";
@@ -122,6 +122,8 @@ export async function checkoutFromCart(
       customerEmail: user.email,
       baseUrl: opts.baseUrl,
     });
+
+    await clearCartForUser(user.id);
 
     return { orderId: order.id, checkoutUrl };
   } catch (err) {

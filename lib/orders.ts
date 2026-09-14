@@ -42,15 +42,25 @@ function asStatus(value: string): OrderStatus {
 
 export async function listOrdersForUser(userId: string): Promise<OrderSummary[]> {
   const db = createDb();
-  const rows = await db.select().from(orders).where(eq(orders.userId, userId)).orderBy(desc(orders.createdAt));
-  const counts = await itemCountsByOrderId(rows.map((r) => r.id));
+  const rows = await db
+    .select({
+      order: orders,
+      customerName: users.name,
+      customerEmail: users.email,
+    })
+    .from(orders)
+    .innerJoin(users, eq(orders.userId, users.id))
+    .where(eq(orders.userId, userId))
+    .orderBy(desc(orders.createdAt));
+  const counts = await itemCountsByOrderId(rows.map((r) => r.order.id));
   return rows.map((r) => ({
-    id: r.id,
-    status: asStatus(r.status),
-    totalMwk: r.totalMwk,
-    district: r.district,
-    itemCount: counts.get(r.id) ?? 0,
-    createdAt: r.createdAt.toISOString(),
+    id: r.order.id,
+    status: asStatus(r.order.status),
+    totalMwk: r.order.totalMwk,
+    district: r.order.district,
+    itemCount: counts.get(r.order.id) ?? 0,
+    createdAt: r.order.createdAt.toISOString(),
+    customer: { name: r.customerName, email: r.customerEmail },
   }));
 }
 

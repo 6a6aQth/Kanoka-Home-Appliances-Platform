@@ -216,3 +216,8 @@ export async function removeCartItem(
   await db.delete(cartItems).where(and(eq(cartItems.userId, userId), eq(cartItems.id, lineId)));
   return hydrateCart(userId, district);
 }
+
+export async function clearCartForUser(userId: string): Promise<void> {
+  const db = createDb();
+  await db.delete(cartItems).where(eq(cartItems.userId, userId));
+}
