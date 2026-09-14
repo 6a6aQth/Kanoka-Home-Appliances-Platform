@@ -201,22 +201,26 @@ export const cartItems = pgTable(
   ]
 );
 
-export const reviews = pgTable("review", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id),
-  productId: uuid("product_id")
-    .notNull()
-    .references(() => products.id, { onDelete: "cascade" }),
-  orderId: uuid("order_id").references(() => orders.id),
-  rating: integer("rating").notNull(),
-  title: text("title").notNull(),
-  body: text("body").notNull(),
-  district: text("district").notNull(),
-  verifiedPurchase: boolean("verified_purchase").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const reviews = pgTable(
+  "review",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id").references(() => orders.id),
+    rating: integer("rating").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    district: text("district").notNull(),
+    verifiedPurchase: boolean("verified_purchase").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("review_user_product").on(table.userId, table.productId)]
+);
 
 export const warrantyRegistrations = pgTable("warranty_registration", {
   id: uuid("id").primaryKey().defaultRandom(),

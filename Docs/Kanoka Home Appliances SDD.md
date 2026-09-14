@@ -1,7 +1,7 @@
 # Kanoka Home Appliances — System Design Document (SDD)
 
-**Last Updated:** 22 August 2026
-**Version:** v1.1 (Reconciled with prototype audit)
+**Last Updated:** 14 September 2026
+**Version:** v1.1 (Reconciled with prototype audit; F20 legal-pages addendum; product sub-category removed)
 **Owner / Solo Dev:** MidasCreed Technologies
 **Framework:** M.A.S.T.E.R. (Model → Architecture → Scale → Tradeoffs → Execution → Resilience )
 
@@ -14,6 +14,8 @@ A digital showroom and e-commerce platform for Kanoka Group's Home Appliances di
 
 ### Changelog
 
+- **v1.1 addendum (14 Sep 2026):** Removed product **sub-category** as a catalogue dimension. F1 browse is category, brand, price, and stock status only. `PRODUCT.sub_category` is dropped from the contract ERD; `GET /api/products` does not support `?subCategory=`. Load-type / form-factor copy belongs in `specs` or `highlights`, not a second taxonomy. See [PRODUCT Merchandising Fields](#product-merchandising-fields). Decision recorded after roadmap 3.0 (human: no sub-category on products).
+- **v1.1 addendum (14 Sep 2026):** Added F20 — public Privacy Policy (`/privacy`) and Terms of Sale (`/terms`). No new actor, table, or API. Compliance NFR clarified: publishing those pages is the v1 storefront obligation; they are not a formal DPA certification or counsel-signed contract. See [Public legal pages (F20)](#public-legal-pages-f20).
 - **v1.1 (22 Aug 2026):** Reconciled the Database Schema, API Structure and Functional Requirements against an audit of the existing frontend prototype (built before this SDD existed). The prototype's simulated data models included several fields and concepts the v1.0 schema hadn't captured — `PRODUCT` merchandising fields, `BUNDLE` marketing fields, a `Pre-Order` stock state, per-review `district`, unified `ORDER` status naming, and a `DELIVERY_STATION` entity. See each section below for what changed and why.
 - **v1.0 (19 Aug 2026):** Initial base SDD.
 
@@ -25,7 +27,7 @@ A digital showroom and e-commerce platform for Kanoka Group's Home Appliances di
 
 | # | Requirement |
 |---|---|
-| F1 | Browse product catalogue by category (Washing Machines, TVs, Microwaves, Refrigerators, Cookers), sub-category (e.g. "Front Loader" vs "Top Loader"), brand, price, stock status |
+| F1 | Browse product catalogue by category (Washing Machines, TVs, Microwaves, Refrigerators, Cookers), brand, price, stock status. There is no product sub-category (not a filter, field, or API query). Form-factor details (e.g. front loader vs top loader) live in `specs` / `highlights` only. |
 | F2 | View product detail via clean slug-based URL (`/products/[slug]`): description, specs, highlights, price (with compare-at/strike-through price when discounted), stock status, images, reviews |
 | F3 | Add to cart, adjust quantity, remove |
 | F4 | Add/remove wishlist items |
@@ -44,6 +46,7 @@ A digital showroom and e-commerce platform for Kanoka Group's Home Appliances di
 | F17 | Homepage surfaces **Featured** and **New Arrival** product rails, driven by admin-toggleable flags on each product |
 | F18 | Customers can add a **Pre-Order** product to cart and check out ahead of stock arrival |
 | F19 | Customers can view **Delivery Station** (depot) details — address, lead time, phone — per district, both standalone and reflected in order tracking |
+| F20 | Public **Privacy Policy** (`/privacy`) and **Terms of Sale** (`/terms`) on the storefront, linked from the footer, account signup, and cart. Copy must describe how this platform actually operates (accounts via Neon Auth including Google, Paychangu-hosted payment so Kanoka never collects card or mobile-money credentials, five delivery districts, warranty as stated on the product, Malawi as governing law). Pages are static public routes — no new API or table. |
 
 ### 2. Non-Functional Requirements
 
@@ -52,7 +55,7 @@ A digital showroom and e-commerce platform for Kanoka Group's Home Appliances di
 - **Latency:** pages should feel instant on typical Malawian mobile connections — prioritize small payload sizes, edge-cached static content
 - **Throughput:** low — see traffic estimation
 - **Security:** authenticated sessions for customers and admin; admin routes gated by role; payment handled entirely by Paychangu (Kanoka/MidasCreed never touch card/mobile-money credentials directly); signed/verified payment webhooks
-- **Compliance:** no special regulatory compliance target in v1 (no health data, no PCI scope since Paychangu hosts the checkout page)
+- **Compliance:** no special regulatory compliance target in v1 (no health data, no PCI scope since Paychangu hosts the checkout page). The storefront **must** publish Privacy Policy and Terms of Sale (F20) so customers can see how personal information and sales are handled. That publication is not a Data Protection Act certification and is not a substitute for independent legal review (see [Open Items](#open-items)).
 - **Disaster Recovery:** rely on Neon's automatic backups + point-in-time restore; Vercel redeploys from Git are the recovery path for the application itself
 - **Observability:** basic — Vercel's built-in logs/analytics and Neon's built-in monitoring; no dedicated APM in v1
 - **Cost:** stay within free/low-cost tiers of Vercel, Neon, Paychangu, Resend for as long as traffic allows
@@ -203,7 +206,6 @@ erDiagram
         string name
         string brand
         uuid category_id FK
-        string sub_category "e.g. 'Front Loader', 'Top Loader' — plain string, not normalized (see note)"
         int price_mwk
         int compare_at_price_mwk "nullable — drives strike-through/discount UI"
         int stock_count
@@ -290,7 +292,9 @@ erDiagram
 
 #### PRODUCT Merchandising Fields
 
-`slug`, `sub_category`, `description`, `highlights`, `compare_at_price_mwk`, `featured`, `new_arrival` and `icon` were all present in the frontend's dummy data but missing from the v1.0 schema — the prototype was built before the SDD, so these are being folded in now rather than rebuilt. `sub_category` is kept as a plain string column rather than its own normalized table: it's low-cardinality, merchandising-only, and conceptually scoped within a `category` anyway (e.g. "Front Loader" only ever appears under "Washing Machines") — not worth the extra join at this scale. Same reasoning applies to `icon`: it's validated at the application layer (e.g. a Zod enum) against a known set of frontend icon keys, rather than as a DB-level constraint, since adding a new icon shouldn't require a migration. `highlights` uses Postgres's native `text[]` array type rather than a child table, since these are simple ordered strings with no other attributes. The prototype's dummy data omitted `sku` — it's retained here regardless, since it's a real backend/inventory requirement independent of what the UI happened to simulate.
+`slug`, `description`, `highlights`, `compare_at_price_mwk`, `featured`, `new_arrival` and `icon` were all present in the frontend's dummy data but missing from the v1.0 schema — the prototype was built before the SDD, so these are being folded in now rather than rebuilt. v1.1 briefly also folded in a prototype `sub_category` string (e.g. "Front Loader" vs "Top Loader") as a plain column rather than a normalized table. That dimension was **removed on 14 Sep 2026**: Kanoka does not browse or manage products by sub-category. Do not add `sub_category` to APIs, admin CRUD, or the storefront. Load type and similar facts stay on the spec sheet (`specs`) or as highlight bullets. `icon` is validated at the application layer (e.g. a Zod enum) against a known set of frontend icon keys, rather than as a DB-level constraint, since adding a new icon shouldn't require a migration. `highlights` uses Postgres's native `text[]` array type rather than a child table, since these are simple ordered strings with no other attributes. The prototype's dummy data omitted `sku` — it's retained here regardless, since it's a real backend/inventory requirement independent of what the UI happened to simulate.
+
+Neon may still have a leftover `product.sub_category` column from the 1.0 migration. It is not part of this contract: do not expose it; drop it in a later schema migration (see [Open Items](#open-items)).
 
 #### Pre-Order Handling
 
@@ -321,7 +325,7 @@ The frontend's hardcoded depot list (district, address, lead time, phone) is pro
 
 | Route | Method | Purpose | Auth |
 |---|---|---|---|
-| `/api/products` | GET | List/filter products — supports `?category=`, `?subCategory=`, `?brand=`, `?featured=true`, `?newArrival=true` | Public |
+| `/api/products` | GET | List/filter products — supports `?category=`, `?brand=`, `?featured=true`, `?newArrival=true`. No `?subCategory=` | Public |
 | `/api/products/[slug]` | GET | Product detail, resolved by slug (matches frontend routing) | Public |
 | `/api/products/[id]` | PATCH, DELETE | Admin edit / delete (full field set incl. merchandising fields) | Admin |
 | `/api/products` | POST | Create product (full field set incl. merchandising fields) | Admin |
@@ -338,6 +342,17 @@ The frontend's hardcoded depot list (district, address, lead time, phone) is pro
 | `/api/upload` | POST | Upload product image to Vercel Blob | Admin |
 | `/api/delivery-stations` | GET | List depot info (district, address, lead time, phone) | Public |
 | `/api/delivery-stations` | POST, PATCH | Admin manage depot info | Admin |
+
+#### Public legal pages (F20)
+
+These are App Router pages, not REST endpoints. They ship with the Next.js frontend, are public (no session), and must stay reachable at stable paths on the production host (`appliances.kanokagroup.com` once DNS is live):
+
+| Path | Page | Linked from |
+|---|---|---|
+| `/privacy` | Privacy Policy | Footer, signup, cart, sibling link on `/terms` |
+| `/terms` | Terms of Sale | Footer, signup, cart, sibling link on `/privacy` |
+
+No dedicated legal CMS in v1 — copy lives in the app. Updating the policy is a code change and deploy. Admin dashboard does not need these pages.
 
 ### 6. Deployment Architecture
 
@@ -479,3 +494,5 @@ Not applicable at this stage — explicitly deferred.
 - [ ] Update the frontend's `StockStatus`/`OrderStatus` TypeScript types to match the reconciled backend enums exactly (`awaiting_payment | processing | dispatched | delivered | payment_failed`), including adding the previously-missing `payment_failed` state to the UI
 - [ ] Decide the `LOW_STOCK_THRESHOLD` value used to derive `"Low Stock"` (proposed default: 4, matching the current frontend dummy data's implicit threshold)
 - [ ] Confirm the initial seed list for `DELIVERY_STATION` matches the five current depots (Lilongwe, Blantyre, Mzuzu, Zomba, Mangochi) with real addresses/phone numbers rather than placeholder copy
+- [ ] Counsel review of `/privacy` and `/terms` copy (v1 text is an operational draft aligned to how the platform works; it is not independently signed legal advice)
+- [ ] Drop leftover `product.sub_category` column (present from the 1.0 Drizzle migration; removed from this contract on 14 Sep 2026). Do not re-expose it on APIs or UI.

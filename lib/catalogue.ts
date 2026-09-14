@@ -5,6 +5,7 @@ import { bundleItems, bundles, categories, deliveryStations, products, reviews }
 import type { SpecEntry } from "@/lib/db/schema";
 import { isDistrict } from "@/lib/districts";
 import { deriveStockStatus } from "@/lib/stock";
+import { listReviewsForProduct } from "@/lib/reviews";
 import type { Bundle, Category, DeliveryStation, Product, Review } from "@/lib/types";
 
 const PRODUCT_ICONS = ["washer", "tv", "microwave", "fridge", "cooker"] as const;
@@ -173,7 +174,13 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   if (!row) return null;
 
   const stats = await reviewStatsByProduct(db, [row.product.id]);
-  return mapProduct(row.product, row.categoryName, stats.get(row.product.id) ?? { rating: 0, reviewCount: 0 });
+  const nested = await listReviewsForProduct(row.product.id);
+  return mapProduct(
+    row.product,
+    row.categoryName,
+    stats.get(row.product.id) ?? { rating: 0, reviewCount: 0 },
+    nested
+  );
 }
 
 export async function listBundles(): Promise<Bundle[]> {

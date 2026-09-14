@@ -11,6 +11,9 @@ This file combines the planned development roadmap and the reactive work log (fi
 - 11 September 2026 — 3.0 Catalogue & Delivery APIs live from Neon. Sub-category declined (storefront + public API). See capsule log.
 - 14 September 2026 — 4.0 Cart, wishlist, bundle add: signed-in only (no guest cart). See capsule log.
 - 14 September 2026 — 6.0 Customer order history + admin fulfilment (dummy dashboard table replaced). Checkout still 5.0. See capsule log.
+- 14 September 2026 — 12.0 Privacy Policy and Terms of Sale pages (F20). Code already on the storefront; SDD addendum applied.
+- 14 September 2026 — SDD: product sub-category removed from F1, ERD, and `GET /api/products` (after 3.0). Leftover DB column is an open item.
+- 14 September 2026 — 7.0 Reviews: public GET, verified-purchase POST, PDP form. See capsule log. Checkout still 5.0.
 
 ---
 
@@ -49,7 +52,7 @@ Storefront pages already render the showroom from `lib/data.ts`. This parent mak
 - [x] 3.3 Implement `GET /api/bundles` including `tagline`, `icon`, `audience`, `bundle_price_mwk`, and contained product ids. Public.
 - [x] 3.4 Implement `GET /api/delivery-stations` (district, address, lead time, phone). Public.
 - [x] 3.5 Point homepage, `/products`, `/products/[slug]`, `/bundles`, `/delivery`, and related components at these APIs (server fetch and/or SWR). `lib/data.ts` must stop being the runtime catalogue.
-- [ ] 3.6 Add sub-category filtering to `ProductsBrowser` (F1). **Declined 11 Sep 2026** — no sub-category on the storefront or public product API. `product.sub_category` remains in the DB/seed (SDD v1.1); do not surface it. Revisit only if the SDD is changed.
+- [x] 3.6 Sub-category filtering — **declined 11 Sep 2026; SDD updated 14 Sep 2026.** Not a product concept. Leftover `product.sub_category` column is an SDD open item (drop later), not a storefront task.
 - [x] 3.7 When `compare_at_price_mwk` is set, render strike-through / discount UI on product cards and `PurchasePanel` (F2). Seed at least one discounted SKU or leave the field null until merchandising needs it — but the UI path must work.
 - [x] 3.8 Add a homepage **New Arrival** rail driven by `new_arrival`, matching the existing Featured rail (F17). Keep the "New" badge on cards.
 - [x] 3.9 Either implement navbar catalogue search against `GET /api/products` or remove the dead search control. Do not leave a no-op button.
@@ -93,10 +96,10 @@ No customer order pages exist. Admin `/dashboard/orders` is a read-only dummy ta
 
 Reviews render from nested dummy data. `Write a review` is a dead button. Verified-purchase and district snapshot are display-only.
 
-- [ ] 7.1 Implement `GET /api/reviews` (optionally `?product=` / by slug). Public. `district` is the stored snapshot, not a live user join.
-- [ ] 7.2 Implement `POST /api/reviews` for authenticated customers: require a delivered/processing order containing that product (`verified_purchase`); copy `district` from that `ORDER` server-side; ignore any client-supplied district; set nullable `order_id` for lineage.
-- [ ] 7.3 Wire `ReviewsSection` so `Write a review` opens a form that submits to the API and refuses unverified buyers with a clear message.
-- [ ] 7.4 Rate-limit `POST /api/reviews`.
+- [x] 7.1 Implement `GET /api/reviews` (optionally `?product=` / by slug). Public. `district` is the stored snapshot, not a live user join.
+- [x] 7.2 Implement `POST /api/reviews` for authenticated customers: require a delivered/processing order containing that product (`verified_purchase`); copy `district` from that `ORDER` server-side; ignore any client-supplied district; set nullable `order_id` for lineage.
+- [x] 7.3 Wire `ReviewsSection` so `Write a review` opens a form that submits to the API and refuses unverified buyers with a clear message.
+- [x] 7.4 Rate-limit `POST /api/reviews`.
 
 ### 8.0 Warranty Registration (generated against SDD v1.1)
 
@@ -137,6 +140,22 @@ The floating assistant already matches SDD v1 (rule-based). It still imports `li
 - [ ] 11.2 Ground stock, bundle, and delivery replies on the live catalogue/delivery-station APIs (or a shared server helper) instead of `lib/data.ts`.
 - [ ] 11.3 Continue hiding the assistant on `/dashboard`.
 
+### 12.0 Privacy Policy & Terms of Sale (generated against SDD v1.1 F20 addendum)
+
+Storefront legal pages were implemented ahead of this entry. Scope is F20 only: public `/privacy` and `/terms`, linked from footer/signup/cart. No schema, no API, no dashboard. Counsel review of the copy stays an SDD open item, not a code subtask.
+
+- [x] 12.1 Add public App Router pages at `/privacy` (Privacy Policy) and `/terms` (Terms of Sale), using existing storefront chrome (navbar/footer). Copy must match how the platform operates (Neon Auth including Google, Paychangu-hosted payment, five districts, warranty as stated on product, Malawi governing law).
+- [x] 12.2 Link both pages from the storefront footer, signup, and cart. Cross-link the two pages to each other.
+- [x] 12.3 Keep both routes public (no customer or admin session). Do not add a legal CMS or admin editor in v1.
+
 ---
 
 ## Reactive Log
+
+### 14 September 2026 — SDD contract: no product sub-category
+
+- **Source:** Human via `@intake` (follow-up to roadmap 3.0). Not a defect — the storefront already omitted sub-category; the SDD still described it.
+- **Change applied:** `Docs/Kanoka Home Appliances SDD.md` v1.1 addendum — F1, PRODUCT ERD, merchandising note, `GET /api/products` query params. SDD not previously edited from 3.0 (setup reports deviations; intake writes the contract).
+- **Not in this pass:** No schema migration, no seed rewrite, no new capsule. Neon may still have `product.sub_category` (notNull, still seeded). Tracked as an SDD open item.
+- **Roadmap:** 3.6 marked declined/complete relative to the new contract. Run `@tasklist` if a numeric maint item is wanted to `DROP COLUMN`.
+- **Next:** Implementers follow the addendum. Do not add `?subCategory=` or admin sub-category fields in 9.0.

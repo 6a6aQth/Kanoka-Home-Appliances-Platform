@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "review_user_product" ON "review" USING btree ("user_id","product_id");
