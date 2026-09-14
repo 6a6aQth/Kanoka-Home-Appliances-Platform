@@ -36,6 +36,13 @@
       "when": 1789387448964,
       "tag": "0004_review_user_product",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1789391385302,
+      "tag": "0005_warranty_order_serial",
+      "breakpoints": true
     }
   ]
 }

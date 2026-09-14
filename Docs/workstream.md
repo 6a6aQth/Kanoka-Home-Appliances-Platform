@@ -5,6 +5,7 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 ## Recent Activity Index
 
+- 14 September 2026 — 8.0 Warranty registration: customer POST, storefront form (no fake email), admin list. Tests deferred. See capsule log.
 - 9 September 2026 — Initial roadmap generated (11 parent tasks, against SDD v1.1)
 - 9 September 2026 — 1.0 Platform Foundation applied to Neon (migrate + seed). See capsule log for WSL2 IPv6 / Happy Eyeballs gotcha.
 - 9 September 2026 — 2.0 Authentication: single admin (password-only at `/dashboard`); customers via Neon Auth + Google. See capsule log.
@@ -105,9 +106,9 @@ Reviews render from nested dummy data. `Write a review` is a dead button. Verifi
 
 `/warranty` collects order number, serial, and delivery date then sets local `submitted`. No persistence, no admin list, and the success copy claims an email was sent.
 
-- [ ] 8.1 Implement `POST /api/warranty` for the authenticated customer: validate order belongs to the user; store `serial_number`, `delivery_date`, `order_id`, `user_id`.
-- [ ] 8.2 Wire the warranty page to the API. Remove the fake “email sent” success unless Resend is actually firing (see 10.x).
-- [ ] 8.3 Admin: list warranty registrations (F15) — new dashboard view or section, not a storefront page.
+- [x] 8.1 Implement `POST /api/warranty` for the authenticated customer: validate order belongs to the user; store `serial_number`, `delivery_date`, `order_id`, `user_id`.
+- [x] 8.2 Wire the warranty page to the API. Remove the fake “email sent” success unless Resend is actually firing (see 10.x).
+- [x] 8.3 Admin: list warranty registrations (F15) — new dashboard view or section, not a storefront page.
 
 ### 9.0 Admin Catalogue, Stock & Depots (generated against SDD v1.1)
 

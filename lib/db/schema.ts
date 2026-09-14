@@ -222,18 +222,22 @@ export const reviews = pgTable(
   (table) => [uniqueIndex("review_user_product").on(table.userId, table.productId)]
 );
 
-export const warrantyRegistrations = pgTable("warranty_registration", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id),
-  orderId: uuid("order_id")
-    .notNull()
-    .references(() => orders.id),
-  serialNumber: text("serial_number").notNull(),
-  deliveryDate: date("delivery_date").notNull(),
-  registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const warrantyRegistrations = pgTable(
+  "warranty_registration",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id),
+    serialNumber: text("serial_number").notNull(),
+    deliveryDate: date("delivery_date").notNull(),
+    registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("warranty_order_serial").on(table.orderId, table.serialNumber)]
+);
 
 export const usersRelations = relations(users, ({ many }) => ({
   orders: many(orders),

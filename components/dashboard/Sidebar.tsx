@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { LayoutGrid, Boxes, ClipboardList, ArrowLeft, Loader2 } from "lucide-react";
+import { LayoutGrid, Boxes, ClipboardList, ShieldCheck, ArrowLeft, Loader2 } from "lucide-react";
 import { WovenMarkGlyph } from "@/components/brand/WovenMark";
 
 const links = [
   { href: "/dashboard", label: "Overview", icon: LayoutGrid },
   { href: "/dashboard/products", label: "Stock & Products", icon: Boxes },
   { href: "/dashboard/orders", label: "Orders", icon: ClipboardList },
+  { href: "/dashboard/warranty", label: "Warranty", icon: ShieldCheck },
 ];
 
 export default function DashboardSidebar() {
