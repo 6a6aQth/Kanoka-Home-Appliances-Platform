@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import type { DeliveryStation } from "@/lib/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MoreVertical } from "lucide-react";
+import type { DeliveryStation, District } from "@/lib/types";
 import { DISTRICTS } from "@/lib/districts";
 
 const fieldClass =
@@ -11,7 +12,7 @@ export default function DashboardDepotsPage() {
   const [rows, setRows] = useState<DeliveryStation[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [draft, setDraft] = useState({ district: DISTRICTS[0], address: "", leadTime: "", phone: "" });
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/delivery-stations");
@@ -47,89 +48,281 @@ export default function DashboardDepotsPage() {
     });
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     if (!res.ok) {
-      setError(body?.error ?? "Could not update depot");
-      return;
+      throw new Error(body?.error ?? "Could not update depot");
     }
-    await load();
-  };
-
-  const create = async () => {
-    setError(null);
-    const res = await fetch("/api/delivery-stations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(draft),
-    });
-    const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    if (!res.ok) {
-      setError(body?.error ?? "Could not create depot");
-      return;
-    }
-    setDraft({ district: DISTRICTS[0], address: "", leadTime: "", phone: "" });
     await load();
   };
 
   return (
     <div className="px-8 py-10">
-      <p className="eyebrow text-gold-600">Fulfilment</p>
-      <h1 className="mt-3 font-display text-3xl text-indigo-950">Delivery stations</h1>
-      <p className="mt-1 text-sm text-indigo-950/50">{loading ? "Loading…" : `${rows.length} depots`} — copy changes without a deploy</p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <p className="eyebrow text-gold-600">Fulfilment</p>
+          <h1 className="mt-3 font-display text-3xl text-indigo-950">Delivery stations</h1>
+          <p className="mt-1 text-sm text-indigo-950/50">
+            {loading ? "Loading…" : `${rows.length} depots`} — copy changes without a deploy
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="shrink-0 rounded-full bg-indigo-950 px-4 py-2.5 text-sm font-medium text-ivory"
+        >
+          Add depot
+        </button>
+      </div>
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
 
-      <div className="mt-8 space-y-6">
+      <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
         {rows.map((s) => (
-          <DepotForm key={s.id} station={s} onSave={saveRow} />
+          <DepotCard
+            key={s.id}
+            station={s}
+            onSave={async (next) => {
+              try {
+                await saveRow(next);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Could not update depot");
+                throw err;
+              }
+            }}
+          />
         ))}
       </div>
 
-      <div className="mt-10 max-w-xl rounded-2xl border border-indigo-950/10 bg-white p-6">
-        <p className="text-sm font-medium text-indigo-950">Add depot</p>
-        <div className="mt-3 grid gap-3">
-          <select className={fieldClass} value={draft.district} onChange={(e) => setDraft({ ...draft, district: e.target.value as (typeof DISTRICTS)[number] })}>
-            {DISTRICTS.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-          <input className={fieldClass} placeholder="Address" value={draft.address} onChange={(e) => setDraft({ ...draft, address: e.target.value })} />
-          <input className={fieldClass} placeholder="Lead time" value={draft.leadTime} onChange={(e) => setDraft({ ...draft, leadTime: e.target.value })} />
-          <input className={fieldClass} placeholder="Phone" value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
-          <button type="button" onClick={() => void create()} className="rounded-full bg-indigo-950 px-4 py-2 text-sm text-ivory">
-            Create
-          </button>
-        </div>
-      </div>
+      {adding && (
+        <AddDepotModal
+          existing={rows}
+          onClose={() => setAdding(false)}
+          onCreated={async () => {
+            setAdding(false);
+            await load();
+          }}
+          onError={setError}
+        />
+      )}
     </div>
   );
 }
 
-function DepotForm({ station, onSave }: { station: DeliveryStation; onSave: (s: DeliveryStation) => Promise<void> }) {
+function DepotCard({
+  station,
+  onSave,
+}: {
+  station: DeliveryStation;
+  onSave: (s: DeliveryStation) => Promise<void>;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [address, setAddress] = useState(station.address);
   const [leadTime, setLeadTime] = useState(station.leadTime);
   const [phone, setPhone] = useState(station.phone);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setAddress(station.address);
     setLeadTime(station.leadTime);
     setPhone(station.phone);
+    setEditing(false);
   }, [station]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [menuOpen]);
+
+  const cancel = () => {
+    setAddress(station.address);
+    setLeadTime(station.leadTime);
+    setPhone(station.phone);
+    setEditing(false);
+  };
+
   return (
-    <div className="max-w-xl rounded-2xl border border-indigo-950/10 bg-white p-6">
-      <p className="font-display text-lg text-indigo-950">{station.district}</p>
-      <p className="text-xs text-indigo-950/40">District cannot change (orders already point at this depot).</p>
-      <div className="mt-4 grid gap-3">
-        <input className={fieldClass} value={address} onChange={(e) => setAddress(e.target.value)} />
-        <input className={fieldClass} value={leadTime} onChange={(e) => setLeadTime(e.target.value)} />
-        <input className={fieldClass} value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <button
-          type="button"
-          onClick={() => void onSave({ ...station, address, leadTime, phone })}
-          className="w-fit rounded-full bg-indigo-950 px-4 py-2 text-sm text-ivory"
-        >
-          Save
-        </button>
+    <div className="relative rounded-2xl border border-indigo-950/10 bg-white p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-display text-lg text-indigo-950">{station.district}</p>
+          {editing && (
+            <p className="mt-1 text-xs text-indigo-950/40">District cannot change (orders already point at this depot).</p>
+          )}
+        </div>
+        {!editing && (
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              aria-label={`Actions for ${station.district}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
+              className="rounded-full p-1.5 text-indigo-950/40 hover:bg-indigo-950/5 hover:text-indigo-950"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
+            {menuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 z-10 mt-1 min-w-[8rem] rounded-xl border border-indigo-950/10 bg-white py-1 shadow-plinth"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="w-full px-3 py-2 text-left text-sm text-indigo-950 hover:bg-indigo-950/5"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setEditing(true);
+                  }}
+                >
+                  Edit
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {editing ? (
+        <div className="mt-4 grid gap-3">
+          <label className="text-xs text-indigo-950/50">
+            Address
+            <input className={`${fieldClass} mt-1`} value={address} onChange={(e) => setAddress(e.target.value)} />
+          </label>
+          <label className="text-xs text-indigo-950/50">
+            Lead time
+            <input className={`${fieldClass} mt-1`} value={leadTime} onChange={(e) => setLeadTime(e.target.value)} />
+          </label>
+          <label className="text-xs text-indigo-950/50">
+            Phone
+            <input className={`${fieldClass} mt-1`} value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </label>
+          <div className="mt-1 flex justify-end gap-3">
+            <button type="button" onClick={cancel} className="text-sm text-indigo-950/50">
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                try {
+                  await onSave({ ...station, address, leadTime, phone });
+                  setEditing(false);
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              className="rounded-full bg-indigo-950 px-4 py-2 text-sm font-medium text-ivory disabled:opacity-60"
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <dl className="mt-4 space-y-3 text-sm">
+          <div>
+            <dt className="text-xs text-indigo-950/40">Address</dt>
+            <dd className="mt-0.5 text-indigo-950">{station.address}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-indigo-950/40">Lead time</dt>
+            <dd className="mt-0.5 text-indigo-950">{station.leadTime}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-indigo-950/40">Phone</dt>
+            <dd className="mt-0.5 font-mono text-indigo-950">{station.phone}</dd>
+          </div>
+        </dl>
+      )}
+    </div>
+  );
+}
+
+function AddDepotModal({
+  existing,
+  onClose,
+  onCreated,
+  onError,
+}: {
+  existing: DeliveryStation[];
+  onClose: () => void;
+  onCreated: () => Promise<void>;
+  onError: (message: string | null) => void;
+}) {
+  const taken = new Set(existing.map((s) => s.district));
+  const available = DISTRICTS.filter((d) => !taken.has(d));
+  const [district, setDistrict] = useState<District>(available[0] ?? DISTRICTS[0]);
+  const [address, setAddress] = useState("");
+  const [leadTime, setLeadTime] = useState("");
+  const [phone, setPhone] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const create = async () => {
+    setSaving(true);
+    setLocalError(null);
+    onError(null);
+    try {
+      const res = await fetch("/api/delivery-stations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ district, address, leadTime, phone }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Could not create depot");
+      await onCreated();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not create depot";
+      setLocalError(message);
+      onError(message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-indigo-950/40 p-4 sm:p-8">
+      <div className="w-full max-w-md rounded-2xl bg-ivory p-6 shadow-plinth sm:p-8">
+        <div className="flex items-start justify-between gap-4">
+          <h2 className="font-display text-2xl text-indigo-950">Add depot</h2>
+          <button type="button" onClick={onClose} className="text-sm text-indigo-950/50 hover:text-indigo-950">
+            Close
+          </button>
+        </div>
+        {available.length === 0 ? (
+          <p className="mt-4 text-sm text-indigo-950/60">All five districts already have a depot.</p>
+        ) : (
+          <div className="mt-6 grid gap-3">
+            {localError && <p className="text-sm text-rust">{localError}</p>}
+            <select className={fieldClass} value={district} onChange={(e) => setDistrict(e.target.value as District)}>
+              {available.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+            <input className={fieldClass} placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+            <input className={fieldClass} placeholder="Lead time" value={leadTime} onChange={(e) => setLeadTime(e.target.value)} />
+            <input className={fieldClass} placeholder="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <div className="mt-2 flex justify-end gap-3">
+              <button type="button" onClick={onClose} className="text-sm text-indigo-950/50">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void create()}
+                className="rounded-full bg-indigo-950 px-5 py-2 text-sm font-medium text-ivory disabled:opacity-60"
+              >
+                {saving ? "Creating…" : "Create"}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

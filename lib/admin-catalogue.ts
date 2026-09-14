@@ -389,17 +389,22 @@ export async function patchBundle(id: string, body: unknown): Promise<Bundle> {
   return bundle;
 }
 
+function categorySlugFromName(name: string): string {
+  const slug = slugify(name);
+  if (!slug) throw new CatalogueError("name is required", 400);
+  return slug;
+}
+
 export async function createCategory(body: unknown): Promise<{ id: string; name: string; slug: string }> {
   const rec = asRecord(body);
   const name = requireStr(rec, "name");
-  const slug = str(rec, "slug") ?? slugify(name);
-  if (!slug) throw new CatalogueError("slug is required", 400);
+  const slug = categorySlugFromName(name);
   const db = createDb();
   try {
     const [row] = await db.insert(categories).values({ name, slug }).returning();
     return { id: row.id, name: row.name, slug: row.slug };
   } catch (err) {
-    if (isUniqueViolation(err)) throw new CatalogueError("Category slug already exists", 409);
+    if (isUniqueViolation(err)) throw new CatalogueError("A category with that name already exists", 409);
     throw err;
   }
 }
@@ -411,12 +416,12 @@ export async function patchCategory(id: string, body: unknown): Promise<{ id: st
   if (!existing) throw new CatalogueError("Category not found", 404);
   const rec = asRecord(body);
   const name = str(rec, "name") ?? existing.name;
-  const slug = str(rec, "slug") ?? existing.slug;
+  const slug = categorySlugFromName(name);
   try {
     const [row] = await db.update(categories).set({ name, slug }).where(eq(categories.id, id)).returning();
     return { id: row.id, name: row.name, slug: row.slug };
   } catch (err) {
-    if (isUniqueViolation(err)) throw new CatalogueError("Category slug already exists", 409);
+    if (isUniqueViolation(err)) throw new CatalogueError("A category with that name already exists", 409);
     throw err;
   }
 }
