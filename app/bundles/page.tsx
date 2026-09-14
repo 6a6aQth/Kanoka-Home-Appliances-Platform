@@ -1,11 +1,12 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, PackageCheck } from "lucide-react";
+import { PackageCheck } from "lucide-react";
 import { productImageMap } from "@/lib/imageMap";
 import { formatMWK } from "@/lib/format";
 import ProductVisual from "@/components/product/ProductVisual";
 import { listBundles, listProducts } from "@/lib/catalogue";
 import type { Product } from "@/lib/types";
+import AddBundleButton from "@/components/product/AddBundleButton";
 
 export const dynamic = "force-dynamic";
 
@@ -53,12 +54,7 @@ export default async function BundlesPage() {
                   )}
                 </div>
 
-                <Link
-                  href={`/products/${items[0]?.slug ?? ""}`}
-                  className="mt-8 inline-flex items-center gap-2 rounded-full bg-indigo-950 px-7 py-3.5 text-sm font-medium text-ivory transition hover:bg-indigo-900"
-                >
-                  Build this bundle <ArrowRight className="h-4 w-4" />
-                </Link>
+                <AddBundleButton bundleId={b.id} />
               </div>
 
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">

@@ -73,6 +73,6 @@ export interface Order {
   district: District;
   items: number;
   total: number;
-  status: "Processing" | "Dispatched" | "Delivered" | "Awaiting Payment";
+  status: "Processing" | "Dispatched" | "Delivered" | "Awaiting Payment" | "Payment Failed";
   date: string;
 }

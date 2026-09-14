@@ -1,0 +1,130 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import { loginHref } from "@/lib/auth/safe-next";
+import { formatMWK } from "@/lib/format";
+import type { OrderDetail } from "@/lib/order-types";
+import { ORDER_STATUS_LABEL } from "@/lib/order-types";
+import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+
+export default function OrderDetailPage() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useParams<{ id: string }>();
+  const { user, isPending } = useAuth();
+  const [ready, setReady] = useState(false);
+  const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isPending) return;
+    if (!user) {
+      router.replace(loginHref(pathname));
+      return;
+    }
+    setReady(true);
+  }, [isPending, user, router, pathname]);
+
+  useEffect(() => {
+    if (!ready || !user || !params.id) return;
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/orders/${params.id}`);
+        if (res.status === 404) {
+          throw new Error("Order not found");
+        }
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(body?.error ?? "Could not load order");
+        }
+        const data = (await res.json()) as OrderDetail;
+        if (!cancelled) setOrder(data);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load order");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, user, params.id]);
+
+  if (!ready || isPending || !user) {
+    return (
+      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading order…</div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading order…</div>
+    );
+  }
+
+  if (error || !order) {
+    return (
+      <div className="mx-auto max-w-3xl px-6 py-32 text-center">
+        <p className="text-sm text-rust">{error ?? "Order not found"}</p>
+        <Link href="/orders" className="mt-6 inline-flex items-center gap-2 text-sm text-indigo-950 hover:text-gold-600">
+          <ArrowLeft className="h-4 w-4" /> Back to orders
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl px-6 py-14 lg:px-10">
+      <Link href="/orders" className="inline-flex items-center gap-2 text-sm text-indigo-950/60 hover:text-gold-600">
+        <ArrowLeft className="h-4 w-4" /> All orders
+      </Link>
+      <p className="mt-8 eyebrow text-gold-600">Order</p>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <h1 className="font-display text-3xl text-indigo-950">#{order.id.slice(0, 8)}</h1>
+        <OrderStatusBadge status={order.status} />
+      </div>
+      <p className="mt-2 font-mono text-xs text-indigo-950/40">{order.id}</p>
+      <p className="mt-2 text-sm text-indigo-950/50">
+        Placed {new Date(order.createdAt).toLocaleString("en-GB")} · {ORDER_STATUS_LABEL[order.status]}
+      </p>
+
+      <section className="mt-10 rounded-2xl border border-indigo-950/10 bg-white p-6">
+        <p className="eyebrow text-indigo-950/40">Items</p>
+        <ul className="mt-4 divide-y divide-indigo-950/5">
+          {order.lines.map((line) => (
+            <li key={line.productId} className="flex items-start justify-between gap-4 py-4">
+              <div>
+                <Link href={`/products/${line.slug}`} className="text-sm text-indigo-950 hover:text-gold-600">
+                  {line.name}
+                </Link>
+                <p className="mt-1 text-xs text-indigo-950/50">Qty {line.quantity}</p>
+              </div>
+              <p className="font-mono text-sm text-indigo-950">{formatMWK(line.unitPriceMwk * line.quantity)}</p>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 flex justify-between border-t border-indigo-950/10 pt-4">
+          <span className="text-sm text-indigo-950/60">Total</span>
+          <span className="font-mono text-indigo-950">{formatMWK(order.totalMwk)}</span>
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
+        <p className="eyebrow text-indigo-950/40">Delivery station</p>
+        <p className="mt-3 font-display text-lg text-indigo-950">{order.deliveryStation.district}</p>
+        <p className="mt-1 text-sm text-indigo-950/70">{order.deliveryStation.address}</p>
+        <p className="mt-2 text-sm text-indigo-950/60">Lead time: {order.deliveryStation.leadTime}</p>
+        <p className="mt-1 text-sm text-indigo-950/60">Phone: {order.deliveryStation.phone}</p>
+        <p className="mt-3 text-xs text-indigo-950/40">Ships to your order district: {order.district}</p>
+      </section>
+    </div>
+  );
+}

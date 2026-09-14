@@ -9,6 +9,7 @@ import CatalogueSearch from "./CatalogueSearch";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useAuth } from "@/context/AuthContext";
+import { loginHref } from "@/lib/auth/safe-next";
 
 const links = [
   { href: "/products", label: "Showroom" },
@@ -84,6 +85,13 @@ export default function Navbar() {
                 <div className="absolute right-0 top-12 z-50 w-56 rounded-2xl border border-indigo-950/10 bg-ivory p-4 shadow-lg">
                   <p className="truncate text-sm font-medium text-indigo-950">{user.name}</p>
                   <p className="truncate text-xs text-indigo-950/50">{user.email}</p>
+                  <Link
+                    href="/orders"
+                    onClick={() => setAccountOpen(false)}
+                    className="mt-3 block text-sm text-indigo-950/80 hover:text-gold-600"
+                  >
+                    Orders
+                  </Link>
                   <button
                     type="button"
                     disabled={signingOut}
@@ -97,7 +105,7 @@ export default function Navbar() {
             </div>
           ) : (
             <Link
-              href="/login"
+              href={loginHref(pathname)}
               className="rounded-full bg-indigo-950 px-5 py-2.5 text-sm font-medium text-ivory transition hover:bg-indigo-900"
             >
               Sign In
@@ -150,6 +158,9 @@ export default function Navbar() {
           ))}
           {user ? (
             <>
+              <Link href="/orders" onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-sm text-indigo-950/80 hover:bg-indigo-950/5">
+                Orders
+              </Link>
               <Link href="/wishlist" onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-sm text-indigo-950/80 hover:bg-indigo-950/5">
                 Wishlist
               </Link>
@@ -168,7 +179,7 @@ export default function Navbar() {
             </>
           ) : (
             <Link
-              href="/login"
+              href={loginHref(pathname)}
               onClick={() => setOpen(false)}
               className="mt-2 rounded-full bg-indigo-950 px-4 py-3 text-center text-sm font-medium text-ivory"
             >

@@ -9,6 +9,8 @@ This file combines the planned development roadmap and the reactive work log (fi
 - 9 September 2026 — 1.0 Platform Foundation applied to Neon (migrate + seed). See capsule log for WSL2 IPv6 / Happy Eyeballs gotcha.
 - 9 September 2026 — 2.0 Authentication: single admin (password-only at `/dashboard`); customers via Neon Auth + Google. See capsule log.
 - 11 September 2026 — 3.0 Catalogue & Delivery APIs live from Neon. Sub-category declined (storefront + public API). See capsule log.
+- 14 September 2026 — 4.0 Cart, wishlist, bundle add: signed-in only (no guest cart). See capsule log.
+- 14 September 2026 — 6.0 Customer order history + admin fulfilment (dummy dashboard table replaced). Checkout still 5.0. See capsule log.
 
 ---
 
@@ -54,14 +56,14 @@ Storefront pages already render the showroom from `lib/data.ts`. This parent mak
 
 ### 4.0 Cart, Wishlist & Bundle Purchase (generated against SDD v1.1)
 
-Cart and wishlist work in React memory and reset on reload. Bundles cannot be purchased as a unit (`Build this bundle` links to the first product).
+Cart and wishlist are signed-in only (navbar + pages). Guests browse/search; they cannot keep a client cart. Bundles add as a unit.
 
-- [ ] 4.1 Implement `/api/cart` `GET`, `POST`, `PATCH`, `DELETE` for the authenticated customer. Allow Pre-Order lines. Reject adds when derived status is `Out of Stock`.
-- [ ] 4.2 Define guest behaviour: keep a client cart until sign-in, then merge into the server cart at login (SDD checkout flow requires sign-in before Paychangu). Document the merge rule (qty sum vs server-wins) in the implementation.
-- [ ] 4.3 Implement `/api/wishlist` `GET`, `POST`, `DELETE` keyed to `user_id` + `product_id`.
-- [ ] 4.4 Replace (or wrap) `CartContext` / `WishlistContext` so the UI reads/writes the APIs and survives reload for signed-in users.
-- [ ] 4.5 Implement Smart Bundle purchase (F5): adding a bundle puts its products in the cart at the bundle price (store `unit_price_mwk` snapshots on the eventual order items). The bundles page CTA must add the bundle, not navigate to the first SKU.
-- [ ] 4.6 At cart/checkout, resolve `delivery_station_id` from the customer's district. Do not invent a shipping-fee field in the schema; if the prototype's MWK 25,000 estimate remains on the cart UI, label it as an estimate only until the SDD specifies pricing.
+- [x] 4.1 Implement `/api/cart` `GET`, `POST`, `PATCH`, `DELETE` for the authenticated customer. Allow Pre-Order lines. Reject adds when derived status is `Out of Stock`.
+- [x] 4.2 Define guest behaviour: **no guest cart**. Navbar cart/wishlist are hidden until sign-in; `/cart` and `/wishlist` redirect to `/login`. Merge rule N/A (nothing to merge). Documented in capsule log. (Workstream originally said client-cart-then-merge; UI later restricted guests to search/browse.)
+- [x] 4.3 Implement `/api/wishlist` `GET`, `POST`, `DELETE` keyed to `user_id` + `product_id`.
+- [x] 4.4 Replace (or wrap) `CartContext` / `WishlistContext` so the UI reads/writes the APIs and survives reload for signed-in users.
+- [x] 4.5 Implement Smart Bundle purchase (F5): adding a bundle puts **one bundle line** in the cart at `bundle_price_mwk` (5.0 stores `unit_price_mwk` snapshots on order items). The bundles page CTA must add the bundle, not navigate to the first SKU.
+- [x] 4.6 At cart/checkout, resolve `delivery_station_id` from the customer's district. Do not invent a shipping-fee field in the schema; if the prototype's MWK 25,000 estimate remains on the cart UI, label it as an estimate only until the SDD specifies pricing.
 
 ### 5.0 Checkout & Paychangu (generated against SDD v1.1)
 
@@ -81,11 +83,11 @@ Critical path. Current cart button is `Checkout (demo)` and processes nothing.
 
 No customer order pages exist. Admin `/dashboard/orders` is a read-only dummy table with no status controls.
 
-- [ ] 6.1 Implement `GET /api/orders`: customers receive only their orders; admins receive all orders.
-- [ ] 6.2 Implement `GET /api/orders/[id]`: customer may read own; include line items, status, district, and delivery-station address/lead-time/phone (F19 order-tracking).
-- [ ] 6.3 Build a customer order-history (and order-detail) view covering `awaiting_payment | processing | dispatched | delivered | payment_failed`.
-- [ ] 6.4 Implement `PATCH /api/orders/[id]` admin-only, allowing `processing → dispatched → delivered` (and visibility of `payment_failed`). Do not allow arbitrary jumps that skip the SDD sequence without an explicit reason in the handler.
-- [ ] 6.5 Replace the dashboard orders table dummy data with the API and add status-update controls.
+- [x] 6.1 Implement `GET /api/orders`: customers receive only their orders; admins receive all orders.
+- [x] 6.2 Implement `GET /api/orders/[id]`: customer may read own; include line items, status, district, and delivery-station address/lead-time/phone (F19 order-tracking).
+- [x] 6.3 Build a customer order-history (and order-detail) view covering `awaiting_payment | processing | dispatched | delivered | payment_failed`.
+- [x] 6.4 Implement `PATCH /api/orders/[id]` admin-only, allowing `processing → dispatched → delivered` (and visibility of `payment_failed`). Do not allow arbitrary jumps that skip the SDD sequence without an explicit reason in the handler.
+- [x] 6.5 Replace the dashboard orders table dummy data with the API and add status-update controls.
 
 ### 7.0 Reviews (generated against SDD v1.1)
 

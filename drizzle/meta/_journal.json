@@ -15,6 +15,20 @@
       "when": 1788963826876,
       "tag": "0001_authentication",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1789369880744,
+      "tag": "0002_cart_item",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1789383340343,
+      "tag": "0003_cart_bundle_line",
+      "breakpoints": true
     }
   ]
 }

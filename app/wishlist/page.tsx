@@ -1,14 +1,37 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { ArrowRight, Heart } from "lucide-react";
 import { useWishlist } from "@/context/WishlistContext";
+import { useAuth } from "@/context/AuthContext";
+import { loginHref } from "@/lib/auth/safe-next";
 import ProductCard from "@/components/product/ProductCard";
 
 export default function WishlistPage() {
-  const { items } = useWishlist();
+  const router = useRouter();
+  const pathname = usePathname();
+  const { user, isPending } = useAuth();
+  const { items, isLoading } = useWishlist();
+  const [ready, setReady] = useState(false);
 
-  if (items.length === 0) {
+  useEffect(() => {
+    if (isPending) return;
+    if (!user) {
+      router.replace(loginHref(pathname));
+      return;
+    }
+    setReady(true);
+  }, [isPending, user, router, pathname]);
+
+  if (!ready || isPending || !user) {
+    return (
+      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading wishlist…</div>
+    );
+  }
+
+  if (!isLoading && items.length === 0) {
     return (
       <div className="mx-auto flex max-w-7xl flex-col items-center px-6 py-32 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-stone-150">

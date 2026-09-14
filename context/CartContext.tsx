@@ -1,67 +1,180 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState, ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from "react";
 import { Product } from "@/lib/types";
+import type { DeliveryStation } from "@/lib/types";
+import { useAuth } from "@/context/AuthContext";
+import { DELIVERY_ESTIMATE_MWK, type CartLine, type CartPayload } from "@/lib/cart-types";
 
-export interface CartLine {
-  product: Product;
-  qty: number;
-}
+export type { CartLine };
 
 interface CartContextValue {
   lines: CartLine[];
-  addToCart: (product: Product, qty?: number) => void;
-  removeFromCart: (productId: string) => void;
-  updateQty: (productId: string, qty: number) => void;
+  addToCart: (product: Product, qty?: number) => Promise<boolean>;
+  addBundle: (bundleId: string) => Promise<boolean>;
+  removeFromCart: (lineId: string) => Promise<void>;
+  updateQty: (lineId: string, qty: number) => Promise<void>;
   clearCart: () => void;
   subtotal: number;
   itemCount: number;
   lastAdded: string | null;
+  deliveryStation: DeliveryStation | null;
+  deliveryEstimateMwk: number;
+  error: string | null;
+  isLoading: boolean;
 }
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
 
+function emptyCart(): Pick<CartPayload, "lines" | "subtotal" | "itemCount" | "deliveryStation" | "deliveryEstimateMwk"> {
+  return {
+    lines: [],
+    subtotal: 0,
+    itemCount: 0,
+    deliveryStation: null,
+    deliveryEstimateMwk: DELIVERY_ESTIMATE_MWK,
+  };
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [lines, setLines] = useState<CartLine[]>([]);
+  const { user, isPending } = useAuth();
+  const [payload, setPayload] = useState(emptyCart);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const addToCart = (product: Product, qty = 1) => {
-    setLines((prev) => {
-      const existing = prev.find((l) => l.product.id === product.id);
-      if (existing) {
-        return prev.map((l) => (l.product.id === product.id ? { ...l, qty: l.qty + qty } : l));
-      }
-      return [...prev, { product, qty }];
+  const apply = useCallback((data: CartPayload) => {
+    setPayload({
+      lines: data.lines,
+      subtotal: data.subtotal,
+      itemCount: data.itemCount,
+      deliveryStation: data.deliveryStation,
+      deliveryEstimateMwk: data.deliveryEstimateMwk,
     });
-    setLastAdded(product.id);
-    window.setTimeout(() => setLastAdded(null), 2200);
-  };
+  }, []);
 
-  const removeFromCart = (productId: string) => {
-    setLines((prev) => prev.filter((l) => l.product.id !== productId));
-  };
+  const refresh = useCallback(async () => {
+    if (!user) {
+      setPayload(emptyCart());
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/cart");
+      if (!res.ok) {
+        setPayload(emptyCart());
+        return;
+      }
+      apply((await res.json()) as CartPayload);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user, apply]);
 
-  const updateQty = (productId: string, qty: number) => {
-    setLines((prev) =>
-      prev.map((l) => (l.product.id === productId ? { ...l, qty: Math.max(1, qty) } : l))
-    );
-  };
+  useEffect(() => {
+    if (isPending) return;
+    void refresh();
+  }, [isPending, refresh]);
 
-  const clearCart = () => setLines([]);
-
-  const subtotal = useMemo(
-    () => lines.reduce((sum, l) => sum + l.product.price * l.qty, 0),
-    [lines]
+  const addToCart = useCallback(
+    async (product: Product, qty = 1) => {
+      if (!user) return false;
+      setError(null);
+      const res = await fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: product.id, qty }),
+      });
+      const data = (await res.json()) as CartPayload & { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Could not add to cart");
+        return false;
+      }
+      apply(data);
+      setLastAdded(product.id);
+      window.setTimeout(() => setLastAdded(null), 2200);
+      return true;
+    },
+    [user, apply]
   );
-  const itemCount = useMemo(() => lines.reduce((sum, l) => sum + l.qty, 0), [lines]);
 
-  return (
-    <CartContext.Provider
-      value={{ lines, addToCart, removeFromCart, updateQty, clearCart, subtotal, itemCount, lastAdded }}
-    >
-      {children}
-    </CartContext.Provider>
+  const addBundle = useCallback(
+    async (bundleId: string) => {
+      if (!user) return false;
+      setError(null);
+      const res = await fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bundleId }),
+      });
+      const data = (await res.json()) as CartPayload & { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Could not add bundle");
+        return false;
+      }
+      apply(data);
+      setLastAdded(bundleId);
+      window.setTimeout(() => setLastAdded(null), 2200);
+      return true;
+    },
+    [user, apply]
   );
+
+  const removeFromCart = useCallback(
+    async (lineId: string) => {
+      if (!user) return;
+      const res = await fetch(`/api/cart?id=${encodeURIComponent(lineId)}`, { method: "DELETE" });
+      if (res.ok) apply((await res.json()) as CartPayload);
+    },
+    [user, apply]
+  );
+
+  const updateQty = useCallback(
+    async (lineId: string, qty: number) => {
+      if (!user) return;
+      const next = Math.max(1, qty);
+      const res = await fetch("/api/cart", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: lineId, qty: next }),
+      });
+      if (res.ok) apply((await res.json()) as CartPayload);
+    },
+    [user, apply]
+  );
+
+  const clearCart = useCallback(() => setPayload(emptyCart()), []);
+
+  const value = useMemo(
+    () => ({
+      lines: payload.lines,
+      addToCart,
+      addBundle,
+      removeFromCart,
+      updateQty,
+      clearCart,
+      subtotal: payload.subtotal,
+      itemCount: payload.itemCount,
+      lastAdded,
+      deliveryStation: payload.deliveryStation,
+      deliveryEstimateMwk: payload.deliveryEstimateMwk,
+      error,
+      isLoading,
+    }),
+    [
+      payload,
+      addToCart,
+      addBundle,
+      removeFromCart,
+      updateQty,
+      clearCart,
+      lastAdded,
+      error,
+      isLoading,
+    ]
+  );
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 
 export function useCart() {

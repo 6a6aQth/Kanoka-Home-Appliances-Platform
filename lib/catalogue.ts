@@ -135,6 +135,31 @@ export async function listProducts(filters: ProductListFilters = {}): Promise<Pr
   );
 }
 
+export async function getProductsByIds(ids: string[]): Promise<Product[]> {
+  noStore();
+  if (ids.length === 0) return [];
+  const db = createDb();
+  const rows = await db
+    .select({ product: products, categoryName: categories.name })
+    .from(products)
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .where(inArray(products.id, ids));
+
+  const stats = await reviewStatsByProduct(
+    db,
+    rows.map((r) => r.product.id)
+  );
+
+  const mapped = rows.map(({ product, categoryName }) =>
+    mapProduct(product, categoryName, stats.get(product.id) ?? { rating: 0, reviewCount: 0 })
+  );
+  const byId = new Map(mapped.map((p) => [p.id, p]));
+  return ids.flatMap((id) => {
+    const p = byId.get(id);
+    return p ? [p] : [];
+  });
+}
+
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   noStore();
   const db = createDb();
@@ -173,6 +198,11 @@ export async function listBundles(): Promise<Bundle[]> {
     bundlePrice: b.bundlePriceMwk,
     icon: asBundleIcon(b.icon),
   }));
+}
+
+export async function getBundleById(id: string): Promise<Bundle | null> {
+  const all = await listBundles();
+  return all.find((b) => b.id === id) ?? null;
 }
 
 export async function listDeliveryStations(): Promise<DeliveryStation[]> {

@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   integer,
   jsonb,
@@ -170,6 +171,36 @@ export const wishlistItems = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.productId] })]
 );
 
+/**
+ * Not in SDD v1.1 ERD. One row is either a product line or a whole Smart Bundle.
+ * 5.0 explodes bundle rows into ORDER_ITEM snapshots.
+ */
+export const cartItems = pgTable(
+  "cart_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "restrict" }),
+    quantity: integer("quantity").notNull(),
+    unitPriceMwk: integer("unit_price_mwk").notNull(),
+    bundleId: uuid("bundle_id").references(() => bundles.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    uniqueIndex("cart_item_user_product")
+      .on(table.userId, table.productId)
+      .where(sql`${table.productId} is not null`),
+    uniqueIndex("cart_item_user_bundle")
+      .on(table.userId, table.bundleId)
+      .where(sql`${table.bundleId} is not null`),
+    check(
+      "cart_item_product_xor_bundle",
+      sql`(${table.productId} is null) <> (${table.bundleId} is null)`
+    ),
+  ]
+);
+
 export const reviews = pgTable("review", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id")
@@ -203,6 +234,7 @@ export const warrantyRegistrations = pgTable("warranty_registration", {
 export const usersRelations = relations(users, ({ many }) => ({
   orders: many(orders),
   wishlistItems: many(wishlistItems),
+  cartItems: many(cartItems),
   reviews: many(reviews),
   warrantyRegistrations: many(warrantyRegistrations),
 }));
@@ -215,12 +247,14 @@ export const productsRelations = relations(products, ({ one, many }) => ({
   category: one(categories, { fields: [products.categoryId], references: [categories.id] }),
   orderItems: many(orderItems),
   wishlistItems: many(wishlistItems),
+  cartItems: many(cartItems),
   reviews: many(reviews),
   bundleItems: many(bundleItems),
 }));
 
 export const bundlesRelations = relations(bundles, ({ many }) => ({
   items: many(bundleItems),
+  cartItems: many(cartItems),
 }));
 
 export const bundleItemsRelations = relations(bundleItems, ({ one }) => ({
@@ -255,6 +289,12 @@ export const paymentsRelations = relations(payments, ({ one }) => ({
 export const wishlistItemsRelations = relations(wishlistItems, ({ one }) => ({
   user: one(users, { fields: [wishlistItems.userId], references: [users.id] }),
   product: one(products, { fields: [wishlistItems.productId], references: [products.id] }),
+}));
+
+export const cartItemsRelations = relations(cartItems, ({ one }) => ({
+  user: one(users, { fields: [cartItems.userId], references: [users.id] }),
+  product: one(products, { fields: [cartItems.productId], references: [products.id] }),
+  bundle: one(bundles, { fields: [cartItems.bundleId], references: [bundles.id] }),
 }));
 
 export const reviewsRelations = relations(reviews, ({ one }) => ({

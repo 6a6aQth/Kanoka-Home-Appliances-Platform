@@ -79,30 +79,45 @@ function sessionUser(result: unknown): NeonSessionUser | null {
   return user;
 }
 
+async function customerFromNeonSession(): Promise<CustomerRow | null> {
+  const neon = getNeonAuth();
+  if (!neon) return null;
+
+  const result = await neon.getSession();
+  const authUser = sessionUser(result);
+  if (!authUser?.email) return null;
+
+  const user = await upsertCustomer({
+    authUserId: authUser.id,
+    email: authUser.email,
+    name: authUser.name ?? authUser.email.split("@")[0],
+    authProvider: "email",
+  });
+
+  if (user.role !== "customer") return null;
+  return user;
+}
+
+/** Present customer only — does not 401. Used when the same route also accepts admin. */
+export async function getOptionalCustomer(): Promise<CustomerRow | null> {
+  try {
+    return await customerFromNeonSession();
+  } catch {
+    return null;
+  }
+}
+
 export async function requireCustomer(): Promise<{ user: CustomerRow } | NextResponse> {
   const neon = getNeonAuth();
   if (!neon) {
     return NextResponse.json({ error: "Customer authentication is not configured" }, { status: 503 });
   }
 
-  const result = await neon.getSession();
-  const authUser = sessionUser(result);
-  if (!authUser?.email) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
-    const user = await upsertCustomer({
-      authUserId: authUser.id,
-      email: authUser.email,
-      name: authUser.name ?? authUser.email.split("@")[0],
-      authProvider: "email",
-    });
-
-    if (user.role !== "customer") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const user = await customerFromNeonSession();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-
     return { user };
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });

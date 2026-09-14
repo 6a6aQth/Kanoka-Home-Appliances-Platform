@@ -1,17 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { WovenMarkGlyph } from "@/components/brand/WovenMark";
 import { authClient } from "@/lib/auth/client";
 import { useAuth } from "@/context/AuthContext";
 import { authFailureMessage } from "@/lib/auth/client-errors";
 import PasswordField from "@/components/auth/PasswordField";
+import { safeInternalPath } from "@/lib/auth/safe-next";
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="py-32 text-center text-sm text-indigo-950/50">Loading…</div>}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const next = safeInternalPath(searchParams.get("next"));
   const { user, isPending } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,8 +30,8 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!isPending && user) router.replace("/");
-  }, [isPending, user, router]);
+    if (!isPending && user) router.replace(next);
+  }, [isPending, user, router, next]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +48,7 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ authProvider: "email" }),
       });
-      router.push("/");
+      router.push(next);
       router.refresh();
     } catch (err) {
       setError(authFailureMessage(err, "Could not sign in. Try again."));
@@ -50,7 +61,7 @@ export default function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      await authClient.signIn.social({ provider: "google", callbackURL: "/" });
+      await authClient.signIn.social({ provider: "google", callbackURL: next });
     } catch (err) {
       setError(authFailureMessage(err, "Google sign-in is not available. Enable Google on the Neon Auth project."));
       setBusy(false);
@@ -102,7 +113,7 @@ export default function LoginPage() {
 
       <p className="mt-8 text-center text-sm text-indigo-950/50">
         New to Kanoka?{" "}
-        <Link href="/signup" className="font-medium text-indigo-950 hover:text-gold-600">
+        <Link href={next === "/" ? "/signup" : `/signup?next=${encodeURIComponent(next)}`} className="font-medium text-indigo-950 hover:text-gold-600">
           Create an account
         </Link>
       </p>

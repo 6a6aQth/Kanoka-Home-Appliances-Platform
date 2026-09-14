@@ -11,15 +11,22 @@ import StockBadge from "@/components/ui/StockBadge";
 import RatingStars from "@/components/ui/RatingStars";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
+import { useAuth } from "@/context/AuthContext";
+import { usePathname, useRouter } from "next/navigation";
+import { loginHref } from "@/lib/auth/safe-next";
 
 import { productImageMap } from "@/lib/imageMap";
 
 export default function ProductCard({ product }: { product: Product }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { user } = useAuth();
   const { addToCart, lastAdded } = useCart();
   const { toggleWishlist, isWishlisted } = useWishlist();
   const wishlisted = isWishlisted(product.id);
   const justAdded = lastAdded === product.id;
   const imageSrc = productImageMap[product.name];
+  const signIn = loginHref(pathname);
 
   return (
     <div className="group relative flex flex-col">
@@ -39,7 +46,13 @@ export default function ProductCard({ product }: { product: Product }) {
           )}
         </Link>
         <button
-          onClick={() => toggleWishlist(product)}
+          onClick={() => {
+            if (!user) {
+              router.push(signIn);
+              return;
+            }
+            void toggleWishlist(product);
+          }}
           aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
           aria-pressed={wishlisted}
           className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-ivory/90 text-indigo-950 shadow-plinth backdrop-blur transition hover:bg-ivory"
@@ -70,7 +83,13 @@ export default function ProductCard({ product }: { product: Product }) {
         </div>
 
         <button
-          onClick={() => addToCart(product)}
+          onClick={() => {
+            if (!user) {
+              router.push(signIn);
+              return;
+            }
+            void addToCart(product);
+          }}
           disabled={product.stockStatus === "Out of Stock"}
           className="mt-3 inline-flex items-center justify-center gap-2 rounded-full border border-indigo-950 py-2.5 text-sm font-medium tracking-wide text-indigo-950 transition hover:bg-indigo-950 hover:text-ivory disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-indigo-950"
         >

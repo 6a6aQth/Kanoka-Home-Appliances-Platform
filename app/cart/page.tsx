@@ -2,17 +2,51 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Minus, Plus, X, ArrowRight, ShoppingBag } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import { formatMWK } from "@/lib/format";
+import { loginHref } from "@/lib/auth/safe-next";
 import ProductVisual from "@/components/product/ProductVisual";
 import { productImageMap } from "@/lib/imageMap";
 
 export default function CartPage() {
-  const { lines, removeFromCart, updateQty, subtotal, itemCount } = useCart();
-  const deliveryEstimate = subtotal > 0 ? 25000 : 0;
+  const router = useRouter();
+  const pathname = usePathname();
+  const { user, isPending } = useAuth();
+  const {
+    lines,
+    removeFromCart,
+    updateQty,
+    subtotal,
+    itemCount,
+    deliveryStation,
+    deliveryEstimateMwk,
+    error,
+    isLoading,
+  } = useCart();
+  const [ready, setReady] = useState(false);
 
-  if (lines.length === 0) {
+  useEffect(() => {
+    if (isPending) return;
+    if (!user) {
+      router.replace(loginHref(pathname));
+      return;
+    }
+    setReady(true);
+  }, [isPending, user, router, pathname]);
+
+  if (!ready || isPending || !user) {
+    return (
+      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading cart…</div>
+    );
+  }
+
+  const deliveryEstimate = subtotal > 0 ? deliveryEstimateMwk : 0;
+
+  if (!isLoading && lines.length === 0) {
     return (
       <div className="mx-auto flex max-w-7xl flex-col items-center px-6 py-32 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-stone-150">
@@ -31,13 +65,80 @@ export default function CartPage() {
     <div className="mx-auto max-w-7xl px-6 py-14 lg:px-10">
       <p className="eyebrow text-gold-600">Cart</p>
       <h1 className="mt-3 font-display text-4xl text-indigo-950">Your cart · {itemCount} items</h1>
+      {error && <p className="mt-4 text-sm text-rust">{error}</p>}
 
       <div className="mt-12 grid grid-cols-1 gap-14 lg:grid-cols-[1fr_380px]">
         <div className="space-y-8">
           {lines.map((l) => {
+            if (l.kind === "bundle") {
+              const imageSrc = productImageMap[l.bundle.name];
+              const lineTotal = l.unitPriceMwk * l.qty;
+              const listTotal = l.listPriceMwk * l.qty;
+              const blocked = l.products.some((p) => p.stockStatus === "Out of Stock");
+              return (
+                <div key={l.id} className="flex gap-5 border-b border-indigo-950/10 pb-8">
+                  <Link href={`/bundles#${l.bundle.slug}`} className="shrink-0">
+                    {imageSrc ? (
+                      <div className="relative h-28 w-28 overflow-hidden rounded-2xl bg-indigo-plinth">
+                        <Image src={imageSrc} alt={l.bundle.name} fill className="object-cover" />
+                      </div>
+                    ) : (
+                      <div className="flex h-28 w-28 items-center justify-center rounded-2xl bg-indigo-plinth text-indigo-950/40">
+                        <ShoppingBag className="h-8 w-8" />
+                      </div>
+                    )}
+                  </Link>
+                  <div className="flex flex-1 flex-col justify-between">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="eyebrow text-gold-600">Smart Bundle</p>
+                        <Link href={`/bundles#${l.bundle.slug}`} className="font-display text-base text-indigo-950 hover:text-indigo-700">
+                          {l.bundle.name}
+                        </Link>
+                        <p className="mt-1 text-xs text-indigo-950/50">{l.products.map((p) => p.name).join(" · ")}</p>
+                        {blocked && (
+                          <p className="mt-1 text-xs text-rust">A product in this bundle is out of stock</p>
+                        )}
+                      </div>
+                      <button onClick={() => void removeFromCart(l.id)} aria-label="Remove bundle" className="text-indigo-950/40 hover:text-rust">
+                        <X className="h-4.5 w-4.5" />
+                      </button>
+                    </div>
+                    <div className="flex items-end justify-between">
+                      <div className="flex items-center rounded-full border border-indigo-950/15">
+                        <button
+                          onClick={() => void updateQty(l.id, l.qty - 1)}
+                          className="flex h-9 w-9 items-center justify-center text-indigo-950/70"
+                          aria-label="Decrease quantity"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="w-7 text-center font-mono text-sm">{l.qty}</span>
+                        <button
+                          onClick={() => void updateQty(l.id, l.qty + 1)}
+                          disabled={blocked}
+                          className="flex h-9 w-9 items-center justify-center text-indigo-950/70 disabled:opacity-30"
+                          aria-label="Increase quantity"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <span className="text-right">
+                        {listTotal > lineTotal && (
+                          <span className="mr-2 font-mono text-xs text-indigo-950/40 line-through">{formatMWK(listTotal)}</span>
+                        )}
+                        <span className="font-display text-lg text-indigo-950">{formatMWK(lineTotal)}</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
             const imageSrc = productImageMap[l.product.name];
+            const lineTotal = l.unitPriceMwk * l.qty;
             return (
-              <div key={l.product.id} className="flex gap-5 border-b border-indigo-950/10 pb-8">
+              <div key={l.id} className="flex gap-5 border-b border-indigo-950/10 pb-8">
                 <Link href={`/products/${l.product.slug}`} className="shrink-0">
                   {imageSrc ? (
                     <div className="relative h-28 w-28 overflow-hidden rounded-2xl bg-indigo-plinth">
@@ -54,22 +155,34 @@ export default function CartPage() {
                       <Link href={`/products/${l.product.slug}`} className="font-display text-base text-indigo-950 hover:text-indigo-700">
                         {l.product.name}
                       </Link>
+                      {l.product.stockStatus === "Out of Stock" && (
+                        <p className="mt-1 text-xs text-rust">Out of stock — remove or wait for restock</p>
+                      )}
                     </div>
-                    <button onClick={() => removeFromCart(l.product.id)} aria-label="Remove item" className="text-indigo-950/40 hover:text-rust">
+                    <button onClick={() => void removeFromCart(l.id)} aria-label="Remove item" className="text-indigo-950/40 hover:text-rust">
                       <X className="h-4.5 w-4.5" />
                     </button>
                   </div>
                   <div className="flex items-end justify-between">
                     <div className="flex items-center rounded-full border border-indigo-950/15">
-                      <button onClick={() => updateQty(l.product.id, l.qty - 1)} className="flex h-9 w-9 items-center justify-center text-indigo-950/70" aria-label="Decrease quantity">
+                      <button
+                        onClick={() => void updateQty(l.id, l.qty - 1)}
+                        className="flex h-9 w-9 items-center justify-center text-indigo-950/70"
+                        aria-label="Decrease quantity"
+                      >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
                       <span className="w-7 text-center font-mono text-sm">{l.qty}</span>
-                      <button onClick={() => updateQty(l.product.id, l.qty + 1)} className="flex h-9 w-9 items-center justify-center text-indigo-950/70" aria-label="Increase quantity">
+                      <button
+                        onClick={() => void updateQty(l.id, l.qty + 1)}
+                        disabled={l.product.stockStatus === "Out of Stock"}
+                        className="flex h-9 w-9 items-center justify-center text-indigo-950/70 disabled:opacity-30"
+                        aria-label="Increase quantity"
+                      >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <span className="font-display text-lg text-indigo-950">{formatMWK(l.product.price * l.qty)}</span>
+                    <span className="font-display text-lg text-indigo-950">{formatMWK(lineTotal)}</span>
                   </div>
                 </div>
               </div>
@@ -89,23 +202,39 @@ export default function CartPage() {
               <span className="font-mono">{formatMWK(deliveryEstimate)}</span>
             </div>
           </div>
+          {deliveryStation ? (
+            <div className="mt-5 rounded-2xl bg-ivory/70 p-4 text-xs text-indigo-950/70">
+              <p className="font-medium text-indigo-950">Ships from {deliveryStation.district}</p>
+              <p className="mt-1">{deliveryStation.address}</p>
+              <p className="mt-1">{deliveryStation.leadTime}</p>
+              <p className="mt-1">{deliveryStation.phone}</p>
+            </div>
+          ) : (
+            <p className="mt-5 text-xs text-indigo-950/50">
+              Add a delivery district on your account so we can show the depot this order would ship from.
+            </p>
+          )}
           <div className="mt-6 flex justify-between border-t border-indigo-950/10 pt-6 font-display text-xl text-indigo-950">
             <span>Total</span>
             <span>{formatMWK(subtotal + deliveryEstimate)}</span>
           </div>
-          <button className="mt-8 w-full rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory transition hover:bg-indigo-900">
-            Checkout (demo)
+          <p className="mt-2 text-xs text-indigo-950/40">Delivery is an estimate only — not a charged shipping fee.</p>
+          <button
+            type="button"
+            disabled
+            className="mt-8 w-full rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory opacity-50"
+          >
+            Continue to checkout
           </button>
           <p className="mt-4 text-center text-xs text-indigo-950/40">
-            Checkout is simulated in this preview — no payment is processed. Live orders will be subject to our{" "}
+            Your cart is saved to your account. Online payment with Paychangu is the next release.{" "}
             <Link href="/terms" className="text-indigo-950/70 hover:text-gold-600">
               Terms of Sale
-            </Link>{" "}
-            and{" "}
+            </Link>
+            {" · "}
             <Link href="/privacy" className="text-indigo-950/70 hover:text-gold-600">
               Privacy Policy
             </Link>
-            .
           </p>
         </div>
       </div>
