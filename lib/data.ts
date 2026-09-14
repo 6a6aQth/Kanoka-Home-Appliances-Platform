@@ -21,6 +21,7 @@ const catalogue: Product[] = [
     category: "Washing Machines",
     subCategory: "Front Loader",
     price: 1884000,
+    compareAtPrice: 2199000,
     currency: "MWK",
     stockStatus: "In Stock",
     stockCount: 14,

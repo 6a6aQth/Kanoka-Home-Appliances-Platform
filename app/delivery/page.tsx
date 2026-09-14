@@ -1,7 +1,11 @@
 import { MapPin, Phone, Clock } from "lucide-react";
-import { deliveryStations } from "@/lib/data";
+import { listDeliveryStations } from "@/lib/catalogue";
 
-export default function DeliveryPage() {
+export const dynamic = "force-dynamic";
+
+export default async function DeliveryPage() {
+  const deliveryStations = await listDeliveryStations();
+
   return (
     <div>
       <section className="bg-indigo-950">

@@ -8,6 +8,7 @@ This file combines the planned development roadmap and the reactive work log (fi
 - 9 September 2026 — Initial roadmap generated (11 parent tasks, against SDD v1.1)
 - 9 September 2026 — 1.0 Platform Foundation applied to Neon (migrate + seed). See capsule log for WSL2 IPv6 / Happy Eyeballs gotcha.
 - 9 September 2026 — 2.0 Authentication: single admin (password-only at `/dashboard`); customers via Neon Auth + Google. See capsule log.
+- 11 September 2026 — 3.0 Catalogue & Delivery APIs live from Neon. Sub-category declined (storefront + public API). See capsule log.
 
 ---
 
@@ -41,15 +42,15 @@ Login/signup UI exists but `AuthContext` accepts any email, ignores passwords, h
 
 Storefront pages already render the showroom from `lib/data.ts`. This parent makes that data live and closes the remaining F1/F2/F17 gaps.
 
-- [ ] 3.1 Implement `GET /api/products` with `?category=`, `?subCategory=`, `?brand=`, `?featured=true`, `?newArrival=true`. Return derived `stock_status`. Public.
-- [ ] 3.2 Implement `GET /api/products/[slug]` for product detail (specs, highlights, compare-at price, reviews summary). Public. Keep `/products/[slug]` as the page route.
-- [ ] 3.3 Implement `GET /api/bundles` including `tagline`, `icon`, `audience`, `bundle_price_mwk`, and contained product ids. Public.
-- [ ] 3.4 Implement `GET /api/delivery-stations` (district, address, lead time, phone). Public.
-- [ ] 3.5 Point homepage, `/products`, `/products/[slug]`, `/bundles`, `/delivery`, and related components at these APIs (server fetch and/or SWR). `lib/data.ts` must stop being the runtime catalogue.
-- [ ] 3.6 Add sub-category filtering to `ProductsBrowser` (F1). Drive options from the current category's products, not a second normalized table.
-- [ ] 3.7 When `compare_at_price_mwk` is set, render strike-through / discount UI on product cards and `PurchasePanel` (F2). Seed at least one discounted SKU or leave the field null until merchandising needs it — but the UI path must work.
-- [ ] 3.8 Add a homepage **New Arrival** rail driven by `new_arrival`, matching the existing Featured rail (F17). Keep the "New" badge on cards.
-- [ ] 3.9 Either implement navbar catalogue search against `GET /api/products` or remove the dead search control. Do not leave a no-op button.
+- [x] 3.1 Implement `GET /api/products` with `?category=`, `?brand=`, `?featured=true`, `?newArrival=true`. Return derived `stock_status`. Public. (`?subCategory=` omitted — human declined sub-category.)
+- [x] 3.2 Implement `GET /api/products/[slug]` for product detail (specs, highlights, compare-at price, reviews summary). Public. Keep `/products/[slug]` as the page route.
+- [x] 3.3 Implement `GET /api/bundles` including `tagline`, `icon`, `audience`, `bundle_price_mwk`, and contained product ids. Public.
+- [x] 3.4 Implement `GET /api/delivery-stations` (district, address, lead time, phone). Public.
+- [x] 3.5 Point homepage, `/products`, `/products/[slug]`, `/bundles`, `/delivery`, and related components at these APIs (server fetch and/or SWR). `lib/data.ts` must stop being the runtime catalogue.
+- [ ] 3.6 Add sub-category filtering to `ProductsBrowser` (F1). **Declined 11 Sep 2026** — no sub-category on the storefront or public product API. `product.sub_category` remains in the DB/seed (SDD v1.1); do not surface it. Revisit only if the SDD is changed.
+- [x] 3.7 When `compare_at_price_mwk` is set, render strike-through / discount UI on product cards and `PurchasePanel` (F2). Seed at least one discounted SKU or leave the field null until merchandising needs it — but the UI path must work.
+- [x] 3.8 Add a homepage **New Arrival** rail driven by `new_arrival`, matching the existing Featured rail (F17). Keep the "New" badge on cards.
+- [x] 3.9 Either implement navbar catalogue search against `GET /api/products` or remove the dead search control. Do not leave a no-op button.
 
 ### 4.0 Cart, Wishlist & Bundle Purchase (generated against SDD v1.1)
 

@@ -9,7 +9,9 @@ export default function ReviewsSection({ product }: { product: Product }) {
         <div>
           <p className="eyebrow text-gold-600">Customer Reviews</p>
           <h2 className="mt-3 font-display text-2xl text-indigo-950">
-            {product.rating.toFixed(1)} out of 5 · {product.reviewCount} reviews
+            {product.reviewCount === 0
+              ? "No reviews yet"
+              : `${product.rating.toFixed(1)} out of 5 · ${product.reviewCount} reviews`}
           </h2>
         </div>
         <button className="rounded-full border border-indigo-950 px-6 py-3 text-sm font-medium text-indigo-950 transition hover:bg-indigo-950 hover:text-ivory">

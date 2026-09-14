@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Phone, MapPin } from "lucide-react";
-import { deliveryStations } from "@/lib/data";
+import { DISTRICTS } from "@/lib/districts";
 
 export default function Footer() {
   const pathname = usePathname();
@@ -50,9 +50,9 @@ export default function Footer() {
           <div>
             <p className="eyebrow text-gold-400/80">Delivery Districts</p>
             <ul className="mt-4 space-y-2 text-sm text-ivory/70">
-              {deliveryStations.map((s) => (
-                <li key={s.district} className="flex items-center gap-2">
-                  <MapPin className="h-3.5 w-3.5 text-gold-400/70" /> {s.district}
+              {DISTRICTS.map((district) => (
+                <li key={district} className="flex items-center gap-2">
+                  <MapPin className="h-3.5 w-3.5 text-gold-400/70" /> {district}
                 </li>
               ))}
             </ul>

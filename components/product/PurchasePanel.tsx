@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Heart, Minus, Plus, ShieldCheck, Check } from "lucide-react";
 import { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
+import { hasDiscount } from "@/lib/price";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import StockBadge from "@/components/ui/StockBadge";
@@ -18,8 +19,13 @@ export default function PurchasePanel({ product }: { product: Product }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <span className="font-display text-4xl text-indigo-950">{formatMWK(product.price)}</span>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <span className="font-display text-4xl text-indigo-950">{formatMWK(product.price)}</span>
+          {hasDiscount(product.price, product.compareAtPrice) && (
+            <p className="mt-1 font-mono text-sm text-indigo-950/40 line-through">{formatMWK(product.compareAtPrice!)}</p>
+          )}
+        </div>
         <StockBadge status={product.stockStatus} count={product.stockCount} />
       </div>
 

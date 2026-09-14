@@ -1,11 +1,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, PackageCheck } from "lucide-react";
-import { bundles, products } from "@/lib/data";
+import type { Bundle, Product } from "@/lib/types";
 import { productImageMap } from "@/lib/imageMap";
 import { formatMWK } from "@/lib/format";
 
-export default function BundleShowcase() {
+export default function BundleShowcase({ bundles = [], products = [] }: { bundles: Bundle[]; products: Product[] }) {
+  const byId = new Map(products.map((p) => [p.id, p]));
+
   return (
     <section className="bg-stone-150">
       <div className="mx-auto max-w-7xl px-6 py-24 lg:px-10">
@@ -21,7 +23,7 @@ export default function BundleShowcase() {
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {bundles.map((b) => {
-            const items = products.filter((p) => b.productIds.includes(p.id));
+            const items = b.productIds.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p));
             const listPrice = items.reduce((sum, p) => sum + p.price, 0);
             const savings = listPrice - b.bundlePrice;
             return (
@@ -55,7 +57,7 @@ export default function BundleShowcase() {
                     <div className="mt-6 flex flex-wrap gap-2">
                       {items.map((p) => (
                         <span key={p.id} className="rounded-full border border-ivory/15 bg-indigo-950/40 px-3 py-1 text-xs text-ivory/90 backdrop-blur-sm">
-                          {p.subCategory}
+                          {p.category}
                         </span>
                       ))}
                     </div>

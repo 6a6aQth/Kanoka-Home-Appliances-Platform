@@ -1,12 +1,18 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, PackageCheck } from "lucide-react";
-import { bundles, products } from "@/lib/data";
 import { productImageMap } from "@/lib/imageMap";
 import { formatMWK } from "@/lib/format";
 import ProductVisual from "@/components/product/ProductVisual";
+import { listBundles, listProducts } from "@/lib/catalogue";
+import type { Product } from "@/lib/types";
 
-export default function BundlesPage() {
+export const dynamic = "force-dynamic";
+
+export default async function BundlesPage() {
+  const [bundles, products] = await Promise.all([listBundles(), listProducts()]);
+  const byId = new Map(products.map((p) => [p.id, p]));
+
   return (
     <div>
       <section className="bg-indigo-950">
@@ -25,7 +31,7 @@ export default function BundlesPage() {
 
       <div className="mx-auto max-w-7xl space-y-16 px-6 py-16 lg:px-10">
         {bundles.map((b) => {
-          const items = products.filter((p) => b.productIds.includes(p.id));
+          const items = b.productIds.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p));
           const listPrice = items.reduce((sum, p) => sum + p.price, 0);
           const savings = listPrice - b.bundlePrice;
           return (

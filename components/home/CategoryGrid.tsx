@@ -1,17 +1,25 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
-import { categories } from "@/lib/data";
+import type { Category } from "@/lib/types";
 
 const categoryImages: Record<string, string> = {
-  "Cookers": "/Cookers.jpg",
-  "Microwaves": "/Microwaves.webp",
-  "Refrigerators": "/Refrigerators.webp",
-  "Televisions": "/Televisions.webp",
-  "Washing Machines": "/Washing Machines.jpg"
+  Cookers: "/Cookers.jpg",
+  Microwaves: "/Microwaves.webp",
+  Refrigerators: "/Refrigerators.webp",
+  Televisions: "/Televisions.webp",
+  "Washing Machines": "/Washing Machines.jpg",
 };
 
-export default function CategoryGrid() {
+const categoryCopy: Record<string, string> = {
+  "Washing Machines": "Front loaders, top loaders & combos",
+  Televisions: "HD to Neo QLED, 32\" to 85\"",
+  Microwaves: "Solo, grill & digital models",
+  Refrigerators: "Single & double door cooling",
+  Cookers: "Gas, electric & built-in ovens",
+};
+
+export default function CategoryGrid({ categories = [] }: { categories: { name: Category; slug: string }[] }) {
   return (
     <section className="mx-auto max-w-7xl px-6 py-24 lg:px-10">
       <div className="mb-12 flex items-end justify-between">
@@ -26,17 +34,16 @@ export default function CategoryGrid() {
 
       <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
         {categories.map((c) => (
-          <Link key={c.name} href={`/products?category=${encodeURIComponent(c.name)}`} className="group">
+          <Link key={c.slug} href={`/products?category=${encodeURIComponent(c.name)}`} className="group">
             <div className="relative aspect-square w-full transition-transform duration-500 group-hover:-translate-y-1 overflow-hidden rounded-2xl bg-indigo-plinth">
-              <Image
-                src={categoryImages[c.name]}
-                alt={c.name}
-                fill
-                className="object-cover"
-              />
+              {categoryImages[c.name] ? (
+                <Image src={categoryImages[c.name]} alt={c.name} fill className="object-cover" />
+              ) : null}
             </div>
             <p className="mt-4 font-display text-base text-indigo-950">{c.name}</p>
-            <p className="mt-1 text-xs text-indigo-950/50">{c.description}</p>
+            {categoryCopy[c.name] ? (
+              <p className="mt-1 text-xs text-indigo-950/50">{categoryCopy[c.name]}</p>
+            ) : null}
           </Link>
         ))}
       </div>

@@ -4,7 +4,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Heart, ShoppingBag, User, Menu, X, Search, Loader2 } from "lucide-react";
+import { Heart, ShoppingBag, User, Menu, X, Loader2 } from "lucide-react";
+import CatalogueSearch from "./CatalogueSearch";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useAuth } from "@/context/AuthContext";
@@ -67,9 +68,7 @@ export default function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2">
-          <button aria-label="Search catalogue" className="hidden h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5 md:flex">
-            <Search className="h-4.5 w-4.5" />
-          </button>
+          <CatalogueSearch />
           {user ? (
             <div className="relative">
               <button

@@ -23,10 +23,12 @@ export interface Review {
 export interface Product {
   id: string;
   slug: string;
+  sku?: string;
   name: string;
   brand: string;
   category: Category;
-  subCategory: string;
+  /** Seed/legacy only — not shown on the storefront (human declined 3.6 / F1). */
+  subCategory?: string;
   price: number;
   compareAtPrice?: number;
   currency: "MWK";
@@ -58,6 +60,7 @@ export interface Bundle {
 }
 
 export interface DeliveryStation {
+  id?: string;
   district: District;
   address: string;
   leadTime: string;

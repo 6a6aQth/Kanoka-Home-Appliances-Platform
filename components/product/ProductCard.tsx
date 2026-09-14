@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Heart, Plus, Check } from "lucide-react";
 import { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
+import { hasDiscount } from "@/lib/price";
 import ProductVisual from "./ProductVisual";
 import StockBadge from "@/components/ui/StockBadge";
 import RatingStars from "@/components/ui/RatingStars";
@@ -53,13 +54,18 @@ export default function ProductCard({ product }: { product: Product }) {
       </div>
 
       <div className="mt-4 flex flex-1 flex-col gap-2">
-        <p className="eyebrow text-indigo-950/50">{product.brand} · {product.subCategory}</p>
+        <p className="eyebrow text-indigo-950/50">{product.brand}</p>
         <Link href={`/products/${product.slug}`} className="font-display text-base leading-snug text-indigo-950 hover:text-indigo-700">
           {product.name}
         </Link>
         <RatingStars rating={product.rating} reviewCount={product.reviewCount} />
-        <div className="mt-1 flex items-center justify-between">
-          <span className="font-display text-lg text-indigo-950">{formatMWK(product.price)}</span>
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <span>
+            <span className="font-display text-lg text-indigo-950">{formatMWK(product.price)}</span>
+            {hasDiscount(product.price, product.compareAtPrice) && (
+              <span className="ml-2 font-mono text-xs text-indigo-950/40 line-through">{formatMWK(product.compareAtPrice!)}</span>
+            )}
+          </span>
           <StockBadge status={product.stockStatus} />
         </div>
 

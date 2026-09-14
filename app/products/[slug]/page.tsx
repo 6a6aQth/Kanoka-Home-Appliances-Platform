@@ -2,21 +2,20 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { ChevronRight } from "lucide-react";
-import { products } from "@/lib/data";
 import ProductVisual from "@/components/product/ProductVisual";
 import RatingStars from "@/components/ui/RatingStars";
 import PurchasePanel from "@/components/product/PurchasePanel";
 import ReviewsSection from "@/components/product/ReviewsSection";
 import RelatedProducts from "@/components/product/RelatedProducts";
 import { productImageMap } from "@/lib/imageMap";
+import { getProductBySlug, listProducts } from "@/lib/catalogue";
 
-export function generateStaticParams() {
-  return products.map((p) => ({ slug: p.slug }));
-}
+export const dynamic = "force-dynamic";
 
-export default function ProductDetailPage({ params }: { params: { slug: string } }) {
-  const product = products.find((p) => p.slug === params.slug);
+export default async function ProductDetailPage({ params }: { params: { slug: string } }) {
+  const product = await getProductBySlug(params.slug);
   if (!product) notFound();
+  const related = (await listProducts({ category: product.category })).filter((p) => p.id !== product.id);
   const imageSrc = productImageMap[product.name];
 
   return (
@@ -48,7 +47,7 @@ export default function ProductDetailPage({ params }: { params: { slug: string }
         </div>
 
         <div>
-          <p className="eyebrow text-gold-600">{product.brand} · {product.subCategory}</p>
+          <p className="eyebrow text-gold-600">{product.brand} · {product.category}</p>
           <h1 className="mt-3 font-display text-3xl leading-tight text-indigo-950 sm:text-4xl">{product.name}</h1>
           <div className="mt-4">
             <RatingStars rating={product.rating} reviewCount={product.reviewCount} size="md" />
@@ -85,7 +84,7 @@ export default function ProductDetailPage({ params }: { params: { slug: string }
 
       <div className="mt-20 space-y-20">
         <ReviewsSection product={product} />
-        <RelatedProducts product={product} />
+        <RelatedProducts product={product} related={related} />
       </div>
     </div>
   );

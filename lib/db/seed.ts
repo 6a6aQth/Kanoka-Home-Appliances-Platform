@@ -64,7 +64,7 @@ async function seed() {
       name: p.name,
       brand: p.brand,
       categoryId,
-      subCategory: p.subCategory,
+      subCategory: p.subCategory ?? "",
       priceMwk: p.price,
       compareAtPriceMwk: p.compareAtPrice ?? null,
       stockCount: p.stockCount,
