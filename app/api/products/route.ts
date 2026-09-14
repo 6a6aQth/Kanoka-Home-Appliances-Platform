@@ -3,6 +3,7 @@ import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
 import { CatalogueError, createProduct } from "@/lib/admin-catalogue";
 import { listProducts, parseBoolQuery } from "@/lib/catalogue";
 import { publicDbError } from "@/lib/public-db-error";
+import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
 
 export const dynamic = "force-dynamic";
 
