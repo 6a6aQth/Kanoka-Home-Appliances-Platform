@@ -24,7 +24,6 @@ export default function Navbar() {
   const { items } = useWishlist();
   const { user, signOut } = useAuth();
   const [open, setOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const handleSignOut = async () => {
@@ -32,7 +31,6 @@ export default function Navbar() {
     setSigningOut(true);
     try {
       await signOut();
-      setAccountOpen(false);
       setOpen(false);
     } finally {
       setSigningOut(false);
@@ -71,38 +69,14 @@ export default function Navbar() {
         <div className="flex items-center gap-2">
           <CatalogueSearch />
           {user ? (
-            <div className="relative">
-              <button
-                type="button"
-                aria-label="Account"
-                onClick={() => setAccountOpen((v) => !v)}
-                className="flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5"
-              >
-                <User className="h-4.5 w-4.5" />
-                <span className="sr-only">Signed in as {user.name}</span>
-              </button>
-              {accountOpen && (
-                <div className="absolute right-0 top-12 z-50 w-56 rounded-2xl border border-indigo-950/10 bg-ivory p-4 shadow-lg">
-                  <p className="truncate text-sm font-medium text-indigo-950">{user.name}</p>
-                  <p className="truncate text-xs text-indigo-950/50">{user.email}</p>
-                  <Link
-                    href="/orders"
-                    onClick={() => setAccountOpen(false)}
-                    className="mt-3 block text-sm text-indigo-950/80 hover:text-gold-600"
-                  >
-                    Orders
-                  </Link>
-                  <button
-                    type="button"
-                    disabled={signingOut}
-                    onClick={() => void handleSignOut()}
-                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-indigo-950 py-2 text-xs font-medium text-ivory disabled:opacity-60"
-                  >
-                    {signingOut ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Sign out"}
-                  </button>
-                </div>
-              )}
-            </div>
+            <Link
+              href="/account"
+              aria-label="Account"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5"
+            >
+              <User className="h-4.5 w-4.5" />
+              <span className="sr-only">Signed in as {user.name}</span>
+            </Link>
           ) : (
             <Link
               href={loginHref(pathname)}
@@ -158,6 +132,9 @@ export default function Navbar() {
           ))}
           {user ? (
             <>
+              <Link href="/account" onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-sm text-indigo-950/80 hover:bg-indigo-950/5">
+                Account
+              </Link>
               <Link href="/orders" onClick={() => setOpen(false)} className="rounded-lg px-2 py-3 text-sm text-indigo-950/80 hover:bg-indigo-950/5">
                 Orders
               </Link>
