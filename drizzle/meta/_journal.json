@@ -50,6 +50,20 @@
       "when": 1789391906787,
       "tag": "0006_typical_raza",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1790571067586,
+      "tag": "0007_deposit_checkout",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1790572910029,
+      "tag": "0008_flowery_dreaming_celestial",
+      "breakpoints": true
     }
   ]
 }

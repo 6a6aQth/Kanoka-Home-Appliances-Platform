@@ -1,10 +1,10 @@
 import { and, desc, eq } from "drizzle-orm";
 import { createDb } from "@/lib/db";
 import { orderItems, orders, users, warrantyRegistrations } from "@/lib/db/schema";
-import type { OrderStatus } from "@/lib/order-types";
+import { POST_DEPOSIT_STAGES, type OrderStatus } from "@/lib/order-types";
 import { isUuid } from "@/lib/uuid";
 
-export const WARRANTY_ELIGIBLE_STATUSES = ["processing", "dispatched", "delivered"] as const;
+export const WARRANTY_ELIGIBLE_STATUSES = POST_DEPOSIT_STAGES;
 
 const SERIAL_MAX = 64;
 
@@ -129,7 +129,7 @@ export async function registerWarranty(
 
   const order = await resolveOwnedOrder(userId, orderKey);
   if (!isEligibleStatus(order.status)) {
-    throw new WarrantyError("Register warranty after the order is paid and in fulfilment.", 400);
+    throw new WarrantyError("Register warranty after the deposit is confirmed.", 400);
   }
 
   const db = createDb();

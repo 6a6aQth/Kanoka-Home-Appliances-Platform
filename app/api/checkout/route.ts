@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
 import { isCustomerGuard, requireCustomer } from "@/lib/auth/customer";
-import { originFromRequest } from "@/lib/app-url";
 import { CheckoutError, checkoutFromCart } from "@/lib/checkout";
 import { rateLimit } from "@/lib/rate-limit";
-import { PaychanguHttpError } from "@/lib/retry";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request) {
+export async function POST() {
   const result = await requireCustomer();
   if (!isCustomerGuard(result)) return result;
 
@@ -20,16 +18,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { orderId, checkoutUrl } = await checkoutFromCart(result.user, {
-      baseUrl: originFromRequest(request),
-    });
-    return NextResponse.json({ orderId, checkoutUrl });
+    const created = await checkoutFromCart(result.user);
+    return NextResponse.json(created);
   } catch (err) {
     if (err instanceof CheckoutError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
-    }
-    if (err instanceof PaychanguHttpError) {
-      return NextResponse.json({ error: err.message }, { status: 502 });
     }
     throw err;
   }

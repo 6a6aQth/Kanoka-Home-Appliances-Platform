@@ -3,10 +3,11 @@ import { createDb } from "@/lib/db";
 import { orderItems, orders, products, reviews, users } from "@/lib/db/schema";
 import { isDistrict } from "@/lib/districts";
 import { isUuid } from "@/lib/uuid";
+import { POST_DEPOSIT_STAGES } from "@/lib/order-types";
 import { UNVERIFIED_REVIEW_MESSAGE } from "@/lib/review-messages";
 import type { District, Review } from "@/lib/types";
 
-export const VERIFIED_REVIEW_STATUSES = ["processing", "dispatched", "delivered"] as const;
+export const VERIFIED_REVIEW_STATUSES = POST_DEPOSIT_STAGES;
 
 export { UNVERIFIED_REVIEW_MESSAGE };
 

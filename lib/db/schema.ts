@@ -17,12 +17,18 @@ import {
 export const userRoleEnum = pgEnum("user_role", ["customer", "admin"]);
 
 export const orderStatusEnum = pgEnum("order_status", [
-  "awaiting_payment",
-  "processing",
-  "dispatched",
-  "delivered",
+  "submitted",
+  "deposit_paid",
+  "awaiting_preparation",
+  "warehouse_awaiting_shipping",
+  "estimated_arrival",
+  "customs_clearance",
+  "awaiting_balance",
+  "ready_for_collection",
   "payment_failed",
 ]);
+
+export const paymentKindEnum = pgEnum("payment_kind", ["deposit", "balance"]);
 
 export const stockStatusEnum = pgEnum("stock_status", ["In Stock", "Low Stock", "Pre-Order", "Out of Stock"]);
 
@@ -125,12 +131,17 @@ export const orders = pgTable("orders", {
   userId: uuid("user_id")
     .notNull()
     .references(() => users.id),
-  status: orderStatusEnum("status").notNull().default("awaiting_payment"),
+  status: orderStatusEnum("status").notNull().default("submitted"),
   totalMwk: integer("total_mwk").notNull(),
+  depositMwk: integer("deposit_mwk").notNull(),
+  balanceMwk: integer("balance_mwk").notNull(),
   district: text("district").notNull(),
   deliveryStationId: uuid("delivery_station_id")
     .notNull()
     .references(() => deliveryStations.id),
+  shippedAt: timestamp("shipped_at", { withTimezone: true }),
+  estimatedReadyAt: timestamp("estimated_ready_at", { withTimezone: true }),
+  collectionImageUrl: text("collection_image_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -153,11 +164,12 @@ export const payments = pgTable("payment", {
   id: uuid("id").primaryKey().defaultRandom(),
   orderId: uuid("order_id")
     .notNull()
-    .unique()
     .references(() => orders.id),
+  kind: paymentKindEnum("kind").notNull(),
   paychanguRef: text("paychangu_ref").notNull().unique(),
   status: text("status").notNull(),
   confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const wishlistItems = pgTable(
@@ -283,7 +295,7 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
     references: [deliveryStations.id],
   }),
   items: many(orderItems),
-  payment: one(payments),
+  payments: many(payments),
   warrantyRegistrations: many(warrantyRegistrations),
 }));
 

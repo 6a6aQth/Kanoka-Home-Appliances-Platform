@@ -25,7 +25,7 @@ const sections: LegalSection[] = [
     bullets: [
       "Identity and contact details: name, email address, phone number, and delivery district (Lilongwe, Blantyre, Mzuzu, Zomba, or Mangochi).",
       "Account details: password (stored by our authentication provider, not in readable form on our catalogue database) and sign-in method (email or Google).",
-      "Order and delivery details: items purchased, quantities, prices in Malawi Kwacha, delivery address information you provide at checkout, and order status.",
+      "Order and delivery details: items purchased, quantities, prices in Malawi Kwacha, the deposit and balance, delivery district, order stage, estimated collection date, and a pickup photo when the order is ready.",
       "Warranty details: order number, product, serial number, and delivery date, if you register cover.",
       "Reviews: the text and rating you submit, shown with your district for social proof.",
       "Technical data: cookies and similar session tokens needed to keep you signed in, remember your cart and wishlist on this device, and keep the Site secure.",
@@ -37,8 +37,8 @@ const sections: LegalSection[] = [
     paragraphs: ["We use personal information to:"],
     bullets: [
       "Create and administer your customer account.",
-      "Process orders, arrange delivery from the nearest station, and show order status.",
-      "Take payment through Paychangu (we do not collect or store card or mobile-money credentials).",
+      "Process orders, take the deposit and later the balance through Paychangu Direct Charge, and show the import stage, estimated date, and pickup photo.",
+      "Take mobile-money payment on this Site (operator and mobile number only). We do not collect card numbers, and the PIN is entered only on your phone.",
       "Register and administer product warranties.",
       "Display verified reviews and operate the shopping assistant on the Site.",
       "Send transactional messages such as order confirmation when those emails are enabled.",
@@ -56,7 +56,7 @@ const sections: LegalSection[] = [
     id: "payments",
     title: "Payments",
     paragraphs: [
-      "Online payment is handled by Paychangu on their checkout page. Kanoka never asks you to type card numbers, mobile-money PINs, or similar credentials into this Site. Paychangu processes that payment data under its own terms and privacy policy. We receive confirmation of success or failure so we can update your order.",
+      "Online payment is mobile money through Paychangu Direct Charge, twice for a typical order: the 20% deposit at checkout, and the balance when the order is awaiting collection. On this Site you choose an operator (Airtel Money, TNM Mpamba, or Changu Wallet) and enter the mobile number that should receive the prompt. Kanoka does not collect card numbers. The PIN is entered only on the prompt on your phone, and it never reaches this Site. Paychangu processes that payment under its own terms and privacy policy. We confirm the result with Paychangu so we can update your order. The mobile number is sent with the charge and is not kept as an account field. The pickup photo is stored with the order so you can see it when collection is ready.",
     ],
   },
   {
@@ -68,7 +68,7 @@ const sections: LegalSection[] = [
     bullets: [
       "Authentication and customer identity (currently Neon Auth / Stack Auth, including Google if you choose that sign-in).",
       "Hosting and database (currently Vercel and Neon).",
-      "Payment confirmation (Paychangu).",
+      "Mobile-money payment (Paychangu): the operator, mobile number, and charge result for the deposit and the balance.",
       "Email delivery for transactional messages (Resend, when enabled).",
       "Delivery partners and depot staff who need a name, phone, and address to complete a drop-off.",
     ],
@@ -130,7 +130,7 @@ export default function PrivacyPage() {
     <LegalPage
       eyebrow="Legal"
       title="Privacy Policy"
-      updated="11 September 2026"
+      updated="28 September 2026"
       intro="How Kanoka Group handles personal information when you browse, create an account, or buy appliances on this site."
       sections={sections}
       siblingHref="/terms"

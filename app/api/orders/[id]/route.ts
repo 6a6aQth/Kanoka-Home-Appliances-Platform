@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getOptionalCustomer } from "@/lib/auth/customer";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
-import { isOrderStatus } from "@/lib/order-types";
-import { getOrderDetail, OrderError, patchOrderFulfilment } from "@/lib/orders";
+import { getOrderDetail, OrderError, patchOrderStage } from "@/lib/orders";
+import { isCanonicalStage } from "@/lib/order-types";
 import { isUuid } from "@/lib/uuid";
 
 type RouteCtx = { params: { id: string } };
@@ -44,19 +44,24 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  let body: { status?: string };
+  let body: { status?: string; estimatedReadyAt?: string | null; collectionImageUrl?: string };
   try {
-    body = (await request.json()) as { status?: string };
+    body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  if (!body.status || !isOrderStatus(body.status)) {
-    return NextResponse.json({ error: "status is required" }, { status: 400 });
+  if (body.status && !isCanonicalStage(body.status)) {
+    return NextResponse.json({ error: "status must be one of the eight import stages" }, { status: 400 });
   }
+  const status = body.status && isCanonicalStage(body.status) ? body.status : undefined;
 
   try {
-    const detail = await patchOrderFulfilment(params.id, body.status);
+    const detail = await patchOrderStage(params.id, {
+      status,
+      estimatedReadyAt: body.estimatedReadyAt,
+      collectionImageUrl: body.collectionImageUrl,
+    });
     return NextResponse.json(detail);
   } catch (err) {
     if (err instanceof OrderError) {

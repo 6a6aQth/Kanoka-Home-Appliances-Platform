@@ -11,7 +11,6 @@ import { formatMWK } from "@/lib/format";
 import type { OrderDetail } from "@/lib/order-types";
 import { ORDER_STATUS_LABEL } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
-import CheckoutOverlay from "@/components/checkout/CheckoutOverlay";
 
 async function fetchOrder(url: string): Promise<OrderDetail> {
   const res = await fetch(url);
@@ -29,7 +28,6 @@ export default function OrderConfirmationPage() {
   const params = useParams<{ id: string }>();
   const { user, isPending } = useAuth();
   const [ready, setReady] = useState(false);
-  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isPending) return;
@@ -44,12 +42,12 @@ export default function OrderConfirmationPage() {
   }, [isPending, user, router, pathname]);
 
   const orderId = params.id;
-  const { data: order, error, isLoading, mutate } = useSWR(
+  const { data: order, error, isLoading } = useSWR(
     ready && user && orderId ? `/api/orders/${orderId}` : null,
     fetchOrder,
     {
       refreshInterval: (current) => {
-        if (!current || current.status === "awaiting_payment") return 2000;
+        if (!current || current.status === "submitted") return 4000;
         return 0;
       },
       revalidateOnFocus: true,
@@ -57,43 +55,9 @@ export default function OrderConfirmationPage() {
     }
   );
 
-  const awaiting = !order || order.status === "awaiting_payment";
-
-  useEffect(() => {
-    if (!ready || !user || !orderId || !awaiting) return;
-    let cancelled = false;
-    let ticks = 0;
-
-    const confirm = () => {
-      void fetch(`/api/orders/${orderId}/confirm-payment`, { method: "POST" }).then(async (res) => {
-        if (!res.ok) {
-          const body = (await res.json().catch(() => null)) as { error?: string } | null;
-          if (!cancelled) {
-            setConfirmError(body?.error ?? `Could not confirm payment (${res.status})`);
-          }
-        }
-        if (!cancelled) void mutate();
-      });
-    };
-
-    confirm();
-    const interval = window.setInterval(() => {
-      ticks += 1;
-      if (ticks % 3 === 0) confirm();
-    }, 2000);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-    };
-  }, [ready, user, orderId, awaiting, mutate]);
-
   if (!ready || isPending || !user) {
     return (
-      <CheckoutOverlay
-        title="Returning from Paychangu"
-        detail="Restoring your account and confirming the payment. Stay on this page."
-      />
+      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading confirmation…</div>
     );
   }
 
@@ -110,17 +74,13 @@ export default function OrderConfirmationPage() {
 
   if (isLoading || !order) {
     return (
-      <CheckoutOverlay
-        title="Confirming payment"
-        detail="Checking Paychangu and updating your order. This can take a few seconds."
-      />
+      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading confirmation…</div>
     );
   }
 
-  const pending = order.status === "awaiting_payment";
+  const pending = order.status === "submitted";
   const failed = order.status === "payment_failed";
-  const paid =
-    order.status === "processing" || order.status === "dispatched" || order.status === "delivered";
+  const paid = !pending && !failed;
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-14 lg:px-10">
@@ -135,20 +95,19 @@ export default function OrderConfirmationPage() {
         <div>
           <p className="eyebrow text-gold-600">Payment</p>
           <h1 className="mt-2 font-display text-3xl text-indigo-950">
-            {pending && "Confirming your payment"}
-            {paid && "Order confirmed"}
-            {failed && "Payment failed"}
+            {pending && "Confirming your deposit"}
+            {paid && "Deposit confirmed"}
+            {failed && "Deposit failed"}
           </h1>
           <div className="mt-3">
             <OrderStatusBadge status={order.status} />
           </div>
           <p className="mt-3 text-sm text-indigo-950/60">
-            {pending &&
-              "Paychangu is confirming the charge. This page updates when the order leaves awaiting payment."}
-            {paid && `${ORDER_STATUS_LABEL[order.status]}. A confirmation email will follow once that is wired (10.2).`}
-            {failed && "The charge did not complete. You can add items again and retry checkout."}
+            {pending && "The deposit is still open. Pay it on the order with mobile money. This page updates when the deposit is confirmed."}
+            {paid &&
+              `${ORDER_STATUS_LABEL[order.status]}. The balance of ${formatMWK(order.balanceMwk)} is due later, before collection.`}
+            {failed && "The deposit did not complete. Stock was not reserved. You can send a new prompt from the order."}
           </p>
-          {pending && confirmError && <p className="mt-3 text-sm text-rust">{confirmError}</p>}
         </div>
       </div>
 
@@ -173,19 +132,29 @@ export default function OrderConfirmationPage() {
             </li>
           ))}
         </ul>
-        <div className="mt-4 flex justify-between border-t border-indigo-950/10 pt-4">
-          <span className="text-sm text-indigo-950/60">Total charged</span>
-          <span className="font-mono text-indigo-950">{formatMWK(order.totalMwk)}</span>
+        <div className="mt-4 space-y-2 border-t border-indigo-950/10 pt-4 text-sm">
+          <div className="flex justify-between">
+            <span className="text-indigo-950/60">Merchandise</span>
+            <span className="font-mono text-indigo-950">{formatMWK(order.totalMwk)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-indigo-950/60">Deposit</span>
+            <span className="font-mono text-indigo-950">{formatMWK(order.depositMwk)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-indigo-950/60">Balance due later</span>
+            <span className="font-mono text-indigo-950">{formatMWK(order.balanceMwk)}</span>
+          </div>
         </div>
       </section>
 
       <div className="mt-8 flex flex-wrap gap-3">
-        {failed && (
+        {(failed || pending) && (
           <Link
-            href="/cart"
+            href={`/orders/${order.id}`}
             className="inline-flex rounded-full bg-indigo-950 px-6 py-3 text-sm font-medium text-ivory hover:bg-indigo-900"
           >
-            Return to cart
+            {failed ? "Try the deposit again" : "Pay the deposit"}
           </Link>
         )}
         {paid && (

@@ -7,7 +7,7 @@ import { ArrowRight, ClipboardList } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
-import type { OrderSummary } from "@/lib/order-types";
+import { showsArrivalEstimate, type OrderSummary } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 
 export default function OrdersPage() {
@@ -104,6 +104,7 @@ export default function OrdersPage() {
               <th className="px-6 py-4 font-medium">Items</th>
               <th className="px-6 py-4 font-medium">Total</th>
               <th className="px-6 py-4 font-medium">Status</th>
+              <th className="px-6 py-4 font-medium">Estimate</th>
             </tr>
           </thead>
           <tbody>
@@ -124,6 +125,11 @@ export default function OrdersPage() {
                 <td className="px-6 py-4 font-mono text-indigo-950">{formatMWK(o.totalMwk)}</td>
                 <td className="px-6 py-4">
                   <OrderStatusBadge status={o.status} />
+                </td>
+                <td className="px-6 py-4 text-indigo-950/60">
+                  {showsArrivalEstimate(o.status) && o.estimatedReadyAt
+                    ? new Date(o.estimatedReadyAt).toLocaleDateString("en-GB")
+                    : "—"}
                 </td>
               </tr>
             ))}

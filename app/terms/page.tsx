@@ -36,7 +36,7 @@ const sections: LegalSection[] = [
     id: "orders",
     title: "Orders and pricing",
     paragraphs: [
-      "An order is an offer to buy the listed items at the prices shown in MWK, plus any delivery charge stated at checkout. We accept that offer when payment is confirmed and the order moves out of awaiting payment.",
+      "An order is an offer to buy the listed items at the prices shown in MWK. We accept that offer when the deposit is confirmed and the order moves to deposit paid. A delivery figure shown in the cart is an estimate until we confirm a delivery charge.",
       "We may refuse or cancel an order if an item is out of stock, priced in error, or we cannot complete delivery to the address given. If we have already taken payment in that case, we will refund the affected amount through the original payment method where the processor allows it.",
       "Strike-through or compare-at prices are previous or recommended prices we use for merchandising; they are not a promise that the item was sold at that price in your district.",
     ],
@@ -45,15 +45,15 @@ const sections: LegalSection[] = [
     id: "payment",
     title: "Payment",
     paragraphs: [
-      "Payment is taken online through Paychangu Standard Checkout. Kanoka does not collect card numbers or mobile-money PINs on this Site. Until Paychangu confirms a successful charge, the order remains awaiting payment and we are not obliged to dispatch.",
-      "You authorise the charge for the order total displayed at checkout. Failed or cancelled payments return you to the cart; stock is not guaranteed while payment is incomplete.",
+      "Checkout charges a deposit of 20% of the merchandise total by mobile money on this Site (Paychangu Direct Charge). You choose an operator and enter a mobile number here. The balance is charged later the same way, once the order is awaiting collection. Kanoka does not collect card numbers. The PIN is entered only on the prompt on your phone.",
+      "You authorise the deposit shown at checkout, and later the balance shown on the order. A failed or cancelled deposit does not reserve stock; you can send a new prompt from the order. A failed balance payment leaves the order awaiting that balance. Collection is from your delivery station; when the order is ready we show a pickup photo on the order.",
     ],
   },
   {
     id: "delivery",
     title: "Delivery",
     paragraphs: [
-      "Kanoka delivers from stations in Lilongwe, Blantyre, Mzuzu, Zomba, and Mangochi. Lead times shown on the Site are estimates from the station nearest your district. Orders outside those districts may still be accepted and routed through the nearest station, with a longer lead time confirmed at checkout.",
+      "Kanoka delivers to stations in Lilongwe, Blantyre, Mzuzu, Zomba, and Mangochi. After the deposit, the order moves through preparation, international shipping, an estimated arrival, and customs. Lead times on the Site are estimates. You collect from the station for your district once the balance is paid and the order is marked ready for collection.",
       "You must provide a reachable phone number and a location we can deliver to with the product’s size in mind. Risk in the goods passes on delivery to you or to a person who accepts the delivery at the address. Please inspect packaging and the appliance on arrival and report transit damage promptly.",
     ],
   },
@@ -124,7 +124,7 @@ export default function TermsPage() {
     <LegalPage
       eyebrow="Legal"
       title="Terms of Sale"
-      updated="11 September 2026"
+      updated="28 September 2026"
       intro="The conditions that apply when you browse this showroom, create an account, or buy an appliance from Kanoka."
       sections={sections}
       siblingHref="/privacy"

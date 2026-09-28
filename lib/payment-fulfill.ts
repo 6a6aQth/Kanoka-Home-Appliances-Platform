@@ -2,13 +2,9 @@ import { eq } from "drizzle-orm";
 import { neon } from "@neondatabase/serverless";
 import { createDb } from "@/lib/db";
 import { requireDatabaseUrl } from "@/lib/db/env";
-import { orders } from "@/lib/db/schema";
+import { orders, payments } from "@/lib/db/schema";
+import { verifyDirectCharge } from "@/lib/paychangu-direct";
 import { LOW_STOCK_THRESHOLD } from "@/lib/stock";
-import {
-  isPaychanguFailedStatus,
-  isPaychanguSuccessStatus,
-  type PaychanguVerifyData,
-} from "@/lib/paychangu";
 
 export class PaymentFulfillError extends Error {
   constructor(
@@ -20,70 +16,112 @@ export class PaymentFulfillError extends Error {
   }
 }
 
+export type PaymentKind = "deposit" | "balance";
+
 export type FulfillResult = {
   orderId: string;
-  outcome: "processing" | "payment_failed" | "pending" | "already";
+  outcome: "deposit_paid" | "payment_failed" | "balance_recorded" | "pending" | "already" | "refused";
+  kind: PaymentKind;
+  /** What the storefront poll should render. `refused` is not a stored payment status. */
+  clientStatus: "pending" | "success" | "failed" | "refused";
 };
 
 function sqlClient() {
   return neon(requireDatabaseUrl());
 }
 
-export async function fulfillFromVerifiedPayment(
-  verified: PaychanguVerifyData
-): Promise<FulfillResult> {
-  const orderId = verified.tx_ref;
+function clientStatusFor(status: string): FulfillResult["clientStatus"] {
+  if (status === "completed") return "success";
+  if (status === "failed") return "failed";
+  return "pending";
+}
+
+/**
+ * Verify a charge with Paychangu, then apply deposit/balance stage rules.
+ * The order is loaded from the PAYMENT row. The charge id is not decoded.
+ * The initialize response must not be passed here.
+ */
+export async function fulfillVerifiedCharge(chargeId: string): Promise<FulfillResult> {
   const db = createDb();
-  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  const [payment] = await db.select().from(payments).where(eq(payments.paychanguRef, chargeId)).limit(1);
+  if (!payment) {
+    throw new PaymentFulfillError("Payment not found", 404);
+  }
+
+  const [order] = await db.select().from(orders).where(eq(orders.id, payment.orderId)).limit(1);
   if (!order) {
     throw new PaymentFulfillError("Order not found", 404);
   }
 
-  const paychanguRef = verified.reference || verified.tx_ref;
-
-  if (isPaychanguSuccessStatus(verified.status)) {
-    if (verified.currency && verified.currency.toUpperCase() !== "MWK") {
-      throw new PaymentFulfillError("Unexpected payment currency", 409);
-    }
-    if (Number.isFinite(verified.amount) && verified.amount > 0 && Math.round(verified.amount) !== order.totalMwk) {
-      throw new PaymentFulfillError("Payment amount does not match order total", 409);
-    }
-    return applySuccess(order.id, order.status, paychanguRef);
+  if (payment.status === "completed") {
+    return { orderId: order.id, outcome: "already", kind: payment.kind, clientStatus: "success" };
   }
 
-  if (isPaychanguFailedStatus(verified.status)) {
-    return applyFailure(order.id, order.status, paychanguRef);
+  const verified = await verifyDirectCharge(chargeId);
+  const remote = verified.status.trim().toLowerCase();
+
+  if (remote === "pending") {
+    return { orderId: order.id, outcome: "pending", kind: payment.kind, clientStatus: "pending" };
   }
 
-  return { orderId: order.id, outcome: "pending" };
+  if (remote === "success") {
+    const expected = payment.kind === "deposit" ? order.depositMwk : order.balanceMwk;
+    const currency = verified.currency.trim().toUpperCase();
+    if (currency !== "MWK" || verified.amount !== expected) {
+      console.error("Paychangu success refused", {
+        chargeId,
+        kind: payment.kind,
+        currency: verified.currency,
+        amount: verified.amount,
+        expected,
+        raw: verified.raw,
+      });
+      return { orderId: order.id, outcome: "refused", kind: payment.kind, clientStatus: "refused" };
+    }
+    if (payment.kind === "deposit") {
+      return applyDepositSuccess(order.id, order.status, chargeId);
+    }
+    return applyBalance(order.id, chargeId, "completed");
+  }
+
+  console.error("Paychangu charge not successful", {
+    chargeId,
+    status: verified.status,
+    raw: verified.raw,
+  });
+
+  if (payment.kind === "deposit") {
+    return applyDepositFailure(order.id, order.status, chargeId);
+  }
+  return applyBalance(order.id, chargeId, "failed");
 }
 
-async function applySuccess(
+async function applyDepositSuccess(
   orderId: string,
   currentStatus: string,
   paychanguRef: string
 ): Promise<FulfillResult> {
-  if (currentStatus === "processing" || currentStatus === "dispatched" || currentStatus === "delivered") {
-    return { orderId, outcome: "already" };
+  if (currentStatus !== "submitted" && currentStatus !== "payment_failed") {
+    await markPayment(paychanguRef, "completed");
+    return { orderId, outcome: "already", kind: "deposit", clientStatus: "success" };
   }
 
   const sql = sqlClient();
-  // One statement so neon-http autocommit still applies status, payment, stock, and cart together.
   const rows = await sql`
     WITH ord AS (
       UPDATE orders
-      SET status = 'processing'
+      SET status = 'deposit_paid'
       WHERE id = ${orderId}
-        AND status IN ('awaiting_payment', 'payment_failed')
-      RETURNING id, user_id
+        AND status IN ('submitted', 'payment_failed')
+      RETURNING id
     ),
     pay AS (
-      INSERT INTO payment (order_id, paychangu_ref, status, confirmed_at)
-      SELECT id, ${paychanguRef}, 'completed', now() FROM ord
-      ON CONFLICT (order_id) DO UPDATE
-        SET paychangu_ref = EXCLUDED.paychangu_ref,
-            status = 'completed',
-            confirmed_at = now()
+      UPDATE payment
+      SET status = 'completed',
+          confirmed_at = now()
+      WHERE paychangu_ref = ${paychanguRef}
+        AND status <> 'completed'
+        AND EXISTS (SELECT 1 FROM ord)
       RETURNING order_id
     ),
     stock AS (
@@ -100,52 +138,87 @@ async function applySuccess(
       INNER JOIN ord ON ord.id = i.order_id
       WHERE p.id = i.product_id
       RETURNING p.id
-    ),
-    cleared AS (
-      DELETE FROM cart_item
-      WHERE user_id IN (SELECT user_id FROM ord)
-      RETURNING id
     )
     SELECT id FROM ord
   `;
 
   if (rows.length === 0) {
-    return { orderId, outcome: "already" };
+    await markPayment(paychanguRef, "completed");
+    return { orderId, outcome: "already", kind: "deposit", clientStatus: "success" };
   }
-  return { orderId, outcome: "processing" };
+  return { orderId, outcome: "deposit_paid", kind: "deposit", clientStatus: "success" };
 }
 
-async function applyFailure(
+async function applyDepositFailure(
   orderId: string,
   currentStatus: string,
   paychanguRef: string
 ): Promise<FulfillResult> {
-  if (currentStatus !== "awaiting_payment") {
-    return { orderId, outcome: "already" };
+  const sql = sqlClient();
+  if (currentStatus === "submitted") {
+    await sql`
+      WITH ord AS (
+        UPDATE orders
+        SET status = 'payment_failed'
+        WHERE id = ${orderId}
+          AND status = 'submitted'
+          AND NOT EXISTS (
+            SELECT 1 FROM payment
+            WHERE order_id = ${orderId}
+              AND kind = 'deposit'
+              AND status = 'completed'
+          )
+        RETURNING id
+      ),
+      pay AS (
+        UPDATE payment
+        SET status = 'failed',
+            confirmed_at = now()
+        WHERE paychangu_ref = ${paychanguRef}
+          AND status <> 'completed'
+        RETURNING id
+      )
+      SELECT id FROM pay
+    `;
+    return { orderId, outcome: "payment_failed", kind: "deposit", clientStatus: "failed" };
   }
 
+  const kept = await markPayment(paychanguRef, "failed");
+  if (kept === "completed_kept") {
+    return { orderId, outcome: "already", kind: "deposit", clientStatus: "success" };
+  }
+  return { orderId, outcome: "already", kind: "deposit", clientStatus: "failed" };
+}
+
+async function applyBalance(
+  orderId: string,
+  paychanguRef: string,
+  status: "completed" | "failed"
+): Promise<FulfillResult> {
+  const kept = await markPayment(paychanguRef, status);
+  if (kept === "completed_kept") {
+    return { orderId, outcome: "already", kind: "balance", clientStatus: "success" };
+  }
+  return {
+    orderId,
+    outcome: "balance_recorded",
+    kind: "balance",
+    clientStatus: clientStatusFor(status),
+  };
+}
+
+async function markPayment(
+  paychanguRef: string,
+  status: "completed" | "failed"
+): Promise<"updated" | "completed_kept"> {
   const sql = sqlClient();
   const rows = await sql`
-    WITH ord AS (
-      UPDATE orders
-      SET status = 'payment_failed'
-      WHERE id = ${orderId} AND status = 'awaiting_payment'
-      RETURNING id
-    ),
-    pay AS (
-      INSERT INTO payment (order_id, paychangu_ref, status, confirmed_at)
-      SELECT id, ${paychanguRef}, 'failed', now() FROM ord
-      ON CONFLICT (order_id) DO UPDATE
-        SET paychangu_ref = EXCLUDED.paychangu_ref,
-            status = 'failed',
-            confirmed_at = now()
-      RETURNING order_id
-    )
-    SELECT id FROM ord
+    UPDATE payment
+    SET status = ${status},
+        confirmed_at = now()
+    WHERE paychangu_ref = ${paychanguRef}
+      AND status <> 'completed'
+    RETURNING id
   `;
-
-  if (rows.length === 0) {
-    return { orderId, outcome: "already" };
-  }
-  return { orderId, outcome: "payment_failed" };
+  return rows.length > 0 ? "updated" : "completed_kept";
 }

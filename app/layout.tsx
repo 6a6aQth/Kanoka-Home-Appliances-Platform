@@ -5,6 +5,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import AIAssistant from "@/components/ai/AIAssistant";
 import DistrictPrompt from "@/components/auth/DistrictPrompt";
+import AuthQueryError from "@/components/auth/AuthQueryError";
 import { CartProvider } from "@/context/CartContext";
 import { WishlistProvider } from "@/context/WishlistContext";
 import { AuthProvider } from "@/context/AuthContext";
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <WishlistProvider>
             <CartProvider>
               <Navbar />
+              <AuthQueryError />
               <DistrictPrompt />
               <main className="min-h-screen">{children}</main>
               <Footer />

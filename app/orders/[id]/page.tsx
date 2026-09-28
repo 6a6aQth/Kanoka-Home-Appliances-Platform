@@ -8,8 +8,9 @@ import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
 import type { OrderDetail } from "@/lib/order-types";
-import { ORDER_STATUS_LABEL } from "@/lib/order-types";
+import { ORDER_STATUS_LABEL, showsArrivalEstimate } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+import { PaychanguCheckout } from "@/components/paychangu/checkout";
 
 export default function OrderDetailPage() {
   const router = useRouter();
@@ -58,6 +59,13 @@ export default function OrderDetailPage() {
     };
   }, [ready, user, params.id]);
 
+  async function reloadOrder() {
+    if (!params.id) return;
+    const res = await fetch(`/api/orders/${params.id}`);
+    if (!res.ok) return;
+    setOrder((await res.json()) as OrderDetail);
+  }
+
   if (!ready || isPending || !user) {
     return (
       <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading order…</div>
@@ -91,13 +99,17 @@ export default function OrderDetailPage() {
         <h1 className="font-display text-3xl text-indigo-950">#{order.id.slice(0, 8)}</h1>
         <OrderStatusBadge status={order.status} />
       </div>
-      {order.status === "awaiting_payment" && (
-        <Link
-          href={`/orders/${order.id}/confirmation`}
-          className="mt-4 inline-flex text-sm text-indigo-950 underline decoration-gold-600/50 hover:text-gold-600"
-        >
-          Continue to payment confirmation
-        </Link>
+      {(order.status === "submitted" || order.status === "payment_failed") && (
+        <div className="mt-8">
+          <PaychanguCheckout
+            embedded
+            amount={order.depositMwk}
+            label={`Deposit · Order #${order.id.slice(0, 8)}`}
+            initiateUrl={`/api/orders/${order.id}/deposit`}
+            statusUrlBase="/api/payments"
+            onSuccess={() => router.push(`/orders/${order.id}/confirmation`)}
+          />
+        </div>
       )}
       <p className="mt-2 font-mono text-xs text-indigo-950/40">{order.id}</p>
       {(order.customer?.name || user.name) && (
@@ -125,11 +137,61 @@ export default function OrderDetailPage() {
             </li>
           ))}
         </ul>
-        <div className="mt-4 flex justify-between border-t border-indigo-950/10 pt-4">
-          <span className="text-sm text-indigo-950/60">Total</span>
-          <span className="font-mono text-indigo-950">{formatMWK(order.totalMwk)}</span>
+        <div className="mt-4 space-y-2 border-t border-indigo-950/10 pt-4 text-sm">
+          <div className="flex justify-between">
+            <span className="text-indigo-950/60">Merchandise</span>
+            <span className="font-mono text-indigo-950">{formatMWK(order.totalMwk)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-indigo-950/60">Deposit</span>
+            <span className="font-mono text-indigo-950">{formatMWK(order.depositMwk)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-indigo-950/60">Balance</span>
+            <span className="font-mono text-indigo-950">{formatMWK(order.balanceMwk)}</span>
+          </div>
         </div>
+        {order.status === "awaiting_balance" && !order.balancePaid && order.balanceMwk > 0 && (
+          <div className="mt-6">
+            <PaychanguCheckout
+              embedded
+              amount={order.balanceMwk}
+              label={`Balance · Order #${order.id.slice(0, 8)}`}
+              initiateUrl={`/api/orders/${order.id}/balance`}
+              statusUrlBase="/api/payments"
+              onSuccess={() => void reloadOrder()}
+            />
+          </div>
+        )}
+        {order.balancePaid && (
+          <p className="mt-4 text-sm text-moss">Balance paid. Collection follows once the pickup photo is attached.</p>
+        )}
       </section>
+
+      {showsArrivalEstimate(order.status) && order.estimatedReadyAt && (
+        <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
+          <p className="eyebrow text-indigo-950/40">Estimated ready</p>
+          <p className="mt-3 font-display text-lg text-indigo-950">
+            {new Date(order.estimatedReadyAt).toLocaleDateString("en-GB", {
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
+          </p>
+        </section>
+      )}
+
+      {order.status === "ready_for_collection" && order.collectionImageUrl && (
+        <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
+          <p className="eyebrow text-indigo-950/40">Pickup photo</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={order.collectionImageUrl}
+            alt="Appliance ready for collection"
+            className="mt-4 max-h-80 w-full rounded-xl object-contain"
+          />
+        </section>
+      )}
 
       <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
         <p className="eyebrow text-indigo-950/40">Delivery station</p>

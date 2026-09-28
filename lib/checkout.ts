@@ -1,9 +1,12 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { allocateBundleUnitPrices } from "@/lib/bundle-price";
 import { CartError, clearCartForUser, getCart } from "@/lib/cart";
+import { splitDeposit } from "@/lib/deposit";
 import { createDb } from "@/lib/db";
-import { orderItems, orders } from "@/lib/db/schema";
-import { createPaychanguCheckout } from "@/lib/paychangu";
+import { orders, orderItems, payments, users } from "@/lib/db/schema";
+import { chargeMobileMoney } from "@/lib/paychangu-direct";
+import { splitPersonName } from "@/lib/person-name";
+import { PaychanguHttpError } from "@/lib/retry";
 import type { CustomerRow } from "@/lib/auth/customer";
 import type { CartLine } from "@/lib/cart-types";
 
@@ -18,6 +21,7 @@ export class CheckoutError extends Error {
 }
 
 type SnapshotLine = { productId: string; quantity: number; unitPriceMwk: number };
+type ChargeKind = "deposit" | "balance";
 
 function explodeAndMerge(lines: CartLine[]): SnapshotLine[] {
   const buckets = new Map<string, { quantity: number; unitPriceMwk: number }>();
@@ -71,10 +75,25 @@ function explodeAndMerge(lines: CartLine[]): SnapshotLine[] {
   }));
 }
 
-export async function checkoutFromCart(
-  user: CustomerRow,
-  opts: { baseUrl?: string } = {}
-): Promise<{ orderId: string; checkoutUrl: string }> {
+export function normalizeMobile(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const compact = input.replace(/[\s-]/g, "");
+  if (!/^\+?[0-9]{9,15}$/.test(compact)) return null;
+  return compact;
+}
+
+export function normalizeOperatorRef(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const ref = input.trim();
+  if (!ref || ref.length > 80) return null;
+  return ref;
+}
+
+export async function checkoutFromCart(user: CustomerRow): Promise<{
+  orderId: string;
+  depositMwk: number;
+  balanceMwk: number;
+}> {
   if (!user.district) {
     throw new CheckoutError("Add a delivery district to your account before checkout.", 400);
   }
@@ -92,14 +111,20 @@ export async function checkoutFromCart(
   if (totalMwk <= 0) {
     throw new CheckoutError("Order total must be greater than zero", 400);
   }
+  const { depositMwk, balanceMwk } = splitDeposit(totalMwk);
+  if (depositMwk <= 0) {
+    throw new CheckoutError("Deposit must be greater than zero", 400);
+  }
 
   const db = createDb();
   const [order] = await db
     .insert(orders)
     .values({
       userId: user.id,
-      status: "awaiting_payment",
+      status: "submitted",
       totalMwk,
+      depositMwk,
+      balanceMwk,
       district: user.district,
       deliveryStationId: cart.deliveryStation.id,
     })
@@ -114,23 +139,107 @@ export async function checkoutFromCart(
         unitPriceMwk: row.unitPriceMwk,
       }))
     );
-
-    const checkoutUrl = await createPaychanguCheckout({
-      orderId: order.id,
-      amountMwk: totalMwk,
-      customerName: user.name,
-      customerEmail: user.email,
-      baseUrl: opts.baseUrl,
-    });
-
     await clearCartForUser(user.id);
-
-    return { orderId: order.id, checkoutUrl };
+    return { orderId: order.id, depositMwk, balanceMwk };
   } catch (err) {
     await db.delete(orderItems).where(eq(orderItems.orderId, order.id));
     await db.delete(orders).where(eq(orders.id, order.id));
     if (err instanceof CheckoutError || err instanceof CartError) throw err;
     const message = err instanceof Error ? err.message : "Checkout failed";
-    throw new CheckoutError(message, 502);
+    throw new CheckoutError(message, 500);
+  }
+}
+
+export async function startDirectCharge(input: {
+  userId: string;
+  orderId: string;
+  kind: ChargeKind;
+  mobile: string;
+  operatorRef: string;
+}): Promise<{ chargeId: string; orderId: string }> {
+  const mobile = normalizeMobile(input.mobile);
+  const operatorRef = normalizeOperatorRef(input.operatorRef);
+  if (!mobile) {
+    throw new CheckoutError("Enter a valid mobile number.", 400);
+  }
+  if (!operatorRef) {
+    throw new CheckoutError("Choose a mobile money provider.", 400);
+  }
+
+  const db = createDb();
+  const [order] = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
+  if (!order || order.userId !== input.userId) {
+    throw new CheckoutError("Order not found", 404);
+  }
+
+  if (input.kind === "deposit") {
+    if (order.status !== "submitted" && order.status !== "payment_failed") {
+      throw new CheckoutError("The deposit can only be paid while the order is awaiting it.", 409);
+    }
+  } else if (order.status !== "awaiting_balance") {
+    throw new CheckoutError("The balance can be paid once the order is awaiting collection.", 409);
+  }
+
+  const amountMwk = input.kind === "deposit" ? order.depositMwk : order.balanceMwk;
+  if (amountMwk <= 0) {
+    throw new CheckoutError(input.kind === "deposit" ? "This order has no deposit due." : "This order has no balance due.", 409);
+  }
+
+  const [completed] = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .where(and(eq(payments.orderId, order.id), eq(payments.kind, input.kind), eq(payments.status, "completed")))
+    .limit(1);
+  if (completed) {
+    throw new CheckoutError(
+      input.kind === "deposit" ? "The deposit is already paid." : "The balance is already paid.",
+      409
+    );
+  }
+
+  const [customer] = await db.select().from(users).where(eq(users.id, input.userId)).limit(1);
+  if (!customer) {
+    throw new CheckoutError("Account not found", 404);
+  }
+
+  const chargeId = crypto.randomUUID();
+  await db.insert(payments).values({
+    orderId: order.id,
+    kind: input.kind,
+    paychanguRef: chargeId,
+    status: "pending",
+    confirmedAt: null,
+  });
+
+  const { first_name, last_name } = splitPersonName(customer.name, customer.email);
+
+  try {
+    const started = await chargeMobileMoney({
+      mobile,
+      mobileMoneyOperatorRefId: operatorRef,
+      amount: amountMwk,
+      chargeId,
+      email: customer.email,
+      firstName: first_name,
+      lastName: last_name,
+    });
+    if (started.chargeId !== chargeId) {
+      await db
+        .update(payments)
+        .set({ paychanguRef: started.chargeId })
+        .where(eq(payments.paychanguRef, chargeId));
+    }
+    return { chargeId: started.chargeId, orderId: order.id };
+  } catch (err) {
+    if (err instanceof PaychanguHttpError && err.status >= 400 && err.status < 500) {
+      await db
+        .update(payments)
+        .set({ status: "failed", confirmedAt: new Date() })
+        .where(and(eq(payments.paychanguRef, chargeId), eq(payments.status, "pending")));
+      throw err;
+    }
+    // The prompt may already have been sent. Keep the pending row and let the client poll it.
+    console.error("Paychangu initialize did not confirm", chargeId);
+    return { chargeId, orderId: order.id };
   }
 }

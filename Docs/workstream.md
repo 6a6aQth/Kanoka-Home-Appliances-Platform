@@ -5,6 +5,8 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 ## Recent Activity Index
 
+- 28 September 2026 — 14.0 Paychangu Direct Charge replaces Standard Checkout (against SDD v1.3). Subtasks 14.1–14.8.
+- 28 September 2026 — 13.0 Deposit checkout and eight import stages. Tests deferred. Migration applied. See capsule log.
 - 14 September 2026 — 9.0 Admin catalogue, stock, depots, bundles, categories, Blob upload. Tests deferred. See capsule log.
 - 14 September 2026 — 8.0 Warranty registration: customer POST, storefront form (no fake email), admin list. Tests deferred. See capsule log.
 - 9 September 2026 — Initial roadmap generated (11 parent tasks, against SDD v1.1)
@@ -74,12 +76,12 @@ Cart and wishlist are signed-in only (navbar + pages). Guests browse/search; the
 
 Critical path. Current cart button is `Checkout (demo)` and processes nothing.
 
-- [x] 5.1 Implement `POST /api/checkout`: require customer session, persist `ORDER` with `status = awaiting_payment`, `ORDER_ITEM` rows with `unit_price_mwk` snapshots, `total_mwk`, `district`, and `delivery_station_id`.
-- [x] 5.2 Create a Paychangu Standard Checkout session and return the redirect URL. Kanoka must never collect card or mobile-money credentials.
-- [x] 5.3 Redirect the customer to Paychangu; on cancel/failure send them back to `/cart` with an error state (SDD user flow).
-- [x] 5.4 Implement `POST /api/webhooks/paychangu`: verify the Paychangu signature before trusting the body; upsert `PAYMENT` (`paychangu_ref`, status, `confirmed_at`); set order to `processing` or `payment_failed`. Idempotent on `paychangu_ref` so retries never double-fulfill.
+- [x] 5.1 Implement `POST /api/checkout`: require customer session, persist `ORDER` with `status = awaiting_payment`, `ORDER_ITEM` rows with `unit_price_mwk` snapshots, `total_mwk`, `district`, and `delivery_station_id`. [SUPERSEDED BY 13.0]
+- [x] 5.2 Create a Paychangu Standard Checkout session and return the redirect URL. Kanoka must never collect card or mobile-money credentials. [SUPERSEDED BY 14.0]
+- [x] 5.3 Redirect the customer to Paychangu; on cancel/failure send them back to `/cart` with an error state (SDD user flow). [SUPERSEDED BY 14.0]
+- [x] 5.4 Implement `POST /api/webhooks/paychangu`: verify the Paychangu signature before trusting the body; upsert `PAYMENT` (`paychangu_ref`, status, `confirmed_at`); set order to `processing` or `payment_failed`. Idempotent on `paychangu_ref` so retries never double-fulfill. [SUPERSEDED BY 13.0]
 - [x] 5.5 On successful payment confirmation, decrement stock in the same Postgres transaction as the status update. Pre-Order items with `stock_count = 0` remain orderable and must not be blocked as Out of Stock (F18).
-- [x] 5.6 Add `/orders/[id]/confirmation` and poll `GET /api/orders/[id]` with SWR until status leaves `awaiting_payment` (webhook may lag the redirect).
+- [x] 5.6 Add `/orders/[id]/confirmation` and poll `GET /api/orders/[id]` with SWR until status leaves `awaiting_payment` (webhook may lag the redirect). [SUPERSEDED BY 14.0]
 - [x] 5.7 Add `payment_failed` to the frontend `Order` status union (currently `"Processing" | "Dispatched" | "Delivered" | "Awaiting Payment"`) so failed charges have a UI state.
 - [x] 5.8 Wrap outbound Paychangu calls in a simple retry/backoff (SDD Resilience — not a circuit breaker).
 - [x] 5.9 Apply basic rate limiting to `POST /api/checkout` and `POST /api/webhooks/paychangu`.
@@ -90,8 +92,8 @@ No customer order pages exist. Admin `/dashboard/orders` is a read-only dummy ta
 
 - [x] 6.1 Implement `GET /api/orders`: customers receive only their orders; admins receive all orders.
 - [x] 6.2 Implement `GET /api/orders/[id]`: customer may read own; include line items, status, district, and delivery-station address/lead-time/phone (F19 order-tracking).
-- [x] 6.3 Build a customer order-history (and order-detail) view covering `awaiting_payment | processing | dispatched | delivered | payment_failed`.
-- [x] 6.4 Implement `PATCH /api/orders/[id]` admin-only, allowing `processing → dispatched → delivered` (and visibility of `payment_failed`). Do not allow arbitrary jumps that skip the SDD sequence without an explicit reason in the handler.
+- [x] 6.3 Build a customer order-history (and order-detail) view covering `awaiting_payment | processing | dispatched | delivered | payment_failed`. [SUPERSEDED BY 13.0]
+- [x] 6.4 Implement `PATCH /api/orders/[id]` admin-only, allowing `processing → dispatched → delivered` (and visibility of `payment_failed`). Do not allow arbitrary jumps that skip the SDD sequence without an explicit reason in the handler. [SUPERSEDED BY 13.0]
 - [x] 6.5 Replace the dashboard orders table dummy data with the API and add status-update controls.
 
 ### 7.0 Reviews (generated against SDD v1.1)
@@ -129,7 +131,7 @@ Dashboard can locally bump stock on a copy of seed data. Pencil is a no-op. No p
 No Resend, no rate-limit middleware beyond checkout/reviews called out above, no GitHub→Vercel pipeline in-repo.
 
 - [ ] 10.1 Add the Resend client and keep the API key in environment variables only.
-- [ ] 10.2 Send an order-confirmation email when a webhook marks an order `processing` (minimum viable event). Warranty-registration and admin low-stock alerts stay follow-ups unless implemented in the same pass — record any skipped events as still-open SDD items, do not pretend they send.
+- [ ] 10.2 Send an order-confirmation email when a webhook marks an order `processing` (minimum viable event). Warranty-registration and admin low-stock alerts stay follow-ups unless implemented in the same pass — record any skipped events as still-open SDD items, do not pretend they send. [SUPERSEDED BY 13.0 — fire on `deposit_paid`, not `processing`]
 - [ ] 10.3 Retry/backoff on outbound Resend calls (same simple wrapper pattern as Paychangu).
 - [ ] 10.4 Confirm GitHub → Vercel: feature-branch preview deploys, `main` production. Database migrations remain a manual step before merging schema changes, per SDD.
 - [ ] 10.5 Document the client DNS handoff (Kanoka owns the domain; MidasCreed configures it in Vercel once records point here). No IaC in v1.
@@ -146,9 +148,35 @@ The floating assistant already matches SDD v1 (rule-based). It still imports `li
 
 Storefront legal pages were implemented ahead of this entry. Scope is F20 only: public `/privacy` and `/terms`, linked from footer/signup/cart. No schema, no API, no dashboard. Counsel review of the copy stays an SDD open item, not a code subtask.
 
-- [x] 12.1 Add public App Router pages at `/privacy` (Privacy Policy) and `/terms` (Terms of Sale), using existing storefront chrome (navbar/footer). Copy must match how the platform operates (Neon Auth including Google, Paychangu-hosted payment, five districts, warranty as stated on product, Malawi governing law).
+- [x] 12.1 Add public App Router pages at `/privacy` (Privacy Policy) and `/terms` (Terms of Sale), using existing storefront chrome (navbar/footer). Copy must match how the platform operates (Neon Auth including Google, Paychangu-hosted payment, five districts, warranty as stated on product, Malawi governing law). [SUPERSEDED BY 14.0]
 - [x] 12.2 Link both pages from the storefront footer, signup, and cart. Cross-link the two pages to each other.
 - [x] 12.3 Keep both routes public (no customer or admin session). Do not add a legal CMS or admin editor in v1.
+
+### 13.0 Deposit checkout and import stages (generated against SDD v1.2)
+
+Checkout currently charges the full merchandise total and admin can only step `processing → dispatched → delivered`. v1.2 replaces that with a 20% deposit, a later balance, and eight fixed stages admin can also overwrite.
+
+- [x] 13.1 Extend the Drizzle schema and migrate: order `status` becomes `submitted | deposit_paid | awaiting_preparation | warehouse_awaiting_shipping | estimated_arrival | customs_clearance | awaiting_balance | ready_for_collection | payment_failed`; add `deposit_mwk`, `balance_mwk`, `shipped_at`, `estimated_ready_at`, `collection_image_url`; add `PAYMENT.kind` (`deposit | balance`). Map existing rows to the nearest new stage and record the mapping in the capsule log.
+- [x] 13.2 `POST /api/checkout` creates the order as `submitted` and opens Paychangu for `deposit_mwk` only (`round(total × 0.20)`, balance is the remainder). Cart and confirmation copy show deposit due now and balance due later. [SUPERSEDED BY 14.0]
+- [x] 13.3 Deposit webhook: signature check, idempotent on `paychangu_ref`, `kind = deposit`. Success from `submitted` or `payment_failed` sets `deposit_paid` and decrements stock in one transaction. Failure sets `payment_failed`. A late success does not move an order already past `deposit_paid` backward. [SUPERSEDED BY 14.0]
+- [x] 13.4 `POST /api/orders/[id]/balance` for the owning customer, only at `awaiting_balance` with no confirmed balance payment. Webhook records `kind = balance`. A failed balance payment stays on `awaiting_balance`. [SUPERSEDED BY 14.0]
+- [x] 13.5 Admin order screen: show the fixed next stage, and a control that can set any canonical stage (overwrite). Entering `estimated_arrival` sets `shipped_at` when empty and `estimated_ready_at = shipped_at + 3 days`; admin can edit that date. `ready_for_collection` requires a Blob pickup photo.
+- [x] 13.6 Customer order list and detail use the new labels, show the estimate date from stage 5 onward, and show the pickup photo at `ready_for_collection`.
+- [x] 13.7 Warranty and verified-purchase reviews accept `deposit_paid` and every later canonical stage, and reject `submitted` and `payment_failed`.
+- [x] 13.8 Update Terms of Sale and Privacy Policy so they describe the deposit, the balance, and collection — not a single charge for the full total.
+
+### 14.0 Paychangu Direct Charge (generated against SDD v1.3)
+
+Standard Checkout (redirect, checkout URL, card + mobile money) is removed. Deposit and balance use Paychangu Direct Charge on Kanoka’s own screen, as specified in SDD v1.3 (Direct Charge payments) and `Docs/Paychangu-Direct-Charge-Guide II.md`. Deposit math, the eight import stages, stock decrement, warranty eligibility, reviews, admin stage controls, and the pickup photo stay as 13.0 left them. Stage rules run from one fulfillment path, whether the caller is the status poll, the webhook, or the sweep. When 10.2 is built, the deposit email hooks that shared success, not the webhook alone.
+
+- [x] 14.1 Replace the Standard Checkout client with `lib/paychangu-direct.ts`: list operators, initialize a mobile-money charge (`amount` as a string, fresh charge id per attempt), and verify by charge id. Keep the existing retry/backoff wrapper. Remove `/payment` session creation, checkout URLs, return/callback URLs, and any use of `PAYCHANGU_PUBLIC_KEY`.
+- [x] 14.2 `POST /api/checkout` still creates the order as `submitted` with `deposit_mwk = round(total × 0.20)` and `balance_mwk` as the remainder, snapshots line prices, district, and delivery station, and clears the cart. It does not call Paychangu and does not return `checkoutUrl`. Cart copy still shows deposit due now and balance due later.
+- [x] 14.3 `GET /api/paychangu/operators` for a signed-in customer. `POST /api/orders/[id]/deposit` and `POST /api/orders/[id]/balance` take `mobile` and the operator ref, generate a new charge id, insert `PAYMENT` as `pending` (`confirmed_at` null), and call initialize. Deposit is allowed only from `submitted` or `payment_failed` with no completed deposit. Balance is allowed only at `awaiting_balance` with no completed balance. Rate-limit both, plus the operators route.
+- [x] 14.4 `GET /api/payments/[chargeId]/status` for the owning customer. Call Paychangu verify. Leave `pending` as `pending` and do not move the order. Map Paychangu `success` to stored `completed`, and any other terminal status to `failed`. Refuse a success whose currency is not MWK or whose amount is not exactly `deposit_mwk` or `balance_mwk`. On a real terminal result, apply the v1.2 stage rules: deposit success from `submitted` or `payment_failed` sets `deposit_paid` and decrements stock in one transaction; a late success does not move an order already past `deposit_paid` backward; deposit failure sets `payment_failed` and does not decrement stock; balance success records `kind = balance` and does not attach the photo or skip admin; balance failure stays on `awaiting_balance`. A later failure does not undo a completed payment. Idempotent on `paychangu_ref`. Do not treat the initialize response as final. Poll about every 4 seconds.
+- [x] 14.5 `POST /api/webhooks/paychangu` stays the backup. Verify the `Signature` header (not `x-paychangu-signature`); reject a missing secret or a bad signature; re-verify the charge; then call the same fulfillment as 14.4. Do not trust the body status. Keep the rate limit.
+- [x] 14.6 `GET /api/cron/reconcile-payments`, protected by `CRON_SECRET`, re-verifies `PAYMENT` rows still `pending` for more than a few minutes and runs the same fulfillment, so a charge completed after the tab closed is still recorded. Register it as a Vercel cron.
+- [x] 14.7 Storefront uses the guide’s Direct Charge screen for the deposit after checkout and again for the balance on the order: operator, mobile number, “check your phone”, success, and retry (retry starts a new charge id). Remove the redirect to Paychangu and the redirect-back error state on `/cart`. Success continues to the existing order confirmation.
+- [x] 14.8 Update `/privacy` and `/terms` to describe Direct Charge (mobile number and operator on this site, PIN only on the phone prompt, no card collection, deposit then balance). Update `.env.example` to `PAYCHANGU_SECRET_KEY`, `PAYCHANGU_WEBHOOK_SECRET`, and `CRON_SECRET`, and drop `PAYCHANGU_PUBLIC_KEY` as a payment requirement.
 
 ---
 

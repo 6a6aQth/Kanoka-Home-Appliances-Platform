@@ -5,9 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
-import { ORDER_STATUS_LABEL, type OrderStatus, type OrderSummary } from "@/lib/order-types";
+import { POST_DEPOSIT_STAGES, ORDER_STATUS_LABEL, type OrderStatus, type OrderSummary } from "@/lib/order-types";
 
-const ELIGIBLE: OrderStatus[] = ["processing", "dispatched", "delivered"];
+const ELIGIBLE: OrderStatus[] = [...POST_DEPOSIT_STAGES];
 
 export default function WarrantyPage() {
   const router = useRouter();
@@ -134,8 +134,7 @@ export default function WarrantyPage() {
             </select>
             {eligible.length === 0 && !loadError && (
               <p className="mt-2 text-xs text-indigo-950/50">
-                Warranty registration is available once an order is paid and in fulfilment. Unpaid or failed orders
-                cannot be registered.
+                Warranty registration opens once the deposit is confirmed. Unpaid or failed deposits cannot be registered.
               </p>
             )}
           </div>
