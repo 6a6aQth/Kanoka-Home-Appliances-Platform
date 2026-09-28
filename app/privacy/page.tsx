@@ -56,7 +56,7 @@ const sections: LegalSection[] = [
     id: "payments",
     title: "Payments",
     paragraphs: [
-      "Online payment is mobile money through Paychangu Direct Charge, twice for a typical order: the 20% deposit at checkout, and the balance when the order is awaiting collection. On this Site you choose an operator (Airtel Money, TNM Mpamba, or Changu Wallet) and enter the mobile number that should receive the prompt. Kanoka does not collect card numbers. The PIN is entered only on the prompt on your phone, and it never reaches this Site. Paychangu processes that payment under its own terms and privacy policy. We confirm the result with Paychangu so we can update your order. The mobile number is sent with the charge and is not kept as an account field. The pickup photo is stored with the order so you can see it when collection is ready.",
+      "Online payment is mobile money through Paychangu Direct Charge, twice for a typical order: the 20% deposit at checkout, and the balance when the order is awaiting collection. On this Site you enter the mobile number that should receive the prompt. A number starting 08 is sent to TNM, and 09 to Airtel. Kanoka does not collect card numbers. The PIN is entered only on the prompt on your phone, and it never reaches this Site. Paychangu processes that payment under its own terms and privacy policy. We confirm the result with Paychangu so we can update your order. The mobile number is sent with the charge and is not kept as an account field. The pickup photo is stored with the order so you can see it when collection is ready.",
     ],
   },
   {

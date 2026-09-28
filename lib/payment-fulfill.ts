@@ -67,7 +67,8 @@ export async function fulfillVerifiedCharge(chargeId: string): Promise<FulfillRe
   if (remote === "success") {
     const expected = payment.kind === "deposit" ? order.depositMwk : order.balanceMwk;
     const currency = verified.currency.trim().toUpperCase();
-    if (currency !== "MWK" || verified.amount !== expected) {
+    const kwacha = currency === "MWK" || currency === "MK";
+    if (!kwacha || verified.amount !== expected) {
       console.error("Paychangu success refused", {
         chargeId,
         kind: payment.kind,

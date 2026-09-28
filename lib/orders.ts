@@ -124,14 +124,30 @@ export async function getOrderDetail(id: string): Promise<(OrderDetail & { userI
     .where(eq(orderItems.orderId, id));
 
   const itemCount = lines.reduce((sum, l) => sum + l.quantity, 0);
-  const payRows = await db.select({ kind: payments.kind, status: payments.status }).from(payments).where(eq(payments.orderId, id));
+  const payRows = await db
+    .select({
+      kind: payments.kind,
+      status: payments.status,
+      paychanguRef: payments.paychanguRef,
+      createdAt: payments.createdAt,
+    })
+    .from(payments)
+    .where(eq(payments.orderId, id));
   const balancePaid = payRows.some((pay) => pay.kind === "balance" && pay.status === "completed");
+  const payableKind =
+    row.status === "awaiting_balance" ? "balance" : row.status === "submitted" || row.status === "payment_failed" ? "deposit" : null;
+  const pendingChargeId = payableKind
+    ? (payRows
+        .filter((pay) => pay.kind === payableKind && pay.status === "pending")
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.paychanguRef ?? null)
+    : null;
 
   return {
     userId: row.userId,
     ...toSummary(row, itemCount, customer ? { name: customer.name, email: customer.email } : undefined),
     shippedAt: row.shippedAt ? row.shippedAt.toISOString() : null,
     balancePaid,
+    pendingChargeId,
     lines: lines.map((l) => ({
       productId: l.productId,
       name: l.name,

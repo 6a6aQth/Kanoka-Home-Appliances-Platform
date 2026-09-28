@@ -9,7 +9,6 @@ import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
 import type { OrderDetail } from "@/lib/order-types";
-import { ORDER_STATUS_LABEL } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 
 async function fetchOrder(url: string): Promise<OrderDetail> {
@@ -105,7 +104,7 @@ export default function OrderConfirmationPage() {
           <p className="mt-3 text-sm text-indigo-950/60">
             {pending && "The deposit is still open. Pay it on the order with mobile money. This page updates when the deposit is confirmed."}
             {paid &&
-              `${ORDER_STATUS_LABEL[order.status]}. The balance of ${formatMWK(order.balanceMwk)} is due later, before collection.`}
+              `The balance of ${formatMWK(order.balanceMwk)} is due later, before collection.`}
             {failed && "The deposit did not complete. Stock was not reserved. You can send a new prompt from the order."}
           </p>
         </div>

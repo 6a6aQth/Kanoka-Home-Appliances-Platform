@@ -3,17 +3,18 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, X, ArrowRight, ShoppingBag } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { formatMWK } from "@/lib/format";
 import { splitDeposit } from "@/lib/deposit";
 import { loginHref } from "@/lib/auth/safe-next";
+import type { DeliveryStation } from "@/lib/types";
 import CatalogueImage from "@/components/product/CatalogueImage";
 import { productImageMap } from "@/lib/imageMap";
 import { productImageSrc } from "@/lib/product-image";
-import { PaychanguCheckout } from "@/components/paychangu/checkout";
+import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
 
 export default function CartPage() {
   const router = useRouter();
@@ -32,9 +33,15 @@ export default function CartPage() {
     clearCart,
   } = useCart();
   const [ready, setReady] = useState(false);
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const [checkingOut, setCheckingOut] = useState(false);
-  const [deposit, setDeposit] = useState<{ orderId: string; depositMwk: number } | null>(null);
+  const [placed, setPlaced] = useState<{
+    orderId: string;
+    depositMwk: number;
+    balanceMwk: number;
+    station: DeliveryStation | null;
+    deliveryEstimateMwk: number;
+  } | null>(null);
+  const placedRef = useRef(placed);
+  placedRef.current = placed;
 
   useEffect(() => {
     if (isPending) return;
@@ -49,40 +56,41 @@ export default function CartPage() {
     l.kind === "bundle" ? l.products.some((p) => p.stockStatus === "Out of Stock") : l.product.stockStatus === "Out of Stock"
   );
 
-  async function startCheckout() {
-    setCheckoutError(null);
-    setCheckingOut(true);
-    try {
+  async function startDepositCharge(input: { mobile: string }) {
+    let order = placedRef.current;
+    if (!order) {
       const res = await fetch("/api/checkout", { method: "POST" });
       const body = (await res.json().catch(() => null)) as {
         orderId?: string;
         depositMwk?: number;
+        balanceMwk?: number;
         error?: string;
       } | null;
-      if (!res.ok || !body?.orderId || body.depositMwk == null) {
-        setCheckoutError(body?.error ?? "Could not start checkout");
-        setCheckingOut(false);
-        return;
+      if (!res.ok || !body?.orderId || body.depositMwk == null || body.balanceMwk == null) {
+        throw new Error(body?.error ?? "Could not start the payment");
       }
+      order = {
+        orderId: body.orderId,
+        depositMwk: body.depositMwk,
+        balanceMwk: body.balanceMwk,
+        station: deliveryStation,
+        deliveryEstimateMwk,
+      };
+      placedRef.current = order;
+      setPlaced(order);
       clearCart();
-      setDeposit({ orderId: body.orderId, depositMwk: body.depositMwk });
-      setCheckingOut(false);
-    } catch {
-      setCheckoutError("Could not start checkout");
-      setCheckingOut(false);
     }
-  }
 
-  if (deposit) {
-    return (
-      <PaychanguCheckout
-        amount={deposit.depositMwk}
-        label={`Deposit · Order #${deposit.orderId.slice(0, 8)}`}
-        initiateUrl={`/api/orders/${deposit.orderId}/deposit`}
-        statusUrlBase="/api/payments"
-        onSuccess={() => router.push(`/orders/${deposit.orderId}/confirmation`)}
-      />
-    );
+    const res = await fetch(`/api/orders/${order.orderId}/deposit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mobile: input.mobile }),
+    });
+    const body = (await res.json().catch(() => null)) as { chargeId?: string; error?: string; message?: string } | null;
+    if (!res.ok || !body?.chargeId) {
+      throw new Error(body?.error ?? body?.message ?? "Could not start the payment");
+    }
+    return { chargeId: body.chargeId };
   }
 
   if (!ready || isPending || !user) {
@@ -91,10 +99,14 @@ export default function CartPage() {
     );
   }
 
-  const deliveryEstimate = subtotal > 0 ? deliveryEstimateMwk : 0;
-  const { depositMwk, balanceMwk } = splitDeposit(subtotal);
+  const quoted = splitDeposit(subtotal);
+  const depositMwk = placed?.depositMwk ?? quoted.depositMwk;
+  const balanceMwk = placed?.balanceMwk ?? quoted.balanceMwk;
+  const merchandise = placed ? placed.depositMwk + placed.balanceMwk : subtotal;
+  const station = placed?.station ?? deliveryStation;
+  const deliveryEstimate = placed?.deliveryEstimateMwk ?? (merchandise > 0 ? deliveryEstimateMwk : 0);
 
-  if (!isLoading && lines.length === 0) {
+  if (!isLoading && lines.length === 0 && !placed) {
     return (
       <div className="mx-auto flex max-w-7xl flex-col items-center px-6 py-32 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-stone-150">
@@ -112,11 +124,13 @@ export default function CartPage() {
   return (
     <div className="mx-auto max-w-7xl px-6 py-14 lg:px-10">
       <p className="eyebrow text-gold-600">Cart</p>
-      <h1 className="mt-3 font-display text-4xl text-indigo-950">Your cart · {itemCount} items</h1>
+      <h1 className="mt-3 font-display text-4xl text-indigo-950">
+        {placed ? `Deposit · #${placed.orderId.slice(0, 8)}` : `Your cart · ${itemCount} items`}
+      </h1>
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
-      {checkoutError && <p className="mt-4 text-sm text-rust">{checkoutError}</p>}
 
       <div className="mt-12 grid grid-cols-1 gap-14 lg:grid-cols-[1fr_380px]">
+        {lines.length > 0 && (
         <div className="space-y-8">
           {lines.map((l) => {
             if (l.kind === "bundle") {
@@ -237,8 +251,9 @@ export default function CartPage() {
             );
           })}
         </div>
+        )}
 
-        <div className="h-fit rounded-3xl bg-stone-150 p-8">
+        <div className={`h-fit rounded-3xl bg-stone-150 p-8 ${lines.length === 0 ? "lg:col-start-2" : ""}`}>
           <p className="font-display text-lg text-indigo-950">Order Summary</p>
           <div className="mt-6 space-y-3 text-sm">
             <div className="flex justify-between text-indigo-950/70">
@@ -246,7 +261,7 @@ export default function CartPage() {
               <span className="font-mono">{formatMWK(depositMwk)}</span>
             </div>
             <div className="flex justify-between text-indigo-950/70">
-              <span>Balance due before collection</span>
+              <span>Balance Upon Collection</span>
               <span className="font-mono">{formatMWK(balanceMwk)}</span>
             </div>
             <div className="flex justify-between text-indigo-950/70">
@@ -254,48 +269,51 @@ export default function CartPage() {
               <span className="font-mono">{formatMWK(deliveryEstimate)}</span>
             </div>
           </div>
-          {deliveryStation ? (
+          {station ? (
             <div className="mt-5 rounded-2xl bg-ivory/70 p-4 text-xs text-indigo-950/70">
-              <p className="font-medium text-indigo-950">Ships from {deliveryStation.district}</p>
-              <p className="mt-1">{deliveryStation.address}</p>
-              <p className="mt-1">{deliveryStation.leadTime}</p>
-              <p className="mt-1">{deliveryStation.phone}</p>
+              <p className="font-medium text-indigo-950">Ships from {station.district}</p>
+              <p className="mt-1">{station.address}</p>
+              <p className="mt-1">{station.leadTime}</p>
+              <p className="mt-1">{station.phone}</p>
             </div>
           ) : (
             <p className="mt-5 text-xs text-indigo-950/50">
               Add a delivery district on your account so we can show the depot this order would ship from.
             </p>
           )}
-          <div className="mt-6 flex justify-between border-t border-indigo-950/10 pt-6 font-display text-xl text-indigo-950">
-            <span>Merchandise</span>
-            <span>{formatMWK(subtotal)}</span>
-          </div>
-          <p className="mt-2 text-xs text-indigo-950/40">
-            You pay the deposit ({formatMWK(depositMwk)}) now with mobile money. The balance ({formatMWK(balanceMwk)}) is paid
-            later on the order, when it is ready for collection. Delivery is an estimate only — not a charged shipping fee.
-          </p>
-          <button
-            type="button"
-            onClick={() => void startCheckout()}
-            disabled={checkingOut || !deliveryStation || blocked || lines.length === 0}
-            className="mt-8 w-full rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory hover:bg-indigo-900 disabled:opacity-50"
-          >
-            {checkingOut ? "Creating your order…" : "Pay deposit"}
-          </button>
-          {!deliveryStation && (
-            <p className="mt-3 text-center text-xs text-rust">Add a delivery district on your account to checkout.</p>
-          )}
-          {blocked && (
-            <p className="mt-3 text-center text-xs text-rust">Remove out-of-stock items before checkout.</p>
-          )}
+          <MobileMoneyForm
+            payLabel="Pay deposit"
+            reassurance={`20% Deposit ${formatMWK(depositMwk)}`}
+            fieldId="cart-mobile"
+            disabled={!placed && (!deliveryStation || blocked || lines.length === 0)}
+            disabledReason={
+              !deliveryStation
+                ? "Add a delivery district on your account to pay."
+                : blocked
+                  ? "Remove out-of-stock items before paying."
+                  : undefined
+            }
+            startCharge={startDepositCharge}
+            onSuccess={() => {
+              const orderId = placedRef.current?.orderId;
+              if (orderId) router.push(`/orders/${orderId}/confirmation`);
+            }}
+            onCancel={
+              placed
+                ? () => {
+                    const orderId = placedRef.current?.orderId;
+                    if (orderId) router.push(`/orders/${orderId}`);
+                  }
+                : undefined
+            }
+          />
           <p className="mt-4 text-center text-xs text-indigo-950/40">
-            You choose the operator and enter your mobile number on this site. The PIN stays on the phone prompt. Kanoka does not collect card numbers.{" "}
-            <Link href="/terms" className="text-indigo-950/70 hover:text-gold-600">
-              Terms of Sale
+            <Link href="/terms" className="hover:text-gold-600">
+              Terms
             </Link>
             {" · "}
-            <Link href="/privacy" className="text-indigo-950/70 hover:text-gold-600">
-              Privacy Policy
+            <Link href="/privacy" className="hover:text-gold-600">
+              Privacy
             </Link>
           </p>
         </div>

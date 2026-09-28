@@ -10,7 +10,7 @@ import { formatMWK } from "@/lib/format";
 import type { OrderDetail } from "@/lib/order-types";
 import { ORDER_STATUS_LABEL, showsArrivalEstimate } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
-import { PaychanguCheckout } from "@/components/paychangu/checkout";
+import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
 
 export default function OrderDetailPage() {
   const router = useRouter();
@@ -59,6 +59,23 @@ export default function OrderDetailPage() {
     };
   }, [ready, user, params.id]);
 
+  async function startOrderCharge(
+    orderId: string,
+    kind: "deposit" | "balance",
+    input: { mobile: string }
+  ) {
+    const res = await fetch(`/api/orders/${orderId}/${kind}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mobile: input.mobile }),
+    });
+    const body = (await res.json().catch(() => null)) as { chargeId?: string; error?: string; message?: string } | null;
+    if (!res.ok || !body?.chargeId) {
+      throw new Error(body?.error ?? body?.message ?? "Could not start the payment");
+    }
+    return { chargeId: body.chargeId };
+  }
+
   async function reloadOrder() {
     if (!params.id) return;
     const res = await fetch(`/api/orders/${params.id}`);
@@ -100,16 +117,18 @@ export default function OrderDetailPage() {
         <OrderStatusBadge status={order.status} />
       </div>
       {(order.status === "submitted" || order.status === "payment_failed") && (
-        <div className="mt-8">
-          <PaychanguCheckout
-            embedded
-            amount={order.depositMwk}
-            label={`Deposit · Order #${order.id.slice(0, 8)}`}
-            initiateUrl={`/api/orders/${order.id}/deposit`}
-            statusUrlBase="/api/payments"
+        <section className="mt-8 rounded-2xl border border-indigo-950/10 bg-white p-6">
+          <p className="eyebrow text-indigo-950/40">Deposit</p>
+          <MobileMoneyForm
+            payLabel="Pay deposit"
+            reassurance={`20% Deposit ${formatMWK(order.depositMwk)}`}
+            fieldId="order-deposit-mobile"
+            resumeChargeId={order.pendingChargeId}
+            startCharge={(input) => startOrderCharge(order.id, "deposit", input)}
             onSuccess={() => router.push(`/orders/${order.id}/confirmation`)}
+            onCancel={() => router.push("/orders")}
           />
-        </div>
+        </section>
       )}
       <p className="mt-2 font-mono text-xs text-indigo-950/40">{order.id}</p>
       {(order.customer?.name || user.name) && (
@@ -153,13 +172,13 @@ export default function OrderDetailPage() {
         </div>
         {order.status === "awaiting_balance" && !order.balancePaid && order.balanceMwk > 0 && (
           <div className="mt-6">
-            <PaychanguCheckout
-              embedded
-              amount={order.balanceMwk}
-              label={`Balance · Order #${order.id.slice(0, 8)}`}
-              initiateUrl={`/api/orders/${order.id}/balance`}
-              statusUrlBase="/api/payments"
+            <MobileMoneyForm
+              payLabel="Pay balance"
+              fieldId="order-balance-mobile"
+              resumeChargeId={order.pendingChargeId}
+              startCharge={(input) => startOrderCharge(order.id, "balance", input)}
               onSuccess={() => void reloadOrder()}
+              onCancel={() => router.push("/orders")}
             />
           </div>
         )}

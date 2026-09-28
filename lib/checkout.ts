@@ -4,7 +4,9 @@ import { CartError, clearCartForUser, getCart } from "@/lib/cart";
 import { splitDeposit } from "@/lib/deposit";
 import { createDb } from "@/lib/db";
 import { orders, orderItems, payments, users } from "@/lib/db/schema";
-import { chargeMobileMoney } from "@/lib/paychangu-direct";
+import { operatorRefForNetwork, parseMalawiMobileMoney } from "@/lib/mobile-money-number";
+import { fulfillVerifiedCharge } from "@/lib/payment-fulfill";
+import { chargeMobileMoney, getMobileMoneyOperators } from "@/lib/paychangu-direct";
 import { splitPersonName } from "@/lib/person-name";
 import { PaychanguHttpError } from "@/lib/retry";
 import type { CustomerRow } from "@/lib/auth/customer";
@@ -75,20 +77,6 @@ function explodeAndMerge(lines: CartLine[]): SnapshotLine[] {
   }));
 }
 
-export function normalizeMobile(input: unknown): string | null {
-  if (typeof input !== "string") return null;
-  const compact = input.replace(/[\s-]/g, "");
-  if (!/^\+?[0-9]{9,15}$/.test(compact)) return null;
-  return compact;
-}
-
-export function normalizeOperatorRef(input: unknown): string | null {
-  if (typeof input !== "string") return null;
-  const ref = input.trim();
-  if (!ref || ref.length > 80) return null;
-  return ref;
-}
-
 export async function checkoutFromCart(user: CustomerRow): Promise<{
   orderId: string;
   depositMwk: number;
@@ -155,16 +143,12 @@ export async function startDirectCharge(input: {
   orderId: string;
   kind: ChargeKind;
   mobile: string;
-  operatorRef: string;
 }): Promise<{ chargeId: string; orderId: string }> {
-  const mobile = normalizeMobile(input.mobile);
-  const operatorRef = normalizeOperatorRef(input.operatorRef);
-  if (!mobile) {
-    throw new CheckoutError("Enter a valid mobile number.", 400);
+  const parsed = parseMalawiMobileMoney(input.mobile);
+  if (!parsed) {
+    throw new CheckoutError("Invalid Mobile Money Number", 400);
   }
-  if (!operatorRef) {
-    throw new CheckoutError("Choose a mobile money provider.", 400);
-  }
+  const mobile = parsed.mobile;
 
   const db = createDb();
   const [order] = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
@@ -200,6 +184,34 @@ export async function startDirectCharge(input: {
   const [customer] = await db.select().from(users).where(eq(users.id, input.userId)).limit(1);
   if (!customer) {
     throw new CheckoutError("Account not found", 404);
+  }
+
+  const pending = await db
+    .select({ paychanguRef: payments.paychanguRef })
+    .from(payments)
+    .where(and(eq(payments.orderId, order.id), eq(payments.kind, input.kind), eq(payments.status, "pending")));
+  for (const row of pending) {
+    try {
+      const result = await fulfillVerifiedCharge(row.paychanguRef);
+      if (result.clientStatus === "success") {
+        throw new CheckoutError(
+          input.kind === "deposit" ? "The deposit is already paid." : "The balance is already paid.",
+          409
+        );
+      }
+    } catch (err) {
+      if (err instanceof CheckoutError) throw err;
+    }
+  }
+
+  let operatorRef: string;
+  try {
+    operatorRef = operatorRefForNetwork(parsed.network, await getMobileMoneyOperators()) ?? "";
+  } catch {
+    throw new CheckoutError("Mobile money is unavailable right now.", 503);
+  }
+  if (!operatorRef) {
+    throw new CheckoutError("Invalid Mobile Money Number", 400);
   }
 
   const chargeId = crypto.randomUUID();

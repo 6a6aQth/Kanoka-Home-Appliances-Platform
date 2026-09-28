@@ -45,7 +45,7 @@ const sections: LegalSection[] = [
     id: "payment",
     title: "Payment",
     paragraphs: [
-      "Checkout charges a deposit of 20% of the merchandise total by mobile money on this Site (Paychangu Direct Charge). You choose an operator and enter a mobile number here. The balance is charged later the same way, once the order is awaiting collection. Kanoka does not collect card numbers. The PIN is entered only on the prompt on your phone.",
+      "Checkout charges a deposit of 20% of the merchandise total by mobile money on this Site (Paychangu Direct Charge). You enter a mobile number here; 08 is TNM and 09 is Airtel. The balance is charged later the same way, once the order is awaiting collection. Kanoka does not collect card numbers. The PIN is entered only on the prompt on your phone.",
       "You authorise the deposit shown at checkout, and later the balance shown on the order. A failed or cancelled deposit does not reserve stock; you can send a new prompt from the order. A failed balance payment leaves the order awaiting that balance. Collection is from your delivery station; when the order is ready we show a pickup photo on the order.",
     ],
   },

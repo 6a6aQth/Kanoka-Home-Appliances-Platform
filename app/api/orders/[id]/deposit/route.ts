@@ -27,15 +27,9 @@ export async function POST(request: Request, { params }: RouteCtx) {
   }
 
   let mobile: unknown;
-  let operatorRef: unknown;
   try {
-    const body = (await request.json()) as {
-      mobile?: unknown;
-      mobileMoneyOperatorRefId?: unknown;
-      operatorRef?: unknown;
-    };
+    const body = (await request.json()) as { mobile?: unknown };
     mobile = body.mobile;
-    operatorRef = body.mobileMoneyOperatorRefId ?? body.operatorRef;
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
@@ -46,7 +40,6 @@ export async function POST(request: Request, { params }: RouteCtx) {
       orderId: params.id,
       kind: "deposit",
       mobile: typeof mobile === "string" ? mobile : "",
-      operatorRef: typeof operatorRef === "string" ? operatorRef : "",
     });
     return NextResponse.json({ chargeId: started.chargeId, orderId: started.orderId });
   } catch (err) {

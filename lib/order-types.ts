@@ -94,4 +94,5 @@ export type OrderDetail = OrderSummary & {
   deliveryStation: OrderDeliveryStation;
   shippedAt: string | null;
   balancePaid: boolean;
+  pendingChargeId: string | null;
 };
