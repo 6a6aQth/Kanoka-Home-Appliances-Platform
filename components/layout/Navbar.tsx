@@ -14,7 +14,7 @@ import { loginHref } from "@/lib/auth/safe-next";
 const links = [
   { href: "/products", label: "Showroom" },
   { href: "/bundles", label: "Bundles" },
-  { href: "/delivery", label: "Delivery" },
+  { href: "/delivery", label: "Stations" },
   { href: "/warranty", label: "Warranty" },
 ];
 

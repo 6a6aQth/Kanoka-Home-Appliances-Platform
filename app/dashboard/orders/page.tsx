@@ -8,9 +8,11 @@ import {
   ORDER_STATUS_LABEL,
   showsArrivalEstimate,
   type CanonicalStage,
+  type OrderDetail,
   type OrderSummary,
 } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+import OrderTimeline from "@/components/order/OrderTimeline";
 
 export default function DashboardOrdersPage() {
   const [orders, setOrders] = useState<OrderSummary[]>([]);
@@ -19,6 +21,7 @@ export default function DashboardOrdersPage() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [stageTarget, setStageTarget] = useState<OrderSummary | null>(null);
   const [needsPhoto, setNeedsPhoto] = useState(false);
+  const [needsArrivalWindow, setNeedsArrivalWindow] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -49,7 +52,7 @@ export default function DashboardOrdersPage() {
 
   const save = async (
     id: string,
-    body: { status?: CanonicalStage; estimatedReadyAt?: string; collectionImageUrl?: string }
+    body: { status?: CanonicalStage; arrivalWindowDays?: 3 | 4; collectionImageUrl?: string }
   ) => {
     setUpdatingId(id);
     setError(null);
@@ -88,6 +91,7 @@ export default function DashboardOrdersPage() {
       if (saved) {
         setStageTarget(null);
         setNeedsPhoto(false);
+        setNeedsArrivalWindow(false);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload the pickup photo");
@@ -98,6 +102,7 @@ export default function DashboardOrdersPage() {
   const openStage = (order: OrderSummary) => {
     setError(null);
     setNeedsPhoto(false);
+    setNeedsArrivalWindow(false);
     setStageTarget(order);
   };
 
@@ -105,6 +110,7 @@ export default function DashboardOrdersPage() {
     if (updatingId) return;
     setStageTarget(null);
     setNeedsPhoto(false);
+    setNeedsArrivalWindow(false);
   };
 
   const pickStage = async (stage: CanonicalStage) => {
@@ -113,14 +119,31 @@ export default function DashboardOrdersPage() {
       closeStage();
       return;
     }
+    if (stage === "estimated_arrival") {
+      setNeedsArrivalWindow(true);
+      setNeedsPhoto(false);
+      return;
+    }
     if (stage === "ready_for_collection" && !stageTarget.collectionImageUrl) {
       setNeedsPhoto(true);
+      setNeedsArrivalWindow(false);
       return;
     }
     const saved = await save(stageTarget.id, { status: stage });
     if (saved) {
       setStageTarget(null);
       setNeedsPhoto(false);
+      setNeedsArrivalWindow(false);
+    }
+  };
+
+  const pickArrivalWindow = async (days: 3 | 4) => {
+    if (!stageTarget || updatingId) return;
+    const saved = await save(stageTarget.id, { status: "estimated_arrival", arrivalWindowDays: days });
+    if (saved) {
+      setStageTarget(null);
+      setNeedsPhoto(false);
+      setNeedsArrivalWindow(false);
     }
   };
 
@@ -145,7 +168,7 @@ export default function DashboardOrdersPage() {
             <div className="px-5 py-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{o.id.slice(0, 8)}</p>
+                  <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{o.orderNumber}</p>
                   <p className="mt-1 text-xs text-indigo-950/45">{o.district}</p>
                 </div>
                 <StatusButton order={o} onOpen={openStage} />
@@ -194,7 +217,7 @@ export default function DashboardOrdersPage() {
             {orders.map((o) => (
               <tr key={o.id} className="border-b border-indigo-950/5 align-top last:border-0">
                 <td className="px-6 py-4">
-                  <p className="font-mono text-xs text-indigo-950">{o.id.slice(0, 8)}…</p>
+                  <p className="font-mono text-xs text-indigo-950">{o.orderNumber}</p>
                   <p className="mt-1 text-xs text-indigo-950/40">{o.district}</p>
                 </td>
                 <td className="px-6 py-4 text-indigo-950">
@@ -222,9 +245,11 @@ export default function DashboardOrdersPage() {
           order={stageTarget}
           saving={updatingId === stageTarget.id}
           needsPhoto={needsPhoto}
+          needsArrivalWindow={needsArrivalWindow}
           error={error}
           onClose={closeStage}
           onPick={(stage) => void pickStage(stage)}
+          onArrivalWindow={(days) => void pickArrivalWindow(days)}
           onPhoto={(file) => void uploadPhoto(stageTarget.id, file)}
         />
       )}
@@ -249,19 +274,25 @@ function StageDialog({
   order,
   saving,
   needsPhoto,
+  needsArrivalWindow,
   error,
   onClose,
   onPick,
+  onArrivalWindow,
   onPhoto,
 }: {
   order: OrderSummary;
   saving: boolean;
   needsPhoto: boolean;
+  needsArrivalWindow: boolean;
   error: string | null;
   onClose: () => void;
   onPick: (stage: CanonicalStage) => void;
+  onArrivalWindow: (days: 3 | 4) => void;
   onPhoto: (file: File) => void;
 }) {
+  const [detail, setDetail] = useState<OrderDetail | null>(null);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -275,6 +306,19 @@ function StageDialog({
     };
   }, [onClose]);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const res = await fetch(`/api/orders/${order.id}`);
+      if (!res.ok) return;
+      const body = (await res.json()) as OrderDetail;
+      if (!cancelled) setDetail(body);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [order.id]);
+
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
       <button type="button" aria-label="Close dialog" className="absolute inset-0 bg-indigo-950/40" onClick={onClose} />
@@ -284,10 +328,16 @@ function StageDialog({
         aria-label="Change status"
         className="relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl border border-indigo-950/10 bg-white p-6 shadow-xl"
       >
-        <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{order.id.slice(0, 8)}</p>
+        <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{order.orderNumber}</p>
         <h3 className="mt-2 font-display text-2xl text-indigo-950">Change status</h3>
         <p className="mt-1 text-sm text-indigo-950/45">{order.customer?.name ?? "Order"}</p>
         {error && <p className="mt-4 text-sm text-rust">{error}</p>}
+        <div className="mt-5 rounded-2xl border border-indigo-950/10 bg-stone-150/60 p-4">
+          <p className="text-[0.65rem] uppercase tracking-[0.14em] text-indigo-950/40">Stage timestamps</p>
+          <div className="mt-3">
+            <OrderTimeline events={detail?.events ?? []} />
+          </div>
+        </div>
         <ul className="mt-5 space-y-2">
           {CANONICAL_STAGES.map((stage) => {
             const current = stage === order.status;
@@ -307,6 +357,29 @@ function StageDialog({
             );
           })}
         </ul>
+        {needsArrivalWindow && (
+          <div className="mt-5 space-y-2">
+            <p className="text-sm text-indigo-950/60">Ready date is 3 or 4 days after ship (default 4).</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => onArrivalWindow(3)}
+                className="flex-1 rounded-2xl border border-indigo-950/10 px-4 py-3 text-sm text-indigo-950 disabled:opacity-50"
+              >
+                3 days
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => onArrivalWindow(4)}
+                className="flex-1 rounded-2xl bg-indigo-950 px-4 py-3 text-sm text-ivory disabled:opacity-50"
+              >
+                4 days
+              </button>
+            </div>
+          </div>
+        )}
         {needsPhoto && (
           <label className="mt-5 block text-sm text-indigo-950/60">
             Ready for collection needs a pickup photo.

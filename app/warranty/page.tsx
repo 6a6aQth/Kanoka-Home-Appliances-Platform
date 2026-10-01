@@ -174,7 +174,7 @@ export default function WarrantyPage() {
             {registeredCount === 1
               ? "One appliance is saved on your account."
               : `${registeredCount} appliances are saved on your account.`}{" "}
-            We have not sent an email confirmation yet — keep your order id and serial numbers for any claim.
+            We have not sent an email confirmation yet — keep your order number and serial numbers for any claim.
           </p>
         </div>
       ) : (
@@ -193,7 +193,7 @@ export default function WarrantyPage() {
               htmlFor="warranty-order"
               className="mb-2 block text-xs font-medium uppercase tracking-wideish text-indigo-950/50"
             >
-              Order
+              Order number
             </label>
             <select
               id="warranty-order"
@@ -202,10 +202,10 @@ export default function WarrantyPage() {
               onChange={(e) => void onOrderChange(e.target.value)}
               className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm outline-none focus:border-gold-500"
             >
-              <option value="">Select a paid order</option>
+              <option value="">Select an order by number</option>
               {eligible.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.id.slice(0, 8)} · {ORDER_STATUS_LABEL[o.status]} ·{" "}
+                <option key={o.id} value={o.orderNumber}>
+                  {o.orderNumber} · {ORDER_STATUS_LABEL[o.status]} ·{" "}
                   {new Date(o.createdAt).toLocaleDateString("en-GB")}
                 </option>
               ))}

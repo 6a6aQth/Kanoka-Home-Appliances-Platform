@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Heart, Minus, Plus, ShieldCheck, Check } from "lucide-react";
 import { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
-import { hasDiscount } from "@/lib/price";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useAuth } from "@/context/AuthContext";
@@ -29,9 +29,6 @@ export default function PurchasePanel({ product }: { product: Product }) {
       <div className="flex items-center justify-between gap-4">
         <div>
           <span className="font-display text-4xl text-indigo-950">{formatMWK(product.price)}</span>
-          {hasDiscount(product.price, product.compareAtPrice) && (
-            <p className="mt-1 font-mono text-sm text-indigo-950/40 line-through">{formatMWK(product.compareAtPrice!)}</p>
-          )}
         </div>
         <StockBadge status={product.stockStatus} count={product.stockCount} />
       </div>
@@ -92,7 +89,12 @@ export default function PurchasePanel({ product }: { product: Product }) {
 
       <div className="flex items-center gap-2.5 rounded-2xl bg-gold-50 px-4 py-3.5 text-sm text-gold-700">
         <ShieldCheck className="h-4.5 w-4.5 shrink-0" />
-        Covered by Kanoka's {product.warrantyDays}-day warranty — register after delivery.
+        <span>
+          Warranty is registered after collection.{" "}
+          <Link href="/warranty" className="underline">
+            Warranty page
+          </Link>
+        </span>
       </div>
     </div>
   );

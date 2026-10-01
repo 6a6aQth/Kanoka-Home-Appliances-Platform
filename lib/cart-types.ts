@@ -1,8 +1,5 @@
 import type { Bundle, DeliveryStation, Product } from "@/lib/types";
 
-/** Prototype figure; not a schema field. SDD has no shipping-fee column (4.6). */
-export const DELIVERY_ESTIMATE_MWK = 25_000;
-
 export type ProductCartLine = {
   id: string;
   kind: "product";
@@ -28,5 +25,4 @@ export type CartPayload = {
   subtotal: number;
   itemCount: number;
   deliveryStation: DeliveryStation | null;
-  deliveryEstimateMwk: number;
 };

@@ -1,13 +1,20 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { createDb } from "@/lib/db";
 import { orderItems, orders, products, reviews, users } from "@/lib/db/schema";
 import { isDistrict } from "@/lib/districts";
 import { isUuid } from "@/lib/uuid";
-import { POST_DEPOSIT_STAGES } from "@/lib/order-types";
 import { UNVERIFIED_REVIEW_MESSAGE } from "@/lib/review-messages";
 import type { District, Review } from "@/lib/types";
 
-export const VERIFIED_REVIEW_STATUSES = POST_DEPOSIT_STAGES;
+/** Verified-purchase reviews open when the order is ready_for_collection. */
+export const REVIEW_ELIGIBLE_STATUS = "ready_for_collection" as const;
+
+export type EligibleReviewProduct = {
+  productId: string;
+  name: string;
+  slug: string;
+  orderNumber: string;
+};
 
 export { UNVERIFIED_REVIEW_MESSAGE };
 
@@ -131,7 +138,7 @@ export async function createVerifiedReview(
       and(
         eq(orders.userId, userId),
         eq(orderItems.productId, productId),
-        inArray(orders.status, [...VERIFIED_REVIEW_STATUSES])
+        eq(orders.status, REVIEW_ELIGIBLE_STATUS)
       )
     )
     .orderBy(desc(orders.createdAt))
@@ -183,4 +190,31 @@ export async function createVerifiedReview(
     }
     throw err;
   }
+}
+
+/** Products on this customer's collected orders that they have not reviewed yet. */
+export async function listUnreviewedCollectionProducts(userId: string): Promise<EligibleReviewProduct[]> {
+  const db = createDb();
+  const rows = await db
+    .select({
+      productId: products.id,
+      name: products.name,
+      slug: products.slug,
+      orderNumber: orders.orderNumber,
+    })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .innerJoin(products, eq(products.id, orderItems.productId))
+    .leftJoin(reviews, and(eq(reviews.userId, userId), eq(reviews.productId, orderItems.productId)))
+    .where(and(eq(orders.userId, userId), eq(orders.status, REVIEW_ELIGIBLE_STATUS), isNull(reviews.id)))
+    .orderBy(desc(orders.createdAt));
+
+  const seen = new Set<string>();
+  const items: EligibleReviewProduct[] = [];
+  for (const row of rows) {
+    if (seen.has(row.productId)) continue;
+    seen.add(row.productId);
+    items.push(row);
+  }
+  return items;
 }

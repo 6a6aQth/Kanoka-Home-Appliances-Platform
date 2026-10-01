@@ -2,7 +2,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import { CATALOGUE_BRANDS } from "@/lib/catalogue-brands";
 import { createDb } from "@/lib/db";
 import { brands, products } from "@/lib/db/schema";
-import { isUniqueViolation } from "@/lib/pg-error";
+import { isForeignKeyViolation, isUniqueViolation } from "@/lib/pg-error";
 import { isUuid } from "@/lib/uuid";
 
 export { CATALOGUE_BRANDS };
@@ -97,9 +97,6 @@ export async function updateBrand(id: string, input: { name?: string; logoUrl?: 
       .where(eq(brands.id, id))
       .returning(brandColumns);
     if (!row) throw new BrandError("Brand not found", 404);
-    if (nextName !== existing.name) {
-      await db.update(products).set({ brand: nextName }).where(eq(products.brand, existing.name));
-    }
     return row;
   } catch (err) {
     if (err instanceof BrandError) throw err;
@@ -113,7 +110,12 @@ export async function deleteBrand(id: string): Promise<void> {
   const db = createDb();
   const [existing] = await db.select(brandColumns).from(brands).where(eq(brands.id, id)).limit(1);
   if (!existing) throw new BrandError("Brand not found", 404);
-  const [used] = await db.select({ id: products.id }).from(products).where(eq(products.brand, existing.name)).limit(1);
+  const [used] = await db.select({ id: products.id }).from(products).where(eq(products.brandId, existing.id)).limit(1);
   if (used) throw new BrandError("Cannot delete a brand that still has products", 409);
-  await db.delete(brands).where(eq(brands.id, id));
+  try {
+    await db.delete(brands).where(eq(brands.id, id));
+  } catch (err) {
+    if (isForeignKeyViolation(err)) throw new BrandError("Cannot delete a brand that still has products", 409);
+    throw err;
+  }
 }

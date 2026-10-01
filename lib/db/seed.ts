@@ -56,10 +56,17 @@ async function seed() {
     await db.insert(brands).values({ name }).onConflictDoNothing({ target: brands.name });
   }
 
+  const brandRows = await db.select({ id: brands.id, name: brands.name }).from(brands);
+  const brandIdByName = new Map(brandRows.map((b) => [b.name.toLowerCase(), b.id]));
+
   const productRows = productSeed.map((p) => {
     const categoryId = categoryIdByName.get(p.category);
     if (!categoryId) {
       throw new Error(`No category id for product ${p.id} (${p.category})`);
+    }
+    const brandId = brandIdByName.get(p.brand.toLowerCase());
+    if (!brandId) {
+      throw new Error(`No brand id for product ${p.id} (${p.brand})`);
     }
     const isPreorder = Boolean(p.isPreorder);
     return {
@@ -67,15 +74,12 @@ async function seed() {
       sku: skuFromDummyId(p.id),
       slug: p.slug,
       name: p.name,
-      brand: p.brand,
+      brandId,
       categoryId,
-      subCategory: p.subCategory ?? "",
       priceMwk: p.price,
-      compareAtPriceMwk: p.compareAtPrice ?? null,
       stockCount: p.stockCount,
       isPreorder,
       stockStatus: deriveStockStatus(p.stockCount, isPreorder),
-      warrantyDays: p.warrantyDays,
       description: p.description,
       specs: p.specs,
       highlights: p.highlights,
@@ -91,15 +95,12 @@ async function seed() {
       set: {
         sku: row.sku,
         name: row.name,
-        brand: row.brand,
+        brandId: row.brandId,
         categoryId: row.categoryId,
-        subCategory: row.subCategory,
         priceMwk: row.priceMwk,
-        compareAtPriceMwk: row.compareAtPriceMwk,
         stockCount: row.stockCount,
         isPreorder: row.isPreorder,
         stockStatus: row.stockStatus,
-        warrantyDays: row.warrantyDays,
         description: row.description,
         specs: row.specs,
         highlights: row.highlights,
@@ -150,17 +151,19 @@ async function seed() {
     }
   }
 
+  await db.delete(deliveryStations).where(eq(deliveryStations.district, "Zomba"));
+
   for (const s of stationSeed) {
     const row = {
       id: seedUuid("station", s.district),
       district: s.district,
       address: s.address,
-      leadTime: s.leadTime,
+      mapsUrl: s.mapsUrl,
       phone: s.phone,
     };
     await db.insert(deliveryStations).values(row).onConflictDoUpdate({
       target: deliveryStations.district,
-      set: { address: row.address, leadTime: row.leadTime, phone: row.phone },
+      set: { address: row.address, mapsUrl: row.mapsUrl, phone: row.phone },
     });
   }
 

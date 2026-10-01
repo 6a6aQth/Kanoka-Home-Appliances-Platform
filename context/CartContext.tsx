@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, R
 import { Product } from "@/lib/types";
 import type { DeliveryStation } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
-import { DELIVERY_ESTIMATE_MWK, type CartLine, type CartPayload } from "@/lib/cart-types";
+import type { CartLine, CartPayload } from "@/lib/cart-types";
 
 export type { CartLine };
 
@@ -19,20 +19,18 @@ interface CartContextValue {
   itemCount: number;
   lastAdded: string | null;
   deliveryStation: DeliveryStation | null;
-  deliveryEstimateMwk: number;
   error: string | null;
   isLoading: boolean;
 }
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
 
-function emptyCart(): Pick<CartPayload, "lines" | "subtotal" | "itemCount" | "deliveryStation" | "deliveryEstimateMwk"> {
+function emptyCart(): Pick<CartPayload, "lines" | "subtotal" | "itemCount" | "deliveryStation"> {
   return {
     lines: [],
     subtotal: 0,
     itemCount: 0,
     deliveryStation: null,
-    deliveryEstimateMwk: DELIVERY_ESTIMATE_MWK,
   };
 }
 
@@ -49,7 +47,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
       subtotal: data.subtotal,
       itemCount: data.itemCount,
       deliveryStation: data.deliveryStation,
-      deliveryEstimateMwk: data.deliveryEstimateMwk,
     });
   }, []);
 
@@ -157,7 +154,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
       itemCount: payload.itemCount,
       lastAdded,
       deliveryStation: payload.deliveryStation,
-      deliveryEstimateMwk: payload.deliveryEstimateMwk,
       error,
       isLoading,
     }),

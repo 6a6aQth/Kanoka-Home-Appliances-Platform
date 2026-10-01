@@ -7,7 +7,7 @@ import { ArrowRight, ClipboardList } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
-import { showsArrivalEstimate, type OrderSummary } from "@/lib/order-types";
+import type { OrderSummary } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 
 export default function OrdersPage() {
@@ -89,53 +89,30 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-14 lg:px-10">
+    <div className="mx-auto max-w-3xl px-6 py-14 lg:px-10">
       <p className="eyebrow text-gold-600">Account</p>
       <h1 className="mt-3 font-display text-4xl text-indigo-950">Your orders · {orders.length}</h1>
 
-      <div className="mt-12 overflow-x-auto rounded-2xl border border-indigo-950/10 bg-white">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-indigo-950/10 text-left text-xs text-indigo-950/40">
-              <th className="px-6 py-4 font-medium">Order</th>
-              <th className="px-6 py-4 font-medium">Name</th>
-              <th className="px-6 py-4 font-medium">Date</th>
-              <th className="px-6 py-4 font-medium">District</th>
-              <th className="px-6 py-4 font-medium">Items</th>
-              <th className="px-6 py-4 font-medium">Total</th>
-              <th className="px-6 py-4 font-medium">Status</th>
-              <th className="px-6 py-4 font-medium">Estimate</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.map((o) => (
-              <tr key={o.id} className="border-b border-indigo-950/5 last:border-0">
-                <td className="px-6 py-4 font-mono text-xs text-indigo-950">
-                  <Link href={`/orders/${o.id}`} className="hover:text-gold-600">
-                    {o.id.slice(0, 8)}…
-                  </Link>
-                </td>
-                <td className="px-6 py-4 text-indigo-950">
-                  <p>{o.customer?.name ?? user.name}</p>
-                  <p className="text-xs text-indigo-950/40">{o.customer?.email ?? user.email}</p>
-                </td>
-                <td className="px-6 py-4 text-indigo-950/50">{new Date(o.createdAt).toLocaleDateString("en-GB")}</td>
-                <td className="px-6 py-4 text-indigo-950/60">{o.district}</td>
-                <td className="px-6 py-4 text-indigo-950/60">{o.itemCount}</td>
-                <td className="px-6 py-4 font-mono text-indigo-950">{formatMWK(o.totalMwk)}</td>
-                <td className="px-6 py-4">
-                  <OrderStatusBadge status={o.status} />
-                </td>
-                <td className="px-6 py-4 text-indigo-950/60">
-                  {showsArrivalEstimate(o.status) && o.estimatedReadyAt
-                    ? new Date(o.estimatedReadyAt).toLocaleDateString("en-GB")
-                    : "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="mt-12 divide-y divide-indigo-950/10 overflow-hidden rounded-2xl border border-indigo-950/10 bg-white">
+        {orders.map((o) => (
+          <li key={o.id} className="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
+            <div>
+              <p className="font-mono text-sm text-indigo-950">{o.orderNumber}</p>
+              <p className="mt-1 text-xs text-indigo-950/50">{new Date(o.createdAt).toLocaleDateString("en-GB")}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <OrderStatusBadge status={o.status} />
+              <p className="font-mono text-sm text-indigo-950">{formatMWK(o.totalMwk)}</p>
+              <Link
+                href={`/orders/${o.orderNumber}`}
+                className="inline-flex items-center gap-1 text-sm text-indigo-950 hover:text-gold-600"
+              >
+                Open <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

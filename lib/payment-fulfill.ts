@@ -139,6 +139,11 @@ async function applyDepositSuccess(
       INNER JOIN ord ON ord.id = i.order_id
       WHERE p.id = i.product_id
       RETURNING p.id
+    ),
+    evt AS (
+      INSERT INTO order_status_event (order_id, status, source)
+      SELECT id, 'deposit_paid'::order_status, 'payment'::order_status_event_source FROM ord
+      RETURNING id
     )
     SELECT id FROM ord
   `;
@@ -177,6 +182,11 @@ async function applyDepositFailure(
             confirmed_at = now()
         WHERE paychangu_ref = ${paychanguRef}
           AND status <> 'completed'
+        RETURNING id
+      ),
+      evt AS (
+        INSERT INTO order_status_event (order_id, status, source)
+        SELECT id, 'payment_failed'::order_status, 'payment'::order_status_event_source FROM ord
         RETURNING id
       )
       SELECT id FROM pay

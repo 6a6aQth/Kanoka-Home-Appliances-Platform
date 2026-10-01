@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ClipboardList, Loader2, MapPin, ShieldCheck } from "lucide-react";
+import AccountReviews from "@/components/account/AccountReviews";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 
@@ -23,7 +24,7 @@ const cards = [
   {
     href: "/account/address",
     title: "Your address",
-    description: "The district your orders ship from.",
+    description: "The station you collect from.",
     icon: MapPin,
   },
 ];
@@ -83,6 +84,8 @@ export default function AccountPage() {
           );
         })}
       </div>
+
+      <AccountReviews />
 
       <div className="mt-12 border-t border-indigo-950/10 pt-8">
         <button

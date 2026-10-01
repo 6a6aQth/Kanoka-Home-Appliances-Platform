@@ -23,10 +23,10 @@ const sections: LegalSection[] = [
       "We collect only what we need to run an account, fulfil an order, register a warranty, or improve the showroom. Depending on how you use the Site, that may include:",
     ],
     bullets: [
-      "Identity and contact details: name, email address, phone number, and delivery district (Lilongwe, Blantyre, Mzuzu, Zomba, or Mangochi).",
+      "Identity and contact details: name, email address, phone number, and delivery district (Lilongwe, Blantyre, Mzuzu, or Mangochi).",
       "Account details: password (stored by our authentication provider, not in readable form on our catalogue database) and sign-in method (email or Google).",
-      "Order and delivery details: items purchased, quantities, prices in Malawi Kwacha, the deposit and balance, delivery district, order stage, estimated collection date, and a pickup photo when the order is ready.",
-      "Warranty details: order number, product, serial number, and delivery date, if you register cover.",
+      "Order and delivery details: items purchased, quantities, prices in Malawi Kwacha, the public order number (KAH plus five digits), the deposit and balance, delivery district, dated order stages, estimated collection date once goods have left the international warehouse, and a pickup photo when the order is ready.",
+      "Warranty details: order number, product, serial number, and delivery date, if you register the 3-month technical cover.",
       "Reviews: the text and rating you submit, shown with your district for social proof.",
       "Technical data: cookies and similar session tokens needed to keep you signed in, remember your cart and wishlist on this device, and keep the Site secure.",
     ],
@@ -70,7 +70,7 @@ const sections: LegalSection[] = [
       "Hosting and database (currently Vercel and Neon).",
       "Mobile-money payment (Paychangu): the operator, mobile number, and charge result for the deposit and the balance.",
       "Email delivery for transactional messages (Resend, when enabled).",
-      "Delivery partners and depot staff who need a name, phone, and address to complete a drop-off.",
+      "Depot staff who need your name, phone, and collection district to hand over an order.",
     ],
   },
   {
@@ -130,7 +130,7 @@ export default function PrivacyPage() {
     <LegalPage
       eyebrow="Legal"
       title="Privacy Policy"
-      updated="28 September 2026"
+      updated="1 October 2026"
       intro="How Kanoka Group handles personal information when you browse, create an account, or buy appliances on this site."
       sections={sections}
       siblingHref="/terms"

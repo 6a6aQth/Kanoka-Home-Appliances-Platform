@@ -65,7 +65,7 @@ export default function AccountAddressPage() {
       <p className="mt-8 eyebrow text-gold-600">Address</p>
       <h1 className="mt-3 font-display text-4xl text-indigo-950">Your address</h1>
       <p className="mt-3 text-sm text-indigo-950/60">
-        Kanoka delivers to a district depot, not a street address. Orders ship from the depot for the district you choose.
+        Choose the station you collect from. Kanoka does not store a street address. Collection at that station has no delivery fee.
       </p>
 
       <form onSubmit={(e) => void save(e)} className="mt-8 rounded-2xl border border-indigo-950/10 bg-white p-6">

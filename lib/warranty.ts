@@ -1,6 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { createDb } from "@/lib/db";
 import { orderItems, orders, products, users, warrantyRegistrations } from "@/lib/db/schema";
+import { parseOrderKey } from "@/lib/order-number";
 import { POST_DEPOSIT_STAGES, type OrderStatus } from "@/lib/order-types";
 import { isUuid } from "@/lib/uuid";
 
@@ -21,6 +22,7 @@ export class WarrantyError extends Error {
 export type WarrantyRegistrationDto = {
   id: string;
   orderId: string;
+  orderNumber: string;
   serialNumber: string;
   deliveryDate: string;
   registeredAt: string;
@@ -94,30 +96,23 @@ async function resolveOwnedOrder(userId: string, orderKey: string) {
   const db = createDb();
   const key = orderKey.trim();
   if (!key) {
-    throw new WarrantyError("orderId is required", 400);
+    throw new WarrantyError("orderNumber is required", 400);
   }
 
-  if (isUuid(key)) {
-    const [row] = await db.select().from(orders).where(eq(orders.id, key)).limit(1);
-    if (!row) throw new WarrantyError("Order not found", 404);
-    if (row.userId !== userId) {
-      throw new WarrantyError("This order is not on your account.", 403);
-    }
-    return row;
+  const parsed = parseOrderKey(key);
+  if (!parsed) {
+    throw new WarrantyError("Use the order number from your confirmation (for example KAH00001).", 400);
   }
 
-  if (/^[0-9a-f]{8}$/i.test(key)) {
-    const own = await db.select().from(orders).where(eq(orders.userId, userId));
-    const prefix = key.toLowerCase();
-    const matches = own.filter((o) => o.id.toLowerCase().startsWith(prefix));
-    if (matches.length === 1) return matches[0];
-    if (matches.length > 1) {
-      throw new WarrantyError("Order number is ambiguous; use the full order id from your confirmation.", 400);
-    }
-    throw new WarrantyError("Order not found", 404);
+  const [row] =
+    parsed.kind === "uuid"
+      ? await db.select().from(orders).where(eq(orders.id, parsed.value)).limit(1)
+      : await db.select().from(orders).where(eq(orders.orderNumber, parsed.value)).limit(1);
+  if (!row) throw new WarrantyError("Order not found", 404);
+  if (row.userId !== userId) {
+    throw new WarrantyError("This order is not on your account.", 403);
   }
-
-  throw new WarrantyError("Use the order id from your confirmation (full id or first 8 characters).", 400);
+  return row;
 }
 
 export async function registerWarranty(
@@ -185,6 +180,7 @@ export async function registerWarranty(
     return {
       id: inserted.id,
       orderId: inserted.orderId,
+      orderNumber: order.orderNumber,
       serialNumber: inserted.serialNumber,
       deliveryDate: asDateString(inserted.deliveryDate),
       registeredAt: inserted.registeredAt.toISOString(),
@@ -323,6 +319,7 @@ export async function registerWarrantySelection(
     return inserted.map((row) => ({
       id: row.id,
       orderId: row.orderId,
+      orderNumber: order.orderNumber,
       serialNumber: row.serialNumber,
       deliveryDate: asDateString(row.deliveryDate),
       registeredAt: row.registeredAt.toISOString(),
@@ -344,6 +341,7 @@ export async function listWarrantyRegistrations(): Promise<AdminWarrantyRow[]> {
     .select({
       id: warrantyRegistrations.id,
       orderId: warrantyRegistrations.orderId,
+      orderNumber: orders.orderNumber,
       productId: warrantyRegistrations.productId,
       productName: products.name,
       serialNumber: warrantyRegistrations.serialNumber,
@@ -362,6 +360,7 @@ export async function listWarrantyRegistrations(): Promise<AdminWarrantyRow[]> {
   return rows.map((row) => ({
     id: row.id,
     orderId: row.orderId,
+    orderNumber: row.orderNumber,
     serialNumber: row.serialNumber,
     deliveryDate: asDateString(row.deliveryDate),
     registeredAt: row.registeredAt.toISOString(),

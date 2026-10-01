@@ -5,7 +5,7 @@ export type Category =
   | "Refrigerators"
   | "Cookers";
 
-export type District = "Lilongwe" | "Blantyre" | "Mangochi" | "Mzuzu" | "Zomba";
+export type District = "Lilongwe" | "Blantyre" | "Mangochi" | "Mzuzu";
 
 export type StockStatus = "In Stock" | "Low Stock" | "Pre-Order" | "Out of Stock";
 
@@ -25,12 +25,11 @@ export interface Product {
   slug: string;
   sku?: string;
   name: string;
+  /** Display name from `BRAND`. Writes use `brandId`. */
   brand: string;
+  brandId?: string;
   category: Category;
-  /** Seed/legacy only — not shown on the storefront (human declined 3.6 / F1). */
-  subCategory?: string;
   price: number;
-  compareAtPrice?: number;
   currency: "MWK";
   stockStatus: StockStatus;
   stockCount: number;
@@ -42,7 +41,6 @@ export interface Product {
   specs: { label: string; value: string }[];
   description: string;
   highlights: string[];
-  warrantyDays: number;
   reviews: Review[];
   featured?: boolean;
   newArrival?: boolean;
@@ -68,7 +66,7 @@ export interface DeliveryStation {
   id?: string;
   district: District;
   address: string;
-  leadTime: string;
+  mapsUrl: string;
   phone: string;
 }
 

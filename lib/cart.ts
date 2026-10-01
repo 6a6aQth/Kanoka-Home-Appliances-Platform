@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { createDb } from "@/lib/db";
 import { cartItems } from "@/lib/db/schema";
 import { getBundleById, getProductsByIds, listDeliveryStations } from "@/lib/catalogue";
-import { DELIVERY_ESTIMATE_MWK, type CartLine, type CartPayload } from "@/lib/cart-types";
+import type { CartLine, CartPayload } from "@/lib/cart-types";
 
 export class CartError extends Error {
   constructor(
@@ -72,7 +72,6 @@ async function hydrateCart(userId: string, district: string | null): Promise<Car
     subtotal: lines.reduce((sum, l) => sum + l.unitPriceMwk * l.qty, 0),
     itemCount: lines.reduce((sum, l) => sum + l.qty, 0),
     deliveryStation,
-    deliveryEstimateMwk: DELIVERY_ESTIMATE_MWK,
   };
 }
 

@@ -14,7 +14,7 @@ export default function DashboardOverview() {
     <div className="px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-gold-600">Dashboard</p>
       <h1 className="mt-3 font-display text-3xl text-indigo-950">Good Evening, Gift Saka</h1>
-      <p className="mt-1 text-sm text-indigo-950/50">Here's what's happening across all five districts today.</p>
+      <p className="mt-1 text-sm text-indigo-950/50">Here&apos;s what&apos;s happening across the four collection stations today.</p>
 
       <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Revenue (recent orders)" value={formatK(revenue)} delta="+12.4% vs last week" tone="positive" icon={DollarSign} />

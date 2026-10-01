@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Heart, Plus, Check } from "lucide-react";
 import { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
-import { hasDiscount } from "@/lib/price";
 import CatalogueImage from "./CatalogueImage";
 import StockBadge from "@/components/ui/StockBadge";
 import RatingStars from "@/components/ui/RatingStars";
@@ -76,13 +75,6 @@ export default function ProductCard({ product }: { product: Product }) {
             <p className="font-display text-base leading-none text-indigo-950">{formatMWK(product.price)}</p>
             <StockBadge status={product.stockStatus} />
           </div>
-          <p
-            className={`mt-1.5 h-4 font-mono text-xs leading-none ${
-              hasDiscount(product.price, product.compareAtPrice) ? "text-indigo-950/40 line-through" : "invisible"
-            }`}
-          >
-            {hasDiscount(product.price, product.compareAtPrice) ? formatMWK(product.compareAtPrice!) : "MWK 0"}
-          </p>
         <button
           onClick={() => {
             if (!user) {

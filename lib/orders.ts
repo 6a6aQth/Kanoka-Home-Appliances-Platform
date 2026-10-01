@@ -1,12 +1,23 @@
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import { addDays } from "@/lib/deposit";
 import { createDb } from "@/lib/db";
-import { deliveryStations, orderItems, orders, payments, products, users } from "@/lib/db/schema";
+import {
+  deliveryStations,
+  orderItems,
+  orderStatusEvents,
+  orders,
+  payments,
+  products,
+  users,
+} from "@/lib/db/schema";
+import { parseOrderKey } from "@/lib/order-number";
 import {
   isCanonicalStage,
+  showsArrivalEstimate,
   type CanonicalStage,
   type OrderDetail,
   type OrderStatus,
+  type OrderStatusEventSource,
   type OrderSummary,
 } from "@/lib/order-types";
 
@@ -47,19 +58,42 @@ function toSummary(
   itemCount: number,
   customer?: { name: string; email: string }
 ): OrderSummary {
+  const status = asStatus(order.status);
   return {
     id: order.id,
-    status: asStatus(order.status),
+    orderNumber: order.orderNumber,
+    status,
     totalMwk: order.totalMwk,
     depositMwk: order.depositMwk,
     balanceMwk: order.balanceMwk,
     district: order.district,
     itemCount,
     createdAt: order.createdAt.toISOString(),
-    estimatedReadyAt: order.estimatedReadyAt ? order.estimatedReadyAt.toISOString() : null,
+    estimatedReadyAt:
+      showsArrivalEstimate(status) && order.estimatedReadyAt ? order.estimatedReadyAt.toISOString() : null,
     collectionImageUrl: order.collectionImageUrl,
     customer,
   };
+}
+
+export async function recordOrderStatusEvent(
+  orderId: string,
+  status: OrderStatus,
+  source: OrderStatusEventSource
+): Promise<void> {
+  const db = createDb();
+  await db.insert(orderStatusEvents).values({ orderId, status, source });
+}
+
+export async function getOrderRowByKey(raw: string): Promise<typeof orders.$inferSelect | null> {
+  const parsed = parseOrderKey(raw);
+  if (!parsed) return null;
+  const db = createDb();
+  const [row] =
+    parsed.kind === "uuid"
+      ? await db.select().from(orders).where(eq(orders.id, parsed.value)).limit(1)
+      : await db.select().from(orders).where(eq(orders.orderNumber, parsed.value)).limit(1);
+  return row ?? null;
 }
 
 export async function listOrdersForUser(userId: string): Promise<OrderSummary[]> {
@@ -97,11 +131,12 @@ export async function listAllOrders(): Promise<OrderSummary[]> {
   );
 }
 
-export async function getOrderDetail(id: string): Promise<(OrderDetail & { userId: string }) | null> {
-  const db = createDb();
-  const [row] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+export async function getOrderDetail(key: string): Promise<(OrderDetail & { userId: string }) | null> {
+  const row = await getOrderRowByKey(key);
   if (!row) return null;
+  const id = row.id;
 
+  const db = createDb();
   const [station] = await db
     .select()
     .from(deliveryStations)
@@ -142,12 +177,33 @@ export async function getOrderDetail(id: string): Promise<(OrderDetail & { userI
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.paychanguRef ?? null)
     : null;
 
+  const eventRows = await db
+    .select({
+      status: orderStatusEvents.status,
+      occurredAt: orderStatusEvents.occurredAt,
+      source: orderStatusEvents.source,
+    })
+    .from(orderStatusEvents)
+    .where(eq(orderStatusEvents.orderId, id))
+    .orderBy(orderStatusEvents.occurredAt);
+
   return {
     userId: row.userId,
     ...toSummary(row, itemCount, customer ? { name: customer.name, email: customer.email } : undefined),
     shippedAt: row.shippedAt ? row.shippedAt.toISOString() : null,
     balancePaid,
     pendingChargeId,
+    payments: payRows.map((pay) => ({
+      kind: pay.kind,
+      status: pay.status,
+      paychanguRef: pay.paychanguRef,
+      createdAt: pay.createdAt.toISOString(),
+    })),
+    events: eventRows.map((event) => ({
+      status: asStatus(event.status),
+      occurredAt: event.occurredAt.toISOString(),
+      source: event.source,
+    })),
     lines: lines.map((l) => ({
       productId: l.productId,
       name: l.name,
@@ -159,7 +215,7 @@ export async function getOrderDetail(id: string): Promise<(OrderDetail & { userI
       id: station.id,
       district: station.district,
       address: station.address,
-      leadTime: station.leadTime,
+      mapsUrl: station.mapsUrl,
       phone: station.phone,
     },
   };
@@ -168,6 +224,7 @@ export async function getOrderDetail(id: string): Promise<(OrderDetail & { userI
 export type StagePatch = {
   status?: CanonicalStage;
   estimatedReadyAt?: string | null;
+  arrivalWindowDays?: 3 | 4;
   collectionImageUrl?: string;
 };
 
@@ -187,8 +244,24 @@ function isHttpsUrl(value: string): boolean {
   }
 }
 
-export async function patchOrderStage(id: string, input: StagePatch): Promise<OrderDetail> {
-  const current = await getOrderDetail(id);
+function daysBetween(from: Date, to: Date): number {
+  return Math.round((to.getTime() - from.getTime()) / (24 * 60 * 60 * 1000));
+}
+
+function readyAtForWindow(shippedAt: Date, days: 3 | 4): Date {
+  return addDays(shippedAt, days);
+}
+
+function parseArrivalWindowDays(value: unknown): 3 | 4 | undefined {
+  if (value === 3 || value === 4) return value;
+  if (value === "3" || value === "4") return Number(value) as 3 | 4;
+  return undefined;
+}
+
+export { parseArrivalWindowDays };
+
+export async function patchOrderStage(key: string, input: StagePatch): Promise<OrderDetail> {
+  const current = await getOrderDetail(key);
   if (!current) {
     throw new OrderError("Order not found", 404);
   }
@@ -197,7 +270,7 @@ export async function patchOrderStage(id: string, input: StagePatch): Promise<Or
   if (!isCanonicalStage(nextStatus)) {
     throw new OrderError("Choose one of the eight import stages", 400);
   }
-  if (!input.status && input.estimatedReadyAt == null && input.collectionImageUrl == null) {
+  if (!input.status && input.estimatedReadyAt == null && input.arrivalWindowDays == null && input.collectionImageUrl == null) {
     throw new OrderError("Nothing to update", 400);
   }
 
@@ -213,11 +286,37 @@ export async function patchOrderStage(id: string, input: StagePatch): Promise<Or
   let shippedAt = current.shippedAt ? new Date(current.shippedAt) : null;
   let estimatedReadyAt = current.estimatedReadyAt ? new Date(current.estimatedReadyAt) : null;
   const enteringArrival = input.status === "estimated_arrival" && current.status !== "estimated_arrival";
+  const windowDays = input.arrivalWindowDays;
+
   if (enteringArrival) {
     shippedAt = shippedAt ?? new Date();
-    estimatedReadyAt = input.estimatedReadyAt ? parseReadyAt(input.estimatedReadyAt) : addDays(shippedAt, 3);
+    if (windowDays) {
+      estimatedReadyAt = readyAtForWindow(shippedAt, windowDays);
+    } else if (input.estimatedReadyAt) {
+      const parsed = parseReadyAt(input.estimatedReadyAt);
+      const days = daysBetween(shippedAt, parsed);
+      if (days !== 3 && days !== 4) {
+        throw new OrderError("Arrival estimate must be 3 or 4 days after ship date", 400);
+      }
+      estimatedReadyAt = readyAtForWindow(shippedAt, days);
+    } else {
+      estimatedReadyAt = readyAtForWindow(shippedAt, 4);
+    }
+  } else if (windowDays) {
+    if (!shippedAt) {
+      throw new OrderError("Set estimated arrival before choosing a 3 or 4 day window", 400);
+    }
+    estimatedReadyAt = readyAtForWindow(shippedAt, windowDays);
   } else if (input.estimatedReadyAt) {
-    estimatedReadyAt = parseReadyAt(input.estimatedReadyAt);
+    if (!shippedAt) {
+      throw new OrderError("Set estimated arrival before choosing a ready date", 400);
+    }
+    const parsed = parseReadyAt(input.estimatedReadyAt);
+    const days = daysBetween(shippedAt, parsed);
+    if (days !== 3 && days !== 4) {
+      throw new OrderError("Arrival estimate must be 3 or 4 days after ship date", 400);
+    }
+    estimatedReadyAt = readyAtForWindow(shippedAt, days);
   }
 
   const db = createDb();
@@ -229,9 +328,13 @@ export async function patchOrderStage(id: string, input: StagePatch): Promise<Or
       estimatedReadyAt,
       collectionImageUrl,
     })
-    .where(eq(orders.id, id));
+    .where(eq(orders.id, current.id));
 
-  const updated = await getOrderDetail(id);
+  if (input.status && input.status !== current.status) {
+    await recordOrderStatusEvent(current.id, nextStatus, "admin");
+  }
+
+  const updated = await getOrderDetail(current.id);
   if (!updated) {
     throw new OrderError("Order not found", 404);
   }

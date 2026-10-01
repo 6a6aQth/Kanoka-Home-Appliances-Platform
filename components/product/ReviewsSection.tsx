@@ -88,7 +88,9 @@ export default function ReviewsSection({ product }: { product: Product }) {
 
       {open && user && (
         <form onSubmit={onSubmit} className="mt-8 space-y-4 rounded-2xl border border-indigo-950/10 p-6">
-          <p className="text-sm text-indigo-950/70">Share how this appliance performed after delivery. District is taken from your order, not typed here.</p>
+          <p className="text-sm text-indigo-950/70">
+            Reviews open once the order is ready for collection. District is taken from that order.
+          </p>
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-indigo-950/50">Rating</p>
             <div className="mt-2 flex gap-1">

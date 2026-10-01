@@ -36,7 +36,7 @@ const sections: LegalSection[] = [
     id: "orders",
     title: "Orders and pricing",
     paragraphs: [
-      "An order is an offer to buy the listed items at the prices shown in MWK. We accept that offer when the deposit is confirmed and the order moves to deposit paid. A delivery figure shown in the cart is an estimate until we confirm a delivery charge.",
+      "An order is an offer to buy the listed items at the prices shown in MWK. We accept that offer when the deposit is confirmed and the order moves to deposit paid. Your confirmation and account show a public order number in the form KAH followed by five digits (for example KAH00001). Use that number for warranty and support; the internal database id is not what you need to quote.",
       "We may refuse or cancel an order if an item is out of stock, priced in error, or we cannot complete delivery to the address given. If we have already taken payment in that case, we will refund the affected amount through the original payment method where the processor allows it.",
       "Strike-through or compare-at prices are previous or recommended prices we use for merchandising; they are not a promise that the item was sold at that price in your district.",
     ],
@@ -53,8 +53,9 @@ const sections: LegalSection[] = [
     id: "delivery",
     title: "Delivery",
     paragraphs: [
-      "Kanoka delivers to stations in Lilongwe, Blantyre, Mzuzu, Zomba, and Mangochi. After the deposit, the order moves through preparation, international shipping, an estimated arrival, and customs. Lead times on the Site are estimates. You collect from the station for your district once the balance is paid and the order is marked ready for collection.",
-      "You must provide a reachable phone number and a location we can deliver to with the product’s size in mind. Risk in the goods passes on delivery to you or to a person who accepts the delivery at the address. Please inspect packaging and the appliance on arrival and report transit damage promptly.",
+      "Kanoka collects from stations in Lilongwe (Grand Business Park), Blantyre (Clock Tower Mall), Mzuzu (Clock Tower Mall), and Mangochi (Bus Station). Collection at those stations has no delivery fee. Delivery to a specific address can be arranged; fees vary by location and are confirmed with Kanoka, and are not charged on this site.",
+      "After the deposit, the order moves through preparation, international shipping, an estimated arrival, and customs. An arrival date is shown only after goods leave the international warehouse (typically three to four days later). You collect from the station for your district once the balance is paid and the order is marked ready for collection.",
+      "You must provide a reachable phone number. Risk in the goods passes when you, or someone you send, collects the appliance. Please inspect packaging and the appliance on collection and report damage promptly.",
     ],
   },
   {
@@ -68,7 +69,7 @@ const sections: LegalSection[] = [
     id: "warranty",
     title: "Warranty",
     paragraphs: [
-      "Cover is as stated on the product page and in any warranty registration confirmation. The Site currently invites customers to register cover from the date of delivery (the registration flow describes a 6-day window). Registration helps us verify the purchase; it does not extend a manufacturer’s warranty beyond what is offered.",
+      "Every appliance on an order should be checked for technical problems within five days of collection; that inspection does not require registration. Registering a serial number on a ready-for-collection order opts that unit into a three-month warranty for technical issues only. Physical damage is not covered. Registration is optional for the five-day inspection. Claims use the order number, serial, and delivery date.",
       "Warranty does not usually cover misuse, power surge without appropriate protection, unauthorised repair, or normal wear. Claims are handled through Kanoka using the order number, serial, and delivery date.",
     ],
   },
@@ -114,7 +115,7 @@ const sections: LegalSection[] = [
     id: "contact",
     title: "Contact",
     paragraphs: [
-      "Kanoka Group — Home Appliances, Lilongwe, Malawi. Telephone +265 (0) 984 424 735. Depot addresses and hours appear on the Delivery Network page.",
+      "Kanoka Group — Home Appliances, Lilongwe, Malawi. Telephone +265 (0) 984 424 735. Station addresses and maps are on the collection stations page.",
     ],
   },
 ];
@@ -124,7 +125,7 @@ export default function TermsPage() {
     <LegalPage
       eyebrow="Legal"
       title="Terms of Sale"
-      updated="28 September 2026"
+      updated="1 October 2026"
       intro="The conditions that apply when you browse this showroom, create an account, or buy an appliance from Kanoka."
       sections={sections}
       siblingHref="/privacy"

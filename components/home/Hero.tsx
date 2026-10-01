@@ -34,7 +34,7 @@ export default function Hero() {
           </h1>
           <p className="mt-6 text-base leading-relaxed text-ivory/60">
             Washing machines, televisions, microwaves, refrigerators and cookers — curated,
-            in stock, and delivered to your door anywhere in Malawi.
+            in stock, and ready to collect from four stations in Malawi.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-4">

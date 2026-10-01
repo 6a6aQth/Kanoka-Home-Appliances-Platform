@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { createDb } from "@/lib/db";
 import {
+  brands,
   bundleItems,
   bundles,
   categories,
@@ -11,8 +12,8 @@ import {
 import { getProductById, listBundles } from "@/lib/catalogue";
 import { BUNDLE_ICONS, PRODUCT_ICONS } from "@/lib/catalogue-icons";
 import { isDistrict } from "@/lib/districts";
+import { isGoogleMapsUrl } from "@/lib/maps-url";
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/pg-error";
-import { canonicalBrandName } from "@/lib/brands";
 import { slugify } from "@/lib/slugify";
 import { deriveStockStatus } from "@/lib/stock";
 import { isUuid } from "@/lib/uuid";
@@ -65,12 +66,33 @@ function requireStr(body: Record<string, unknown>, camel: string, snake?: string
   return value;
 }
 
-async function requireBrand(name: string): Promise<string> {
-  const canonical = await canonicalBrandName(name);
-  if (!canonical) {
+function rejectRetiredProductFields(body: Record<string, unknown>) {
+  const retired: [string, string][] = [
+    ["sku", "sku is assigned by the server"],
+    ["compareAtPrice", "compare-at price is not a product field"],
+    ["compare_at_price_mwk", "compare-at price is not a product field"],
+    ["warrantyDays", "warranty days is not a product field"],
+    ["warranty_days", "warranty days is not a product field"],
+    ["subCategory", "sub-category is not a product field"],
+    ["sub_category", "sub-category is not a product field"],
+    ["brand", "Send brandId, not a brand name"],
+  ];
+  for (const [key, message] of retired) {
+    if (!(key in body)) continue;
+    const value = body[key];
+    if (value == null || value === "") continue;
+    throw new CatalogueError(message, 400);
+  }
+}
+
+async function requireBrandId(id: string): Promise<string> {
+  if (!isUuid(id)) throw new CatalogueError("brandId must be a UUID", 400);
+  const db = createDb();
+  const [row] = await db.select({ id: brands.id }).from(brands).where(eq(brands.id, id)).limit(1);
+  if (!row) {
     throw new CatalogueError("Choose a brand from the list. Add a new brand on the Categories page first.", 400);
   }
-  return canonical;
+  return row.id;
 }
 
 function parseSpecs(raw: unknown): SpecEntry[] {
@@ -164,22 +186,18 @@ async function requireProduct(id: string): Promise<typeof products.$inferSelect>
 
 export async function createProduct(body: unknown): Promise<Product> {
   const rec = asRecord(body);
+  rejectRetiredProductFields(rec);
   const name = requireStr(rec, "name");
-  const sku = requireStr(rec, "sku");
   const slug = str(rec, "slug") ?? slugify(name);
   if (!slug) throw new CatalogueError("slug is required", 400);
-  const brand = await requireBrand(requireStr(rec, "brand"));
+  const brandId = await requireBrandId(requireStr(rec, "brandId", "brand_id"));
   const categoryId = requireStr(rec, "categoryId", "category_id");
   if (!isUuid(categoryId)) throw new CatalogueError("categoryId must be a UUID", 400);
   const price = int(rec, "price", "price_mwk");
   if (price == null || price < 0) throw new CatalogueError("price must be a non-negative integer", 400);
-  const compareAt = int(rec, "compareAtPrice", "compare_at_price_mwk") ?? null;
-  if (compareAt != null && compareAt < 0) throw new CatalogueError("compareAtPrice must be non-negative", 400);
   const stockCount = int(rec, "stockCount", "stock_count") ?? 0;
   if (stockCount < 0) throw new CatalogueError("stockCount must be >= 0", 400);
   const isPreorder = bool(rec, "isPreorder", "is_preorder") ?? false;
-  const warrantyDays = int(rec, "warrantyDays", "warranty_days");
-  if (warrantyDays == null || warrantyDays < 1) throw new CatalogueError("warrantyDays must be >= 1", 400);
   const description = requireStr(rec, "description");
   const icon = asProductIcon(requireStr(rec, "icon"));
   const featured = bool(rec, "featured") ?? false;
@@ -197,18 +215,14 @@ export async function createProduct(body: unknown): Promise<Product> {
     const [inserted] = await db
       .insert(products)
       .values({
-        sku,
         slug,
         name,
-        brand,
+        brandId,
         categoryId,
-        subCategory: "",
         priceMwk: price,
-        compareAtPriceMwk: compareAt,
         stockCount,
         isPreorder,
         stockStatus: deriveStockStatus(stockCount, isPreorder),
-        warrantyDays,
         description,
         specs,
         highlights,
@@ -233,26 +247,21 @@ export async function createProduct(body: unknown): Promise<Product> {
 export async function patchProduct(id: string, body: unknown): Promise<Product> {
   const existing = await requireProduct(id);
   const rec = asRecord(body);
+  rejectRetiredProductFields(rec);
 
   const name = str(rec, "name") ?? existing.name;
-  const sku = str(rec, "sku") ?? existing.sku;
   const slug = str(rec, "slug") ?? existing.slug;
-  const brand = await requireBrand(str(rec, "brand") ?? existing.brand);
+  const brandId =
+    "brandId" in rec || "brand_id" in rec
+      ? await requireBrandId(requireStr(rec, "brandId", "brand_id"))
+      : existing.brandId;
   const categoryId = str(rec, "categoryId", "category_id") ?? existing.categoryId;
   if (!isUuid(categoryId)) throw new CatalogueError("categoryId must be a UUID", 400);
   const price = int(rec, "price", "price_mwk") ?? existing.priceMwk;
   if (price < 0) throw new CatalogueError("price must be a non-negative integer", 400);
-  let compareAt = existing.compareAtPriceMwk;
-  if ("compareAtPrice" in rec || "compare_at_price_mwk" in rec) {
-    const next = int(rec, "compareAtPrice", "compare_at_price_mwk");
-    compareAt = next ?? null;
-    if (compareAt != null && compareAt < 0) throw new CatalogueError("compareAtPrice must be non-negative", 400);
-  }
   const stockCount = int(rec, "stockCount", "stock_count") ?? existing.stockCount;
   if (stockCount < 0) throw new CatalogueError("stockCount must be >= 0", 400);
   const isPreorder = bool(rec, "isPreorder", "is_preorder") ?? existing.isPreorder;
-  const warrantyDays = int(rec, "warrantyDays", "warranty_days") ?? existing.warrantyDays;
-  if (warrantyDays < 1) throw new CatalogueError("warrantyDays must be >= 1", 400);
   const description = str(rec, "description") ?? existing.description;
   const icon = rec.icon != null ? asProductIcon(requireStr(rec, "icon")) : asProductIcon(existing.icon);
   const featured = bool(rec, "featured") ?? existing.featured;
@@ -274,18 +283,14 @@ export async function patchProduct(id: string, body: unknown): Promise<Product> 
     await db
       .update(products)
       .set({
-        sku,
         slug,
         name,
-        brand,
+        brandId,
         categoryId,
-        subCategory: existing.subCategory || "",
         priceMwk: price,
-        compareAtPriceMwk: compareAt,
         stockCount,
         isPreorder,
         stockStatus: deriveStockStatus(stockCount, isPreorder),
-        warrantyDays,
         description,
         specs,
         highlights,
@@ -488,20 +493,53 @@ export async function deleteCategory(id: string): Promise<void> {
   }
 }
 
+function rejectLeadTime(rec: Record<string, unknown>) {
+  if ("leadTime" in rec || "lead_time" in rec) {
+    throw new CatalogueError("Lead time is not stored on a delivery station", 400);
+  }
+}
+
+function mapsUrlFrom(rec: Record<string, unknown>, fallback?: string): string {
+  const mapsUrl = str(rec, "mapsUrl", "maps_url") ?? fallback;
+  if (!mapsUrl) throw new CatalogueError("mapsUrl is required", 400);
+  if (!isGoogleMapsUrl(mapsUrl)) {
+    throw new CatalogueError("mapsUrl must be an https Google Maps link", 400);
+  }
+  return mapsUrl;
+}
+
+function toDeliveryStation(row: {
+  id: string;
+  district: string;
+  address: string;
+  mapsUrl: string;
+  phone: string;
+}): DeliveryStation {
+  if (!isDistrict(row.district)) throw new CatalogueError("Depot district is invalid", 500);
+  return {
+    id: row.id,
+    district: row.district,
+    address: row.address,
+    mapsUrl: row.mapsUrl,
+    phone: row.phone,
+  };
+}
+
 export async function createDeliveryStation(body: unknown): Promise<DeliveryStation> {
   const rec = asRecord(body);
+  rejectLeadTime(rec);
   const district = requireStr(rec, "district");
-  if (!isDistrict(district)) throw new CatalogueError("district must be one of the five Kanoka districts", 400);
+  if (!isDistrict(district)) throw new CatalogueError("district must be one of the four collection districts", 400);
   const address = requireStr(rec, "address");
-  const leadTime = requireStr(rec, "leadTime", "lead_time");
+  const mapsUrl = mapsUrlFrom(rec);
   const phone = requireStr(rec, "phone");
   const db = createDb();
   try {
     const [row] = await db
       .insert(deliveryStations)
-      .values({ district, address, leadTime, phone })
+      .values({ district, address, mapsUrl, phone })
       .returning();
-    return { id: row.id, district, address: row.address, leadTime: row.leadTime, phone: row.phone };
+    return toDeliveryStation(row);
   } catch (err) {
     if (isUniqueViolation(err)) throw new CatalogueError("A depot already exists for that district", 409);
     throw err;
@@ -510,19 +548,19 @@ export async function createDeliveryStation(body: unknown): Promise<DeliveryStat
 
 export async function patchDeliveryStation(body: unknown): Promise<DeliveryStation> {
   const rec = asRecord(body);
+  rejectLeadTime(rec);
   const id = requireStr(rec, "id");
   if (!isUuid(id)) throw new CatalogueError("Depot not found", 404);
   const db = createDb();
   const [existing] = await db.select().from(deliveryStations).where(eq(deliveryStations.id, id)).limit(1);
   if (!existing) throw new CatalogueError("Depot not found", 404);
   const address = str(rec, "address") ?? existing.address;
-  const leadTime = str(rec, "leadTime", "lead_time") ?? existing.leadTime;
+  const mapsUrl = mapsUrlFrom(rec, existing.mapsUrl);
   const phone = str(rec, "phone") ?? existing.phone;
   const [row] = await db
     .update(deliveryStations)
-    .set({ address, leadTime, phone })
+    .set({ address, mapsUrl, phone })
     .where(eq(deliveryStations.id, id))
     .returning();
-  if (!isDistrict(row.district)) throw new CatalogueError("Depot district is invalid", 500);
-  return { id: row.id, district: row.district, address: row.address, leadTime: row.leadTime, phone: row.phone };
+  return toDeliveryStation(row);
 }

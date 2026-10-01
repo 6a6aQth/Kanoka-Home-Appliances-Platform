@@ -3,7 +3,7 @@ import { getOptionalCustomer } from "@/lib/auth/customer";
 import { CheckoutError, startDirectCharge } from "@/lib/checkout";
 import { rateLimit } from "@/lib/rate-limit";
 import { PaychanguHttpError } from "@/lib/retry";
-import { isUuid } from "@/lib/uuid";
+import { parseOrderKey } from "@/lib/order-number";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: RouteCtx) {
   if (!customer) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isUuid(params.id)) {
+  if (!parseOrderKey(params.id)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

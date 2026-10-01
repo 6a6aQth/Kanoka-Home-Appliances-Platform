@@ -4,6 +4,7 @@ import { CartError, clearCartForUser, getCart } from "@/lib/cart";
 import { splitDeposit } from "@/lib/deposit";
 import { createDb } from "@/lib/db";
 import { orders, orderItems, payments, users } from "@/lib/db/schema";
+import { getOrderRowByKey, recordOrderStatusEvent } from "@/lib/orders";
 import { operatorRefForNetwork, parseMalawiMobileMoney } from "@/lib/mobile-money-number";
 import { fulfillVerifiedCharge } from "@/lib/payment-fulfill";
 import { chargeMobileMoney, getMobileMoneyOperators } from "@/lib/paychangu-direct";
@@ -79,11 +80,12 @@ function explodeAndMerge(lines: CartLine[]): SnapshotLine[] {
 
 export async function checkoutFromCart(user: CustomerRow): Promise<{
   orderId: string;
+  orderNumber: string;
   depositMwk: number;
   balanceMwk: number;
 }> {
   if (!user.district) {
-    throw new CheckoutError("Add a delivery district to your account before checkout.", 400);
+    throw new CheckoutError("Choose a collection district on your account before checkout.", 400);
   }
 
   const cart = await getCart(user.id, user.district);
@@ -127,8 +129,9 @@ export async function checkoutFromCart(user: CustomerRow): Promise<{
         unitPriceMwk: row.unitPriceMwk,
       }))
     );
+    await recordOrderStatusEvent(order.id, "submitted", "system");
     await clearCartForUser(user.id);
-    return { orderId: order.id, depositMwk, balanceMwk };
+    return { orderId: order.id, orderNumber: order.orderNumber, depositMwk, balanceMwk };
   } catch (err) {
     await db.delete(orderItems).where(eq(orderItems.orderId, order.id));
     await db.delete(orders).where(eq(orders.id, order.id));
@@ -151,7 +154,7 @@ export async function startDirectCharge(input: {
   const mobile = parsed.mobile;
 
   const db = createDb();
-  const [order] = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
+  const order = await getOrderRowByKey(input.orderId);
   if (!order || order.userId !== input.userId) {
     throw new CheckoutError("Order not found", 404);
   }

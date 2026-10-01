@@ -7,6 +7,7 @@ import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 type AdminWarrantyRow = {
   id: string;
   orderId: string;
+  orderNumber: string;
   serialNumber: string;
   deliveryDate: string;
   registeredAt: string;
@@ -84,7 +85,7 @@ export default function DashboardWarrantyPage() {
                   <p>{row.customer.name}</p>
                   <p className="text-xs text-indigo-950/40">{row.customer.email}</p>
                 </td>
-                <td className="px-6 py-4 font-mono text-xs text-indigo-950">{row.orderId.slice(0, 8)}…</td>
+                <td className="px-6 py-4 font-mono text-xs text-indigo-950">{row.orderNumber}</td>
                 <td className="px-6 py-4 text-indigo-950">{row.product?.name ?? "—"}</td>
                 <td className="px-6 py-4 font-mono text-xs text-indigo-950">{row.serialNumber}</td>
                 <td className="px-6 py-4 text-indigo-950/60">{row.deliveryDate}</td>

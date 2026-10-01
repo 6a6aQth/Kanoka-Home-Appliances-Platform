@@ -111,7 +111,7 @@ export default function OrderConfirmationPage() {
       </div>
 
       <section className="mt-10 rounded-2xl border border-indigo-950/10 bg-white p-6">
-        <p className="eyebrow text-indigo-950/40">Order {order.id.slice(0, 8)}</p>
+        <p className="eyebrow text-indigo-950/40">Order {order.orderNumber}</p>
         {(order.customer?.name || user.name) && (
           <p className="mt-2 text-sm text-indigo-950/70">
             {order.customer?.name ?? user.name}

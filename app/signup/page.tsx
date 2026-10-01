@@ -48,7 +48,7 @@ function SignupForm() {
           <WovenMarkGlyph className="h-7 w-7" />
         </span>
         <h1 className="mt-6 font-display text-3xl text-indigo-950">Create your account</h1>
-        <p className="mt-2 text-sm text-indigo-950/50">Google sign-in only. We’ll ask for your delivery district after you continue.</p>
+        <p className="mt-2 text-sm text-indigo-950/50">Google sign-in only. We’ll ask which station you collect from after you continue.</p>
       </div>
 
       {error && <p className="mb-5 text-center text-sm text-rust">{error}</p>}

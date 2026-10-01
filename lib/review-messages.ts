@@ -1,1 +1,2 @@
-export const UNVERIFIED_REVIEW_MESSAGE = "You can review this after your deposit is confirmed.";
+export const UNVERIFIED_REVIEW_MESSAGE =
+  "You can review this product once the order is ready for collection.";

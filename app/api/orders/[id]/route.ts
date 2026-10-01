@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { getOptionalCustomer } from "@/lib/auth/customer";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
-import { getOrderDetail, OrderError, patchOrderStage } from "@/lib/orders";
+import { getOrderDetail, OrderError, parseArrivalWindowDays, patchOrderStage } from "@/lib/orders";
+import { parseOrderKey } from "@/lib/order-number";
 import { isCanonicalStage } from "@/lib/order-types";
-import { isUuid } from "@/lib/uuid";
 
 type RouteCtx = { params: { id: string } };
 
@@ -13,7 +13,7 @@ function stripOwner(detail: NonNullable<Awaited<ReturnType<typeof getOrderDetail
 }
 
 export async function GET(_request: Request, { params }: RouteCtx) {
-  if (!isUuid(params.id)) {
+  if (!parseOrderKey(params.id)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
@@ -40,11 +40,16 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
   const admin = await requireAdmin();
   if (!isAdminGuard(admin)) return admin;
 
-  if (!isUuid(params.id)) {
+  if (!parseOrderKey(params.id)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  let body: { status?: string; estimatedReadyAt?: string | null; collectionImageUrl?: string };
+  let body: {
+    status?: string;
+    estimatedReadyAt?: string | null;
+    arrivalWindowDays?: unknown;
+    collectionImageUrl?: string;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -55,11 +60,16 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
     return NextResponse.json({ error: "status must be one of the eight import stages" }, { status: 400 });
   }
   const status = body.status && isCanonicalStage(body.status) ? body.status : undefined;
+  const arrivalWindowDays = parseArrivalWindowDays(body.arrivalWindowDays);
+  if (body.arrivalWindowDays != null && arrivalWindowDays == null) {
+    return NextResponse.json({ error: "arrivalWindowDays must be 3 or 4" }, { status: 400 });
+  }
 
   try {
     const detail = await patchOrderStage(params.id, {
       status,
       estimatedReadyAt: body.estimatedReadyAt,
+      arrivalWindowDays,
       collectionImageUrl: body.collectionImageUrl,
     });
     return NextResponse.json(detail);

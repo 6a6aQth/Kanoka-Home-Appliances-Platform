@@ -9,6 +9,7 @@ import { FileUpload } from "@/components/ui/file-upload";
 const MAX_PRODUCT_IMAGES = 5;
 
 type CategoryRow = { id: string; name: string; slug: string };
+type BrandOption = { id: string; name: string };
 type SpecRow = { label: string; value: string };
 
 const fieldClass =
@@ -17,15 +18,12 @@ const fieldClass =
 function toForm(product: Product | null, categories: CategoryRow[]) {
   return {
     name: product?.name ?? "",
-    sku: product?.sku ?? "",
     slug: product?.slug ?? "",
-    brand: product?.brand ?? "",
+    brandId: product?.brandId ?? "",
     categoryId: product?.categoryId ?? categories[0]?.id ?? "",
     price: product?.price?.toString() ?? "",
-    compareAtPrice: product?.compareAtPrice?.toString() ?? "",
     stockCount: String(product?.stockCount ?? 0),
     isPreorder: Boolean(product?.isPreorder),
-    warrantyDays: String(product?.warrantyDays ?? 365),
     description: product?.description ?? "",
     icon: product?.icon ?? "washer",
     featured: Boolean(product?.featured),
@@ -52,7 +50,7 @@ export default function ProductEditor({
   onSaved: (product: Product) => void;
 }) {
   const [form, setForm] = useState(() => toForm(product, categories));
-  const [brands, setBrands] = useState<string[]>([]);
+  const [brands, setBrands] = useState<BrandOption[]>([]);
   const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,9 +60,11 @@ export default function ProductEditor({
     (async () => {
       try {
         const res = await fetch("/api/brands");
-        const body = (await res.json().catch(() => null)) as { name?: string }[] | null;
+        const body = (await res.json().catch(() => null)) as { id?: string; name?: string }[] | null;
         if (!res.ok || !Array.isArray(body) || cancelled) return;
-        setBrands(body.map((row) => row.name).filter((name): name is string => Boolean(name)));
+        setBrands(
+          body.flatMap((row) => (row.id && row.name ? [{ id: row.id, name: row.name }] : []))
+        );
       } catch {
         /* the select stays empty and save explains that a brand is required */
       }
@@ -104,15 +104,12 @@ export default function ProductEditor({
     }
     const payload = {
       name: form.name,
-      sku: form.sku,
       slug: form.slug || slugify(form.name),
-      brand: form.brand,
+      brandId: form.brandId,
       categoryId: form.categoryId,
       price: Number(form.price),
-      compareAtPrice: form.compareAtPrice === "" ? null : Number(form.compareAtPrice),
       stockCount: Number(form.stockCount),
       isPreorder: form.isPreorder,
-      warrantyDays: Number(form.warrantyDays),
       description: form.description,
       icon: form.icon,
       featured: form.featured,
@@ -158,24 +155,30 @@ export default function ProductEditor({
             Name
             <input className={`${fieldClass} mt-1`} value={form.name} onChange={(e) => set("name", e.target.value)} />
           </label>
-          <label className="text-xs text-indigo-950/50">
-            SKU
-            <input className={`${fieldClass} mt-1 font-mono`} value={form.sku} onChange={(e) => set("sku", e.target.value)} />
-          </label>
+          {product ? (
+            <label className="text-xs text-indigo-950/50">
+              SKU
+              <input className={`${fieldClass} mt-1 bg-indigo-950/5 font-mono`} value={product.sku ?? ""} readOnly />
+            </label>
+          ) : (
+            <p className="text-xs text-indigo-950/50 sm:mt-6">SKU is assigned when you save.</p>
+          )}
           <label className="text-xs text-indigo-950/50">
             Slug
             <input className={`${fieldClass} mt-1 font-mono`} value={form.slug} onChange={(e) => set("slug", e.target.value)} placeholder="auto from name" />
           </label>
           <label className="text-xs text-indigo-950/50">
             Brand
-            <select className={`${fieldClass} mt-1`} value={form.brand} onChange={(e) => set("brand", e.target.value)}>
+            <select className={`${fieldClass} mt-1`} value={form.brandId} onChange={(e) => set("brandId", e.target.value)}>
               <option value="">Select a brand</option>
-              {brands.map((name) => (
-                <option key={name} value={name}>
-                  {name}
+              {brands.map((brand) => (
+                <option key={brand.id} value={brand.id}>
+                  {brand.name}
                 </option>
               ))}
-              {form.brand && !brands.includes(form.brand) ? <option value={form.brand}>{form.brand}</option> : null}
+              {form.brandId && !brands.some((brand) => brand.id === form.brandId) ? (
+                <option value={form.brandId}>{product?.brand ?? "Current brand"}</option>
+              ) : null}
             </select>
             <span className="mt-1 block text-[11px] text-indigo-950/40">
               The list is the brands on the Categories page.
@@ -196,16 +199,8 @@ export default function ProductEditor({
             <input className={`${fieldClass} mt-1 font-mono`} value={form.price} onChange={(e) => set("price", e.target.value)} />
           </label>
           <label className="text-xs text-indigo-950/50">
-            Compare-at (optional)
-            <input className={`${fieldClass} mt-1 font-mono`} value={form.compareAtPrice} onChange={(e) => set("compareAtPrice", e.target.value)} />
-          </label>
-          <label className="text-xs text-indigo-950/50">
             Stock
             <input className={`${fieldClass} mt-1 font-mono`} value={form.stockCount} onChange={(e) => set("stockCount", e.target.value)} />
-          </label>
-          <label className="text-xs text-indigo-950/50">
-            Warranty days
-            <input className={`${fieldClass} mt-1 font-mono`} value={form.warrantyDays} onChange={(e) => set("warrantyDays", e.target.value)} />
           </label>
           <label className="text-xs text-indigo-950/50">
             Icon

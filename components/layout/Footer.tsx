@@ -16,7 +16,7 @@ export default function Footer() {
           <div>
             <span className="font-display text-xl tracking-wide text-ivory">KANOKA</span>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-ivory/60">
-              Home appliances, delivered across Malawi. A division of Kanoka Group — trusted quality
+              Home appliances, collected from four stations in Malawi. A division of Kanoka Group — trusted quality
               in every dimension of modern living.
             </p>
             <a href="tel:+265984424735" className="mt-5 inline-flex items-center gap-2 text-sm text-gold-300">
@@ -39,7 +39,7 @@ export default function Footer() {
           <div>
             <p className="eyebrow text-gold-400/80">Company</p>
             <ul className="mt-4 space-y-2.5 text-sm text-ivory/70">
-              <li><Link href="/delivery" className="hover:text-gold-300">Delivery Network</Link></li>
+              <li><Link href="/delivery" className="hover:text-gold-300">Collection stations</Link></li>
               <li><Link href="/warranty" className="hover:text-gold-300">Warranty Registration</Link></li>
               <li><Link href="/login" className="hover:text-gold-300">My Account</Link></li>
               <li><Link href="/privacy" className="hover:text-gold-300">Privacy Policy</Link></li>
@@ -48,7 +48,7 @@ export default function Footer() {
           </div>
 
           <div>
-            <p className="eyebrow text-gold-400/80">Delivery Districts</p>
+            <p className="eyebrow text-gold-400/80">Collection stations</p>
             <ul className="mt-4 space-y-2 text-sm text-ivory/70">
               {DISTRICTS.map((district) => (
                 <li key={district} className="flex items-center gap-2">

@@ -30,7 +30,7 @@ export default function Testimonials() {
       <div className="mx-auto max-w-7xl px-6 py-24 lg:px-10">
         <p className="eyebrow text-gold-400">From the showroom floor</p>
         <h2 className="mt-3 max-w-lg font-display text-3xl text-ivory sm:text-4xl">
-          Malawian households, five districts, one standard of delivery
+          Malawian households, four collection stations
         </h2>
 
         <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-3">

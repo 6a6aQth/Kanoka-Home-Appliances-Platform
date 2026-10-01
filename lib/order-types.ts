@@ -62,11 +62,26 @@ export type OrderLine = {
   unitPriceMwk: number;
 };
 
+export type OrderStatusEventSource = "system" | "admin" | "payment";
+
+export type OrderStatusEvent = {
+  status: OrderStatus;
+  occurredAt: string;
+  source: OrderStatusEventSource;
+};
+
+export type OrderPayment = {
+  kind: "deposit" | "balance";
+  status: string;
+  paychanguRef: string;
+  createdAt: string;
+};
+
 export type OrderDeliveryStation = {
   id: string;
   district: string;
   address: string;
-  leadTime: string;
+  mapsUrl: string;
   phone: string;
 };
 
@@ -77,6 +92,7 @@ export type OrderCustomer = {
 
 export type OrderSummary = {
   id: string;
+  orderNumber: string;
   status: OrderStatus;
   totalMwk: number;
   depositMwk: number;
@@ -95,4 +111,6 @@ export type OrderDetail = OrderSummary & {
   shippedAt: string | null;
   balancePaid: boolean;
   pendingChargeId: string | null;
+  payments: OrderPayment[];
+  events: OrderStatusEvent[];
 };

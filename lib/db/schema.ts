@@ -30,6 +30,8 @@ export const orderStatusEnum = pgEnum("order_status", [
 
 export const paymentKindEnum = pgEnum("payment_kind", ["deposit", "balance"]);
 
+export const orderStatusEventSourceEnum = pgEnum("order_status_event_source", ["system", "admin", "payment"]);
+
 export const stockStatusEnum = pgEnum("stock_status", ["In Stock", "Low Stock", "Pre-Order", "Out of Stock"]);
 
 export type SpecEntry = { label: string; value: string };
@@ -64,7 +66,7 @@ export const categories = pgTable("category", {
   slug: text("slug").notNull().unique(),
 });
 
-/** Catalogue brands admin can assign to a SKU. Product still stores the name as text. */
+/** Catalogue brands. Products reference this row; the name is not copied onto the product. */
 export const brands = pgTable("brand", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull().unique(),
@@ -76,20 +78,26 @@ export const products = pgTable(
   "product",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    sku: text("sku").notNull().unique(),
+    /**
+     * New rows use `KNK` + a 5-digit sequence (`product_sku_seq`).
+     * Seeded catalogue SKUs stay `KNK-P##` and are passed explicitly so they do not consume the sequence.
+     */
+    sku: text("sku")
+      .notNull()
+      .unique()
+      .default(sql`'KNK' || lpad(nextval('product_sku_seq')::text, 5, '0')`),
     slug: text("slug").notNull().unique(),
     name: text("name").notNull(),
-    brand: text("brand").notNull(),
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brands.id),
     categoryId: uuid("category_id")
       .notNull()
       .references(() => categories.id),
-    subCategory: text("sub_category").notNull(),
     priceMwk: integer("price_mwk").notNull(),
-    compareAtPriceMwk: integer("compare_at_price_mwk"),
     stockCount: integer("stock_count").notNull().default(0),
     isPreorder: boolean("is_preorder").notNull().default(false),
     stockStatus: stockStatusEnum("stock_status").notNull(),
-    warrantyDays: integer("warranty_days").notNull(),
     description: text("description").notNull(),
     specs: jsonb("specs").$type<SpecEntry[]>().notNull(),
     highlights: text("highlights").array().notNull(),
@@ -126,32 +134,59 @@ export const bundleItems = pgTable(
   (table) => [primaryKey({ columns: [table.bundleId, table.productId] })]
 );
 
-export const deliveryStations = pgTable("delivery_station", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  district: text("district").notNull().unique(),
-  address: text("address").notNull(),
-  leadTime: text("lead_time").notNull(),
-  phone: text("phone").notNull(),
-});
+export const deliveryStations = pgTable(
+  "delivery_station",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    district: text("district").notNull().unique(),
+    address: text("address").notNull(),
+    mapsUrl: text("maps_url").notNull(),
+    phone: text("phone").notNull(),
+  },
+  (table) => [
+    check(
+      "delivery_station_district_four",
+      sql`${table.district} in ('Lilongwe', 'Blantyre', 'Mzuzu', 'Mangochi')`
+    ),
+  ]
+);
 
 /** `orders` not `order` — ORDER is a reserved Postgres word. */
-export const orders = pgTable("orders", {
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderNumber: text("order_number")
+      .notNull()
+      .unique()
+      .default(sql`'KAH' || lpad(nextval('order_number_seq')::text, 5, '0')`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    status: orderStatusEnum("status").notNull().default("submitted"),
+    totalMwk: integer("total_mwk").notNull(),
+    depositMwk: integer("deposit_mwk").notNull(),
+    balanceMwk: integer("balance_mwk").notNull(),
+    district: text("district").notNull(),
+    deliveryStationId: uuid("delivery_station_id")
+      .notNull()
+      .references(() => deliveryStations.id),
+    shippedAt: timestamp("shipped_at", { withTimezone: true }),
+    estimatedReadyAt: timestamp("estimated_ready_at", { withTimezone: true }),
+    collectionImageUrl: text("collection_image_url"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("orders_order_number_kah", sql`${table.orderNumber} ~ '^KAH[0-9]{5}$'`)]
+);
+
+export const orderStatusEvents = pgTable("order_status_event", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
+  orderId: uuid("order_id")
     .notNull()
-    .references(() => users.id),
-  status: orderStatusEnum("status").notNull().default("submitted"),
-  totalMwk: integer("total_mwk").notNull(),
-  depositMwk: integer("deposit_mwk").notNull(),
-  balanceMwk: integer("balance_mwk").notNull(),
-  district: text("district").notNull(),
-  deliveryStationId: uuid("delivery_station_id")
-    .notNull()
-    .references(() => deliveryStations.id),
-  shippedAt: timestamp("shipped_at", { withTimezone: true }),
-  estimatedReadyAt: timestamp("estimated_ready_at", { withTimezone: true }),
-  collectionImageUrl: text("collection_image_url"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    .references(() => orders.id, { onDelete: "cascade" }),
+  status: orderStatusEnum("status").notNull(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  source: orderStatusEventSourceEnum("source").notNull(),
 });
 
 export const orderItems = pgTable(
@@ -275,7 +310,12 @@ export const categoriesRelations = relations(categories, ({ many }) => ({
   products: many(products),
 }));
 
+export const brandsRelations = relations(brands, ({ many }) => ({
+  products: many(products),
+}));
+
 export const productsRelations = relations(products, ({ one, many }) => ({
+  brand: one(brands, { fields: [products.brandId], references: [brands.id] }),
   category: one(categories, { fields: [products.categoryId], references: [categories.id] }),
   orderItems: many(orderItems),
   wishlistItems: many(wishlistItems),
@@ -306,7 +346,12 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
   }),
   items: many(orderItems),
   payments: many(payments),
+  statusEvents: many(orderStatusEvents),
   warrantyRegistrations: many(warrantyRegistrations),
+}));
+
+export const orderStatusEventsRelations = relations(orderStatusEvents, ({ one }) => ({
+  order: one(orders, { fields: [orderStatusEvents.orderId], references: [orders.id] }),
 }));
 
 export const orderItemsRelations = relations(orderItems, ({ one }) => ({

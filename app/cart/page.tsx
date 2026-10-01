@@ -11,6 +11,8 @@ import { formatMWK } from "@/lib/format";
 import { splitDeposit } from "@/lib/deposit";
 import { loginHref } from "@/lib/auth/safe-next";
 import type { DeliveryStation } from "@/lib/types";
+import { COLLECTION_FEE_NOTE } from "@/lib/districts";
+import { StationMapLink } from "@/components/delivery/StationMap";
 import CatalogueImage from "@/components/product/CatalogueImage";
 import { productImageMap } from "@/lib/imageMap";
 import { productImageSrc } from "@/lib/product-image";
@@ -27,7 +29,6 @@ export default function CartPage() {
     subtotal,
     itemCount,
     deliveryStation,
-    deliveryEstimateMwk,
     error,
     isLoading,
     clearCart,
@@ -35,10 +36,10 @@ export default function CartPage() {
   const [ready, setReady] = useState(false);
   const [placed, setPlaced] = useState<{
     orderId: string;
+    orderNumber: string;
     depositMwk: number;
     balanceMwk: number;
     station: DeliveryStation | null;
-    deliveryEstimateMwk: number;
   } | null>(null);
   const placedRef = useRef(placed);
   placedRef.current = placed;
@@ -62,19 +63,20 @@ export default function CartPage() {
       const res = await fetch("/api/checkout", { method: "POST" });
       const body = (await res.json().catch(() => null)) as {
         orderId?: string;
+        orderNumber?: string;
         depositMwk?: number;
         balanceMwk?: number;
         error?: string;
       } | null;
-      if (!res.ok || !body?.orderId || body.depositMwk == null || body.balanceMwk == null) {
+      if (!res.ok || !body?.orderId || !body.orderNumber || body.depositMwk == null || body.balanceMwk == null) {
         throw new Error(body?.error ?? "Could not start the payment");
       }
       order = {
         orderId: body.orderId,
+        orderNumber: body.orderNumber,
         depositMwk: body.depositMwk,
         balanceMwk: body.balanceMwk,
         station: deliveryStation,
-        deliveryEstimateMwk,
       };
       placedRef.current = order;
       setPlaced(order);
@@ -102,9 +104,7 @@ export default function CartPage() {
   const quoted = splitDeposit(subtotal);
   const depositMwk = placed?.depositMwk ?? quoted.depositMwk;
   const balanceMwk = placed?.balanceMwk ?? quoted.balanceMwk;
-  const merchandise = placed ? placed.depositMwk + placed.balanceMwk : subtotal;
   const station = placed?.station ?? deliveryStation;
-  const deliveryEstimate = placed?.deliveryEstimateMwk ?? (merchandise > 0 ? deliveryEstimateMwk : 0);
 
   if (!isLoading && lines.length === 0 && !placed) {
     return (
@@ -125,7 +125,7 @@ export default function CartPage() {
     <div className="mx-auto max-w-7xl px-6 py-14 lg:px-10">
       <p className="eyebrow text-gold-600">Cart</p>
       <h1 className="mt-3 font-display text-4xl text-indigo-950">
-        {placed ? `Deposit · #${placed.orderId.slice(0, 8)}` : `Your cart · ${itemCount} items`}
+        {placed ? `Deposit · ${placed.orderNumber}` : `Your cart · ${itemCount} items`}
       </h1>
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
 
@@ -264,23 +264,20 @@ export default function CartPage() {
               <span>Balance Upon Collection</span>
               <span className="font-mono">{formatMWK(balanceMwk)}</span>
             </div>
-            <div className="flex justify-between text-indigo-950/70">
-              <span>Estimated delivery</span>
-              <span className="font-mono">{formatMWK(deliveryEstimate)}</span>
-            </div>
           </div>
           {station ? (
             <div className="mt-5 rounded-2xl bg-ivory/70 p-4 text-xs text-indigo-950/70">
-              <p className="font-medium text-indigo-950">Ships from {station.district}</p>
+              <p className="font-medium text-indigo-950">Collect at {station.district}</p>
               <p className="mt-1">{station.address}</p>
-              <p className="mt-1">{station.leadTime}</p>
               <p className="mt-1">{station.phone}</p>
+              <StationMapLink mapsUrl={station.mapsUrl} className="mt-2 inline-block text-gold-700 hover:text-gold-600" />
             </div>
           ) : (
             <p className="mt-5 text-xs text-indigo-950/50">
-              Add a delivery district on your account so we can show the depot this order would ship from.
+              Choose a collection district on your account so we can show the station for this order.
             </p>
           )}
+          <p className="mt-4 text-xs text-indigo-950/50">{COLLECTION_FEE_NOTE}</p>
           <MobileMoneyForm
             payLabel="Pay deposit"
             reassurance={`20% Deposit ${formatMWK(depositMwk)}`}
@@ -288,21 +285,21 @@ export default function CartPage() {
             disabled={!placed && (!deliveryStation || blocked || lines.length === 0)}
             disabledReason={
               !deliveryStation
-                ? "Add a delivery district on your account to pay."
+                ? "Choose a collection district on your account to pay."
                 : blocked
                   ? "Remove out-of-stock items before paying."
                   : undefined
             }
             startCharge={startDepositCharge}
             onSuccess={() => {
-              const orderId = placedRef.current?.orderId;
-              if (orderId) router.push(`/orders/${orderId}/confirmation`);
+              const orderNumber = placedRef.current?.orderNumber;
+              if (orderNumber) router.push(`/orders/${orderNumber}/confirmation`);
             }}
             onCancel={
               placed
                 ? () => {
-                    const orderId = placedRef.current?.orderId;
-                    if (orderId) router.push(`/orders/${orderId}`);
+                    const orderNumber = placedRef.current?.orderNumber;
+                    if (orderNumber) router.push(`/orders/${orderNumber}`);
                   }
                 : undefined
             }

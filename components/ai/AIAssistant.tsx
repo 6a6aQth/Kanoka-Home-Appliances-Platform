@@ -70,7 +70,7 @@ function simulateReply(input: string): Message {
     return {
       id: crypto.randomUUID(),
       role: "assistant",
-      text: "We deliver nationwide from five district stations — Lilongwe, Blantyre, Mzuzu, Zomba and Mangochi. Lilongwe orders typically arrive next-day; other districts run 1–4 days depending on distance from the nearest depot.",
+      text: "You collect from four stations: Lilongwe (Grand Business Park), Blantyre (Clock Tower Mall), Mzuzu (Clock Tower Mall), and Mangochi (Bus Station). Collection there has no delivery fee. Delivery to a specific address can be arranged; fees vary by location and are confirmed with Kanoka.",
     };
   }
   return {

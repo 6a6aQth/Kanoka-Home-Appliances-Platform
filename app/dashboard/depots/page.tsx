@@ -116,13 +116,13 @@ function DepotCard({
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [address, setAddress] = useState(station.address);
-  const [leadTime, setLeadTime] = useState(station.leadTime);
+  const [mapsUrl, setMapsUrl] = useState(station.mapsUrl);
   const [phone, setPhone] = useState(station.phone);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setAddress(station.address);
-    setLeadTime(station.leadTime);
+    setMapsUrl(station.mapsUrl);
     setPhone(station.phone);
     setEditing(false);
   }, [station]);
@@ -138,7 +138,7 @@ function DepotCard({
 
   const cancel = () => {
     setAddress(station.address);
-    setLeadTime(station.leadTime);
+    setMapsUrl(station.mapsUrl);
     setPhone(station.phone);
     setEditing(false);
   };
@@ -193,8 +193,8 @@ function DepotCard({
             <input className={`${fieldClass} mt-1`} value={address} onChange={(e) => setAddress(e.target.value)} />
           </label>
           <label className="text-xs text-indigo-950/50">
-            Lead time
-            <input className={`${fieldClass} mt-1`} value={leadTime} onChange={(e) => setLeadTime(e.target.value)} />
+            Google Maps URL
+            <input className={`${fieldClass} mt-1`} value={mapsUrl} onChange={(e) => setMapsUrl(e.target.value)} />
           </label>
           <label className="text-xs text-indigo-950/50">
             Phone
@@ -210,7 +210,7 @@ function DepotCard({
               onClick={async () => {
                 setSaving(true);
                 try {
-                  await onSave({ ...station, address, leadTime, phone });
+                  await onSave({ ...station, address, mapsUrl, phone });
                   setEditing(false);
                 } finally {
                   setSaving(false);
@@ -229,8 +229,12 @@ function DepotCard({
             <dd className="mt-0.5 text-indigo-950">{station.address}</dd>
           </div>
           <div>
-            <dt className="text-xs text-indigo-950/40">Lead time</dt>
-            <dd className="mt-0.5 text-indigo-950">{station.leadTime}</dd>
+            <dt className="text-xs text-indigo-950/40">Google Maps</dt>
+            <dd className="mt-0.5 break-all text-indigo-950">
+              <a href={station.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-gold-700 hover:text-gold-600">
+                {station.mapsUrl}
+              </a>
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-indigo-950/40">Phone</dt>
@@ -257,7 +261,7 @@ function AddDepotModal({
   const available = DISTRICTS.filter((d) => !taken.has(d));
   const [district, setDistrict] = useState<District>(available[0] ?? DISTRICTS[0]);
   const [address, setAddress] = useState("");
-  const [leadTime, setLeadTime] = useState("");
+  const [mapsUrl, setMapsUrl] = useState("");
   const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -270,7 +274,7 @@ function AddDepotModal({
       const res = await fetch("/api/delivery-stations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ district, address, leadTime, phone }),
+        body: JSON.stringify({ district, address, mapsUrl, phone }),
       });
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "Could not create depot");
@@ -294,7 +298,7 @@ function AddDepotModal({
           </button>
         </div>
         {available.length === 0 ? (
-          <p className="mt-4 text-sm text-indigo-950/60">All five districts already have a depot.</p>
+          <p className="mt-4 text-sm text-indigo-950/60">All four collection districts already have a station.</p>
         ) : (
           <div className="mt-6 grid gap-3">
             {localError && <p className="text-sm text-rust">{localError}</p>}
@@ -306,7 +310,7 @@ function AddDepotModal({
               ))}
             </select>
             <input className={fieldClass} placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
-            <input className={fieldClass} placeholder="Lead time" value={leadTime} onChange={(e) => setLeadTime(e.target.value)} />
+            <input className={fieldClass} placeholder="Google Maps URL" value={mapsUrl} onChange={(e) => setMapsUrl(e.target.value)} />
             <input className={fieldClass} placeholder="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
             <div className="mt-2 flex justify-end gap-3">
               <button type="button" onClick={onClose} className="text-sm text-indigo-950/50">

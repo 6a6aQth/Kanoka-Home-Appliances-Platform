@@ -5,6 +5,11 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 ## Recent Activity Index
 
+- 1 October 2026 — 18.0 Delivery stations, maps, and fees. Tests deferred. Migration applied. See capsule log.
+- 1 October 2026 — 17.0 Account reviews after collection. Tests deferred. See capsule log.
+- 1 October 2026 — 16.0 Catalogue field cleanup: brand FK, generated SKU, drop compare-at / warranty days / sub-category. Tests deferred. Migration applied. See capsule log.
+- 1 October 2026 — 15.0 Order numbers, status events, customer order UX. Tests deferred. See capsule log.
+- 1 October 2026 — 18.5 Minimal delivery-fee copy (stations free; address delivery discussable) — SDD v1.4 addendum.
 - 1 October 2026 — 15.0–19.0 Pre-launch order UX, catalogue cleanup, reviews, stations, warranty (against SDD v1.4).
 - 28 September 2026 — 14.0 Paychangu Direct Charge replaces Standard Checkout (against SDD v1.3). Subtasks 14.1–14.8.
 - 28 September 2026 — 13.0 Deposit checkout and eight import stages. Tests deferred. Migration applied. See capsule log.
@@ -183,40 +188,41 @@ Standard Checkout (redirect, checkout URL, card + mobile money) is removed. Depo
 
 Customers currently see truncated UUIDs in a wide account table. v1.4 requires `KAH#####` numbers, a summary list, a full detail page, and a timestamp on every stage (admin and customer). Wipe test commerce data first because the site is not live.
 
-- [ ] 15.1 Schema: unique `orders.order_number` (`KAH` + 5-digit sequence), `ORDER_STATUS_EVENT` (`order_id`, `status`, `occurred_at`, `source`). Backfill is unnecessary if 15.8 runs first; still write events on create and every later status change (checkout, payment fulfillment, admin PATCH).
-- [ ] 15.2 `GET /api/orders` returns summaries only (`order_number`, date, district, item count, totals, current status; arrival date only from `estimated_arrival`). `GET /api/orders/[id]` accepts UUID or `order_number` and returns lines, depot, payments, pickup photo, and `events[]`.
-- [ ] 15.3 Replace customer `/orders` with a compact list (number, date, status, total, open link). Remove the UUID-truncation table and the always-visible Estimate column.
-- [ ] 15.4 Customer `/orders/[id]` shows full contents, a dated stage timeline, and the 3–4 day arrival date only after stage 5. Admin `/dashboard/orders` shows `order_number` and the timestamp of the current (and prior) stages when admin updates status.
-- [ ] 15.5 Warranty and other copy that tell the customer to use an “order id” must use `order_number`.
-- [ ] 15.6 Default `estimated_ready_at` on entering `estimated_arrival` to `shipped_at + 4 days` (admin may set 3 or 4). Do not surface that date before stage 5.
-- [ ] 15.7 One-shot wipe: delete customer users (keep the single admin), orders, payments, status events, cart items, wishlist items, reviews, warranty rows. Reset the order-number sequence. Remove matching Neon Auth customer accounts if a supported API exists; document if Auth users must be deleted in the Neon dashboard.
-- [ ] 15.8 Update `/privacy` and `/terms` where they mention order ids, five districts, or warranty-as-stated-on-product so they match v1.4.
+- [x] 15.1 Schema: unique `orders.order_number` (`KAH` + 5-digit sequence), `ORDER_STATUS_EVENT` (`order_id`, `status`, `occurred_at`, `source`). Backfill is unnecessary if 15.8 runs first; still write events on create and every later status change (checkout, payment fulfillment, admin PATCH).
+- [x] 15.2 `GET /api/orders` returns summaries only (`order_number`, date, district, item count, totals, current status; arrival date only from `estimated_arrival`). `GET /api/orders/[id]` accepts UUID or `order_number` and returns lines, depot, payments, pickup photo, and `events[]`.
+- [x] 15.3 Replace customer `/orders` with a compact list (number, date, status, total, open link). Remove the UUID-truncation table and the always-visible Estimate column.
+- [x] 15.4 Customer `/orders/[id]` shows full contents, a dated stage timeline, and the 3–4 day arrival date only after stage 5. Admin `/dashboard/orders` shows `order_number` and the timestamp of the current (and prior) stages when admin updates status.
+- [x] 15.5 Warranty and other copy that tell the customer to use an “order id” must use `order_number`.
+- [x] 15.6 Default `estimated_ready_at` on entering `estimated_arrival` to `shipped_at + 4 days` (admin may set 3 or 4). Do not surface that date before stage 5.
+- [x] 15.7 One-shot wipe: delete customer users (keep the single admin), orders, payments, status events, cart items, wishlist items, reviews, warranty rows. Reset the order-number sequence. Remove matching Neon Auth customer accounts if a supported API exists; document if Auth users must be deleted in the Neon dashboard.
+- [x] 15.8 Update `/privacy` and `/terms` where they mention order ids, five districts, or warranty-as-stated-on-product so they match v1.4.
 
 ### 16.0 Catalogue field cleanup (generated against SDD v1.4)
 
 Admin still types SKU, compare-at, and warranty days; `product.brand` is text (dropdown is fed by `BRAND` but not a FK); leftover `sub_category` remains on the table.
 
-- [ ] 16.1 Migrate `PRODUCT`: add `brand_id` FK, backfill from `BRAND.name`, drop `brand` text, `sub_category`, `compare_at_price_mwk`, `warranty_days`. Server-generate unique `sku` on insert; `sku` is read-only after that. Keep `slug` as the `/products/[slug]` key (auto from name); it is not a sub-category.
-- [ ] 16.2 Admin add/edit product: brand select from `/api/brands` sending `brand_id`; remove SKU/compare-at/warranty-days/sub-category inputs; show generated SKU read-only on edit.
-- [ ] 16.3 Storefront: remove strike-through / compare-at UI from cards and `PurchasePanel`. Product APIs stop returning those dropped fields.
-- [ ] 16.4 Seed and `lib/data.ts` stop requiring `subCategory`, `compareAtPrice`, `warrantyDays`. Existing SKUs may keep their current sku strings; only new products use the generator.
+- [x] 16.1 Migrate `PRODUCT`: add `brand_id` FK, backfill from `BRAND.name`, drop `brand` text, `sub_category`, `compare_at_price_mwk`, `warranty_days`. Server-generate unique `sku` on insert; `sku` is read-only after that. Keep `slug` as the `/products/[slug]` key (auto from name); it is not a sub-category.
+- [x] 16.2 Admin add/edit product: brand select from `/api/brands` sending `brand_id`; remove SKU/compare-at/warranty-days/sub-category inputs; show generated SKU read-only on edit.
+- [x] 16.3 Storefront: remove strike-through / compare-at UI from cards and `PurchasePanel`. Product APIs stop returning those dropped fields.
+- [x] 16.4 Seed and `lib/data.ts` stop requiring `subCategory`, `compareAtPrice`, `warrantyDays`. Existing SKUs may keep their current sku strings; only new products use the generator.
 
 ### 17.0 Account reviews after collection (generated against SDD v1.4)
 
 Reviews currently allow any post-deposit order. The Account page has no reviews card.
 
-- [ ] 17.1 `POST /api/reviews` requires a `ready_for_collection` order that contains the product. Reject earlier stages with a clear message.
-- [ ] 17.2 `GET /api/account/reviews` returns that customer's unreviewed products from `ready_for_collection` orders.
-- [ ] 17.3 Account page Reviews card: list those products with star rating + short form. Empty state when nothing is eligible. Do not show in-progress order lines.
+- [x] 17.1 `POST /api/reviews` requires a `ready_for_collection` order that contains the product. Reject earlier stages with a clear message.
+- [x] 17.2 `GET /api/account/reviews` returns that customer's unreviewed products from `ready_for_collection` orders.
+- [x] 17.3 Account page Reviews card: list those products with star rating + short form. Empty state when nothing is eligible. Do not show in-progress order lines.
 
 ### 18.0 Delivery stations, maps, estimates, and fees (generated against SDD v1.4)
 
 Five placeholder depots including Zomba; cart still shows MWK 25,000; no maps.
 
-- [ ] 18.1 Districts are Lilongwe, Blantyre, Mzuzu, Mangochi only. Delete Zomba from enum, seed, signup, dashboard, legal copy, assistant, testimonials.
-- [ ] 18.2 Seed/update stations: Blantyre Clock Tower Mall; Lilongwe Grand Business Park; Mzuzu Clock Tower Mall; Mangochi Bus Station. Add `maps_url`; drop `lead_time` from the contract and customer ETA copy. Admin depot form edits maps URL.
-- [ ] 18.3 `/delivery` (and homepage depot cards) embed or link Google Maps for each station. Copy is four collection points, not “five districts delivered to your door.”
-- [ ] 18.4 Remove `DELIVERY_ESTIMATE_MWK` / fake shipping line from cart and checkout. Collection at a station has no fee. Do not add a fee amount until the SDD open item is closed; copy may say fees apply only outside these stations.
+- [x] 18.1 Districts are Lilongwe, Blantyre, Mzuzu, Mangochi only. Delete Zomba from enum, seed, signup, dashboard, legal copy, assistant, testimonials.
+- [x] 18.2 Seed/update stations: Blantyre Clock Tower Mall; Lilongwe Grand Business Park; Mzuzu Clock Tower Mall; Mangochi Bus Station. Add `maps_url`; drop `lead_time` from the contract and customer ETA copy. Admin depot form edits maps URL.
+- [x] 18.3 `/delivery` (and homepage depot cards) embed or link Google Maps for each station. Copy is four collection points, not “five districts delivered to your door.”
+- [x] 18.4 Remove `DELIVERY_ESTIMATE_MWK` / fake shipping line from cart and checkout. Collection at a station has no fee. Do not add a fee amount until the SDD open item is closed; copy may say fees apply only outside these stations.
+- [x] 18.5 Minimal fee copy (generated against SDD v1.4 addendum): on `/delivery` (and optionally one short cart/checkout note), state that collection at the four stations has no delivery fee, and that delivery to a specific address can be arranged — fees vary by location and are confirmed with Kanoka. No MWK amount, no fee table, no shipping line. Replace any “outside these districts / extended lead time at checkout” copy that implies a fixed door-to-door product.
 
 ### 19.0 Warranty policy copy and eligibility (generated against SDD v1.4)
 

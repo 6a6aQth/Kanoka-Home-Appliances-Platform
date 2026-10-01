@@ -38,9 +38,9 @@ export default function DistrictPrompt() {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-indigo-950/50 px-6">
       <form onSubmit={save} className="w-full max-w-md rounded-3xl bg-ivory p-8 shadow-xl">
-        <h2 className="font-display text-2xl text-indigo-950">Choose your delivery district</h2>
+        <h2 className="font-display text-2xl text-indigo-950">Choose your collection district</h2>
         <p className="mt-2 text-sm text-indigo-950/50">
-          Needed so orders ship from the nearest Kanoka depot. You can only do this once from here.
+          Needed so we know which station you collect from. You can only do this once from here.
         </p>
         <select
           value={district}

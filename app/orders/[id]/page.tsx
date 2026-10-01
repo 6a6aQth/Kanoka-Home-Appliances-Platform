@@ -9,7 +9,9 @@ import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
 import type { OrderDetail } from "@/lib/order-types";
 import { ORDER_STATUS_LABEL, showsArrivalEstimate } from "@/lib/order-types";
+import { StationMap, StationMapLink } from "@/components/delivery/StationMap";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+import OrderTimeline from "@/components/order/OrderTimeline";
 import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
 
 export default function OrderDetailPage() {
@@ -113,7 +115,7 @@ export default function OrderDetailPage() {
       </Link>
       <p className="mt-8 eyebrow text-gold-600">Order</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-3xl text-indigo-950">#{order.id.slice(0, 8)}</h1>
+        <h1 className="font-display text-3xl text-indigo-950">{order.orderNumber}</h1>
         <OrderStatusBadge status={order.status} />
       </div>
       {(order.status === "submitted" || order.status === "payment_failed") && (
@@ -124,13 +126,12 @@ export default function OrderDetailPage() {
             reassurance={`20% Deposit ${formatMWK(order.depositMwk)}`}
             fieldId="order-deposit-mobile"
             resumeChargeId={order.pendingChargeId}
-            startCharge={(input) => startOrderCharge(order.id, "deposit", input)}
-            onSuccess={() => router.push(`/orders/${order.id}/confirmation`)}
+            startCharge={(input) => startOrderCharge(order.orderNumber, "deposit", input)}
+            onSuccess={() => router.push(`/orders/${order.orderNumber}/confirmation`)}
             onCancel={() => router.push("/orders")}
           />
         </section>
       )}
-      <p className="mt-2 font-mono text-xs text-indigo-950/40">{order.id}</p>
       {(order.customer?.name || user.name) && (
         <p className="mt-2 text-sm text-indigo-950/70">
           {order.customer?.name ?? user.name}
@@ -176,7 +177,7 @@ export default function OrderDetailPage() {
               payLabel="Pay balance"
               fieldId="order-balance-mobile"
               resumeChargeId={order.pendingChargeId}
-              startCharge={(input) => startOrderCharge(order.id, "balance", input)}
+              startCharge={(input) => startOrderCharge(order.orderNumber, "balance", input)}
               onSuccess={() => void reloadOrder()}
               onCancel={() => router.push("/orders")}
             />
@@ -187,9 +188,16 @@ export default function OrderDetailPage() {
         )}
       </section>
 
+      <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
+        <p className="eyebrow text-indigo-950/40">Stage history</p>
+        <div className="mt-4">
+          <OrderTimeline events={order.events} />
+        </div>
+      </section>
+
       {showsArrivalEstimate(order.status) && order.estimatedReadyAt && (
         <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
-          <p className="eyebrow text-indigo-950/40">Estimated ready</p>
+          <p className="eyebrow text-indigo-950/40">Estimated arrival</p>
           <p className="mt-3 font-display text-lg text-indigo-950">
             {new Date(order.estimatedReadyAt).toLocaleDateString("en-GB", {
               day: "numeric",
@@ -213,12 +221,21 @@ export default function OrderDetailPage() {
       )}
 
       <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
-        <p className="eyebrow text-indigo-950/40">Delivery station</p>
+        <p className="eyebrow text-indigo-950/40">Collection station</p>
         <p className="mt-3 font-display text-lg text-indigo-950">{order.deliveryStation.district}</p>
         <p className="mt-1 text-sm text-indigo-950/70">{order.deliveryStation.address}</p>
-        <p className="mt-2 text-sm text-indigo-950/60">Lead time: {order.deliveryStation.leadTime}</p>
         <p className="mt-1 text-sm text-indigo-950/60">Phone: {order.deliveryStation.phone}</p>
-        <p className="mt-3 text-xs text-indigo-950/40">Ships to your order district: {order.district}</p>
+        <div className="mt-4 overflow-hidden rounded-2xl border border-indigo-950/10">
+          <StationMap
+            mapsUrl={order.deliveryStation.mapsUrl}
+            label={`${order.deliveryStation.address}, ${order.deliveryStation.district}`}
+          />
+        </div>
+        <StationMapLink
+          mapsUrl={order.deliveryStation.mapsUrl}
+          className="mt-3 inline-block text-sm text-gold-700 hover:text-gold-600"
+        />
+        <p className="mt-3 text-xs text-indigo-950/40">Collection district: {order.district}</p>
       </section>
     </div>
   );
