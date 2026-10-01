@@ -28,14 +28,14 @@ export default function ProductCard({ product }: { product: Product }) {
   const signIn = loginHref(pathname);
 
   return (
-    <div className="group relative flex flex-col">
+    <div className="group relative flex h-full flex-col">
       <div className="relative">
         <Link href={`/products/${product.slug}`} className="block">
           <CatalogueImage
             src={imageSrc}
             alt={product.name}
             icon={product.icon}
-            className="aspect-[4/5] w-full transition-transform duration-500 group-hover:scale-[1.02]"
+            className="aspect-square w-full transition-transform duration-500 group-hover:scale-[1.02]"
           />
         </Link>
         <button
@@ -59,22 +59,30 @@ export default function ProductCard({ product }: { product: Product }) {
         )}
       </div>
 
-      <div className="mt-4 flex flex-1 flex-col gap-2">
-        <p className="eyebrow text-indigo-950/50">{product.brand}</p>
-        <Link href={`/products/${product.slug}`} className="font-display text-base leading-snug text-indigo-950 hover:text-indigo-700">
+      <div className="mt-3 flex flex-1 flex-col">
+        <p className="eyebrow block truncate text-indigo-950/50">{product.brand}</p>
+        <Link
+          href={`/products/${product.slug}`}
+          className="mt-1 line-clamp-2 min-h-[2.75rem] font-display text-base leading-snug text-indigo-950 hover:text-indigo-700"
+        >
           {product.name}
         </Link>
-        <RatingStars rating={product.rating} reviewCount={product.reviewCount} />
-        <div className="mt-1 flex items-center justify-between gap-3">
-          <span>
-            <span className="font-display text-lg text-indigo-950">{formatMWK(product.price)}</span>
-            {hasDiscount(product.price, product.compareAtPrice) && (
-              <span className="ml-2 font-mono text-xs text-indigo-950/40 line-through">{formatMWK(product.compareAtPrice!)}</span>
-            )}
-          </span>
-          <StockBadge status={product.stockStatus} />
+        <div className="mt-2">
+          <RatingStars rating={product.rating} reviewCount={product.reviewCount} />
         </div>
 
+        <div className="mt-auto pt-4">
+          <p className="font-display text-lg leading-none text-indigo-950">{formatMWK(product.price)}</p>
+          <p
+            className={`mt-1 h-4 font-mono text-xs leading-none ${
+              hasDiscount(product.price, product.compareAtPrice) ? "text-indigo-950/40 line-through" : "invisible"
+            }`}
+          >
+            {hasDiscount(product.price, product.compareAtPrice) ? formatMWK(product.compareAtPrice!) : "MWK 0"}
+          </p>
+          <div className="mt-2">
+            <StockBadge status={product.stockStatus} />
+          </div>
         <button
           onClick={() => {
             if (!user) {
@@ -84,7 +92,7 @@ export default function ProductCard({ product }: { product: Product }) {
             void addToCart(product);
           }}
           disabled={product.stockStatus === "Out of Stock"}
-          className="mt-3 inline-flex items-center justify-center gap-2 rounded-full border border-indigo-950 py-2.5 text-sm font-medium tracking-wide text-indigo-950 transition hover:bg-indigo-950 hover:text-ivory disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-indigo-950"
+          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-indigo-950 py-2.5 text-sm font-medium tracking-wide text-indigo-950 transition hover:bg-indigo-950 hover:text-ivory disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-indigo-950"
         >
           {justAdded ? (
             <>
@@ -96,6 +104,7 @@ export default function ProductCard({ product }: { product: Product }) {
             </>
           )}
         </button>
+        </div>
       </div>
     </div>
   );

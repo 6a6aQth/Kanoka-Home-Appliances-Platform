@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Tailwind maps mask-composite:intersect to a WebKit value that hides the rim. */
+.glow::after {
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
 html {
   scroll-behavior: smooth;
 }

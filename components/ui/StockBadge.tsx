@@ -10,7 +10,7 @@ const styles: Record<StockStatus, string> = {
 
 export default function StockBadge({ status, count }: { status: StockStatus; count?: number }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.7rem] font-mono uppercase tracking-wideish ${styles[status]}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.7rem] font-mono uppercase tracking-wideish ${styles[status]}`}>
       <Circle className="h-2 w-2 fill-current" strokeWidth={0} />
       {status}
       {typeof count === "number" && status !== "Out of Stock" && status !== "Pre-Order" ? ` · ${count} units` : ""}

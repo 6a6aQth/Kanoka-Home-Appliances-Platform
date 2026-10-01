@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { FileUpload } from "@/components/ui/file-upload";
+import { GlowingEffect } from "@/components/ui/glowing-effect";
 
 type CategoryRow = { id: string; name: string; slug: string };
 type BrandRow = { id: string; name: string; logoUrl: string | null };
@@ -177,15 +178,15 @@ export default function DashboardCategoriesPage() {
       {error && !dialog && <p className="mt-6 text-sm text-rust">{error}</p>}
 
       <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
-        <div className="flex flex-col gap-3 border-b border-indigo-950/10 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <h2 className="font-display text-2xl text-indigo-950">Brands</h2>
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col gap-3 border-b border-indigo-950/10 px-6 py-5 sm:flex-row sm:items-center sm:px-8">
+          <h2 className="shrink-0 font-display text-2xl text-indigo-950">Brands</h2>
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
             <input
               value={brandQuery}
               onChange={(e) => setBrandQuery(e.target.value)}
               placeholder="Find a brand"
               aria-label="Find a brand"
-              className="w-40 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500 sm:w-52"
+              className="min-w-0 w-full max-w-md flex-1 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500"
             />
             <PlusButton label="Add brand" onClick={() => openBrandDialog()} />
           </div>
@@ -198,10 +199,7 @@ export default function DashboardCategoriesPage() {
           noMatchCopy="No brand matches that search."
         >
           {visibleBrands.map((brand) => (
-            <li
-              key={brand.id}
-              className="flex min-w-0 items-center gap-2 rounded-xl border border-indigo-950/10 px-2.5 py-2"
-            >
+            <GlowPill key={brand.id}>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ivory">
                 {brand.logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -216,21 +214,21 @@ export default function DashboardCategoriesPage() {
                 onEdit={() => openBrandDialog(brand)}
                 onDelete={() => void removeBrand(brand.id)}
               />
-            </li>
+            </GlowPill>
           ))}
         </PillGrid>
       </section>
 
       <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
-        <div className="flex flex-col gap-3 border-b border-indigo-950/10 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <h2 className="font-display text-2xl text-indigo-950">Categories</h2>
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col gap-3 border-b border-indigo-950/10 px-6 py-5 sm:flex-row sm:items-center sm:px-8">
+          <h2 className="shrink-0 font-display text-2xl text-indigo-950">Categories</h2>
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
             <input
               value={categoryQuery}
               onChange={(e) => setCategoryQuery(e.target.value)}
               placeholder="Find a category"
               aria-label="Find a category"
-              className="w-40 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500 sm:w-52"
+              className="min-w-0 w-full max-w-md flex-1 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500"
             />
             <PlusButton label="Add category" onClick={() => openCategoryDialog()} />
           </div>
@@ -243,10 +241,7 @@ export default function DashboardCategoriesPage() {
           noMatchCopy="No category matches that search."
         >
           {visibleCategories.map((category) => (
-            <li
-              key={category.id}
-              className="flex min-w-0 items-center gap-2 rounded-xl border border-indigo-950/10 px-2.5 py-2"
-            >
+            <GlowPill key={category.id}>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ivory font-display text-[0.7rem] text-gold-700">
                 {category.name.slice(0, 1)}
               </span>
@@ -256,7 +251,7 @@ export default function DashboardCategoriesPage() {
                 onEdit={() => openCategoryDialog(category)}
                 onDelete={() => void removeCategory(category.id)}
               />
-            </li>
+            </GlowPill>
           ))}
         </PillGrid>
       </section>
@@ -323,6 +318,29 @@ export default function DashboardCategoriesPage() {
         </EditorDialog>
       )}
     </div>
+  );
+}
+
+function GlowPill({ children }: { children: ReactNode }) {
+  return (
+    <li className="list-none min-w-0">
+      <div className="relative h-full rounded-2xl p-px">
+        <GlowingEffect
+          blur={2}
+          inactiveZone={0.01}
+          proximity={48}
+          spread={32}
+          variant="navy"
+          glow
+          disabled={false}
+          movementDuration={5}
+          borderWidth={1}
+        />
+        <div className="relative z-[1] flex min-w-0 items-center gap-2 rounded-[14px] border border-indigo-950/10 bg-white px-2.5 py-2">
+          {children}
+        </div>
+      </div>
+    </li>
   );
 }
 
