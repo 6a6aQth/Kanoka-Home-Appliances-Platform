@@ -1,4 +1,4 @@
-import { unstable_noStore as noStore } from "next/cache";
+import { unstable_cache } from "next/cache";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { createDb } from "@/lib/db";
 import { brands, bundleItems, bundles, categories, deliveryStations, products, reviews } from "@/lib/db/schema";
@@ -11,6 +11,8 @@ import { BUNDLE_ICONS, PRODUCT_ICONS } from "@/lib/catalogue-icons";
 import type { Bundle, Category, DeliveryStation, Product, Review } from "@/lib/types";
 
 export { BUNDLE_ICONS, PRODUCT_ICONS } from "@/lib/catalogue-icons";
+
+const CATALOGUE_CACHE = { revalidate: 120, tags: ["catalogue"] };
 
 export type ProductListFilters = {
   category?: string;
@@ -99,15 +101,16 @@ async function reviewStatsByProduct(
   return map;
 }
 
-export async function listCategories(): Promise<{ id: string; name: Category; slug: string }[]> {
-  noStore();
+async function listCategoriesQuery(): Promise<{ id: string; name: Category; slug: string }[]> {
   const db = createDb();
   const rows = await db.select().from(categories).orderBy(categories.name);
   return rows.map((c) => ({ id: c.id, name: asCategory(c.name), slug: c.slug }));
 }
 
-export async function listProducts(filters: ProductListFilters = {}): Promise<Product[]> {
-  noStore();
+export const listCategories = unstable_cache(listCategoriesQuery, ["catalogue-categories"], CATALOGUE_CACHE);
+
+async function listProductsQuery(filterKey: string): Promise<Product[]> {
+  const filters = JSON.parse(filterKey) as ProductListFilters;
   const db = createDb();
   const conditions: SQL[] = [];
 
@@ -140,8 +143,21 @@ export async function listProducts(filters: ProductListFilters = {}): Promise<Pr
   );
 }
 
-export async function getProductsByIds(ids: string[]): Promise<Product[]> {
-  noStore();
+export function listProducts(filters: ProductListFilters = {}): Promise<Product[]> {
+  return listProductsCached(
+    JSON.stringify({
+      category: filters.category ?? "",
+      brand: filters.brand ?? "",
+      featured: filters.featured ?? null,
+      newArrival: filters.newArrival ?? null,
+    })
+  );
+}
+
+const listProductsCached = unstable_cache(listProductsQuery, ["catalogue-products"], CATALOGUE_CACHE);
+
+async function getProductsByIdsQuery(key: string): Promise<Product[]> {
+  const ids = key ? key.split(",") : [];
   if (ids.length === 0) return [];
   const db = createDb();
   const rows = await db
@@ -166,8 +182,14 @@ export async function getProductsByIds(ids: string[]): Promise<Product[]> {
   });
 }
 
+const getProductsByIdsCached = unstable_cache(getProductsByIdsQuery, ["catalogue-products-by-ids"], CATALOGUE_CACHE);
+
+export function getProductsByIds(ids: string[]): Promise<Product[]> {
+  if (ids.length === 0) return Promise.resolve([]);
+  return getProductsByIdsCached([...ids].sort().join(","));
+}
+
 async function loadProductWhere(where: SQL): Promise<Product | null> {
-  noStore();
   const db = createDb();
   const [row] = await db
     .select({ product: products, categoryName: categories.name, brandName: brands.name })
@@ -190,13 +212,25 @@ async function loadProductWhere(where: SQL): Promise<Product | null> {
   );
 }
 
-export async function getProductById(id: string): Promise<Product | null> {
-  if (!isUuid(id)) return null;
-  return loadProductWhere(eq(products.id, id));
+const getProductByIdCached = unstable_cache(
+  async (id: string) => loadProductWhere(eq(products.id, id)),
+  ["catalogue-product-id"],
+  CATALOGUE_CACHE
+);
+
+const getProductBySlugCached = unstable_cache(
+  async (slug: string) => loadProductWhere(eq(products.slug, slug)),
+  ["catalogue-product-slug"],
+  CATALOGUE_CACHE
+);
+
+export function getProductById(id: string): Promise<Product | null> {
+  if (!isUuid(id)) return Promise.resolve(null);
+  return getProductByIdCached(id);
 }
 
-export async function getProductBySlug(slug: string): Promise<Product | null> {
-  return loadProductWhere(eq(products.slug, slug));
+export function getProductBySlug(slug: string): Promise<Product | null> {
+  return getProductBySlugCached(slug);
 }
 
 export async function getProductBySlugOrId(key: string): Promise<Product | null> {
@@ -204,8 +238,7 @@ export async function getProductBySlugOrId(key: string): Promise<Product | null>
   return getProductBySlug(key);
 }
 
-export async function listBundles(): Promise<Bundle[]> {
-  noStore();
+async function listBundlesQuery(): Promise<Bundle[]> {
   const db = createDb();
   const bundleRows = await db.select().from(bundles);
   const itemRows = await db.select().from(bundleItems);
@@ -228,13 +261,14 @@ export async function listBundles(): Promise<Bundle[]> {
   }));
 }
 
+export const listBundles = unstable_cache(listBundlesQuery, ["catalogue-bundles"], CATALOGUE_CACHE);
+
 export async function getBundleById(id: string): Promise<Bundle | null> {
   const all = await listBundles();
   return all.find((b) => b.id === id) ?? null;
 }
 
-export async function listDeliveryStations(): Promise<DeliveryStation[]> {
-  noStore();
+async function listDeliveryStationsQuery(): Promise<DeliveryStation[]> {
   const db = createDb();
   const rows = await db.select().from(deliveryStations);
   return rows.flatMap((s) =>
@@ -251,3 +285,9 @@ export async function listDeliveryStations(): Promise<DeliveryStation[]> {
       : []
   );
 }
+
+export const listDeliveryStations = unstable_cache(
+  listDeliveryStationsQuery,
+  ["catalogue-stations"],
+  CATALOGUE_CACHE
+);

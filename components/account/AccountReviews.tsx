@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { UNVERIFIED_REVIEW_MESSAGE } from "@/lib/review-messages";
+import BrandLoader from "@/components/ui/BrandLoader";
 
 type EligibleProduct = {
   productId: string;
@@ -52,7 +53,7 @@ export default function AccountReviews() {
         Rate a product from an order that is ready for collection.
       </p>
 
-      {products === null && <p className="mt-6 text-sm text-indigo-950/50">Loading reviews…</p>}
+      {products === null && <BrandLoader compact label="Loading reviews" />}
 
       {loadError && <p className="mt-6 text-sm text-red-700">{loadError}</p>}
 

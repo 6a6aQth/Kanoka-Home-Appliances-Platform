@@ -13,6 +13,7 @@ import { StationMap, StationMapLink } from "@/components/delivery/StationMap";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import OrderTimeline from "@/components/order/OrderTimeline";
 import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
+import BrandLoader from "@/components/ui/BrandLoader";
 
 export default function OrderDetailPage() {
   const router = useRouter();
@@ -86,15 +87,11 @@ export default function OrderDetailPage() {
   }
 
   if (!ready || isPending || !user) {
-    return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading order…</div>
-    );
+    return <BrandLoader label="Loading order" />;
   }
 
   if (loading) {
-    return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading order…</div>
-    );
+    return <BrandLoader label="Loading order" />;
   }
 
   if (error || !order) {

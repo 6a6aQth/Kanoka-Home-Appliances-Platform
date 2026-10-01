@@ -8,7 +8,7 @@ import ReviewsSection from "@/components/product/ReviewsSection";
 import RelatedProducts from "@/components/product/RelatedProducts";
 import { getProductBySlug, listProducts } from "@/lib/catalogue";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
 
 export default async function ProductDetailPage({ params }: { params: { slug: string } }) {
   const product = await getProductBySlug(params.slug);

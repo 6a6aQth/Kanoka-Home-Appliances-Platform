@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Search, X } from "lucide-react";
 import type { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
+import BrandLoader from "@/components/ui/BrandLoader";
 
 export default function CatalogueSearch() {
   const [open, setOpen] = useState(false);
@@ -14,25 +15,35 @@ export default function CatalogueSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!open) return;
-    inputRef.current?.focus();
+    if (open) inputRef.current?.focus();
     if (catalogue || loadError) return;
-
     let cancelled = false;
-    fetch("/api/products")
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Could not load catalogue");
-        return (await res.json()) as Product[];
-      })
-      .then((rows) => {
-        if (!cancelled) setCatalogue(rows);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Could not load catalogue");
-      });
 
+    const load = () => {
+      fetch("/api/products")
+        .then(async (res) => {
+          if (!res.ok) throw new Error("Could not load catalogue");
+          return (await res.json()) as Product[];
+        })
+        .then((rows) => {
+          if (!cancelled) setCatalogue(rows);
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) setLoadError(err instanceof Error ? err.message : "Could not load catalogue");
+        });
+    };
+
+    if (open) {
+      load();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timeout = window.setTimeout(load, 500);
     return () => {
       cancelled = true;
+      window.clearTimeout(timeout);
     };
   }, [open, catalogue, loadError]);
 
@@ -82,7 +93,7 @@ export default function CatalogueSearch() {
             </div>
             <div className="mt-3 max-h-80 overflow-y-auto">
               {loadError && <p className="px-2 py-3 text-sm text-indigo-950/50">{loadError}</p>}
-              {!loadError && !catalogue && <p className="px-2 py-3 text-sm text-indigo-950/50">Loading catalogue…</p>}
+              {!loadError && !catalogue && <BrandLoader compact label="Loading catalogue" />}
               {catalogue && query.trim() && hits.length === 0 && (
                 <p className="px-2 py-3 text-sm text-indigo-950/50">No matching products</p>
               )}

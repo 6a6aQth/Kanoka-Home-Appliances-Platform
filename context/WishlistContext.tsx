@@ -8,6 +8,7 @@ interface WishlistContextValue {
   items: Product[];
   toggleWishlist: (product: Product) => Promise<void>;
   isWishlisted: (productId: string) => boolean;
+  pendingId: string | null;
   isLoading: boolean;
 }
 
@@ -16,6 +17,7 @@ const WishlistContext = createContext<WishlistContextValue | undefined>(undefine
 export function WishlistProvider({ children }: { children: ReactNode }) {
   const { user, isPending } = useAuth();
   const [items, setItems] = useState<Product[]>([]);
+  const [pendingId, setPendingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -44,23 +46,28 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
 
   const toggleWishlist = async (product: Product) => {
     if (!user) return;
-    const wishlisted = items.some((p) => p.id === product.id);
-    const res = wishlisted
-      ? await fetch(`/api/wishlist?productId=${encodeURIComponent(product.id)}`, { method: "DELETE" })
-      : await fetch("/api/wishlist", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ productId: product.id }),
-        });
-    if (!res.ok) return;
-    const data = (await res.json()) as { items: Product[] };
-    setItems(data.items ?? []);
+    setPendingId(product.id);
+    try {
+      const wishlisted = items.some((p) => p.id === product.id);
+      const res = wishlisted
+        ? await fetch(`/api/wishlist?productId=${encodeURIComponent(product.id)}`, { method: "DELETE" })
+        : await fetch("/api/wishlist", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ productId: product.id }),
+          });
+      if (!res.ok) return;
+      const data = (await res.json()) as { items: Product[] };
+      setItems(data.items ?? []);
+    } finally {
+      setPendingId((current) => (current === product.id ? null : current));
+    }
   };
 
   const isWishlisted = (productId: string) => items.some((p) => p.id === productId);
 
   return (
-    <WishlistContext.Provider value={{ items, toggleWishlist, isWishlisted, isLoading }}>
+    <WishlistContext.Provider value={{ items, toggleWishlist, isWishlisted, pendingId, isLoading }}>
       {children}
     </WishlistContext.Provider>
   );

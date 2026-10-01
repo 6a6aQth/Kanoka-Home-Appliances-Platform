@@ -4,6 +4,7 @@ import { createDb } from "@/lib/db";
 import { requireDatabaseUrl } from "@/lib/db/env";
 import { orders, payments } from "@/lib/db/schema";
 import { verifyDirectCharge } from "@/lib/paychangu-direct";
+import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
 import { LOW_STOCK_THRESHOLD } from "@/lib/stock";
 
 export class PaymentFulfillError extends Error {
@@ -152,6 +153,7 @@ async function applyDepositSuccess(
     await markPayment(paychanguRef, "completed");
     return { orderId, outcome: "already", kind: "deposit", clientStatus: "success" };
   }
+  revalidateCatalogue();
   return { orderId, outcome: "deposit_paid", kind: "deposit", clientStatus: "success" };
 }
 

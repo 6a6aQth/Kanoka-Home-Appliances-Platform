@@ -7,12 +7,12 @@ import { useAuth } from "@/context/AuthContext";
 
 export default function DistrictPrompt() {
   const pathname = usePathname();
-  const { user, isPending, refreshProfile } = useAuth();
+  const { user, isPending, profileReady, refreshProfile } = useAuth();
   const [district, setDistrict] = useState(DISTRICTS[0]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  if (pathname?.startsWith("/dashboard") || isPending || !user || user.district) return null;
+  if (pathname?.startsWith("/dashboard") || isPending || !profileReady || !user || user.district) return null;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +59,7 @@ export default function DistrictPrompt() {
           disabled={pending}
           className="mt-6 w-full rounded-full bg-indigo-950 py-4 text-sm font-medium text-ivory hover:bg-indigo-900 disabled:opacity-60"
         >
-          Save district
+          {pending ? "Saving" : "Save district"}
         </button>
       </form>
     </div>

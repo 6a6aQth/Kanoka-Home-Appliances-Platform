@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import useSWR from "swr";
-import { ArrowLeft, CheckCircle2, CircleAlert, LoaderCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, CircleAlert } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
 import type { OrderDetail } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+import BrandLoader from "@/components/ui/BrandLoader";
+import NavySpinner from "@/components/ui/NavySpinner";
 
 async function fetchOrder(url: string): Promise<OrderDetail> {
   const res = await fetch(url);
@@ -55,9 +57,7 @@ export default function OrderConfirmationPage() {
   );
 
   if (!ready || isPending || !user) {
-    return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading confirmation…</div>
-    );
+    return <BrandLoader label="Loading confirmation" />;
   }
 
   if (error) {
@@ -72,9 +72,7 @@ export default function OrderConfirmationPage() {
   }
 
   if (isLoading || !order) {
-    return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading confirmation…</div>
-    );
+    return <BrandLoader label="Loading confirmation" />;
   }
 
   const pending = order.status === "submitted";
@@ -88,7 +86,7 @@ export default function OrderConfirmationPage() {
       </Link>
 
       <div className="mt-8 flex items-start gap-3">
-        {pending && <LoaderCircle className="mt-1 h-6 w-6 animate-spin text-gold-600" />}
+        {pending && <NavySpinner className="mt-1 h-6 w-6 border-[3px]" />}
         {paid && <CheckCircle2 className="mt-1 h-6 w-6 text-moss" />}
         {failed && <CircleAlert className="mt-1 h-6 w-6 text-rust" />}
         <div>

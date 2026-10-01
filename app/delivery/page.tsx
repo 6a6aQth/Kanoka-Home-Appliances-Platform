@@ -3,7 +3,7 @@ import { StationMap, StationMapLink } from "@/components/delivery/StationMap";
 import { listDeliveryStations } from "@/lib/catalogue";
 import { COLLECTION_FEE_NOTE } from "@/lib/districts";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
 
 export default async function DeliveryPage() {
   const deliveryStations = await listDeliveryStations();

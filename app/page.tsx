@@ -7,21 +7,23 @@ import DeliveryNetwork from "@/components/home/DeliveryNetwork";
 import Testimonials from "@/components/home/Testimonials";
 import BrandStrip from "@/components/home/BrandStrip";
 import Partners from "@/components/home/Partners";
+import PromoBanners from "@/components/home/PromoBanners";
 import { listBrands } from "@/lib/brands";
 import { listBundles, listCategories, listDeliveryStations, listProducts } from "@/lib/catalogue";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
 
 export default async function HomePage() {
-  const [categories, products, bundles, stations] = await Promise.all([
+  const [categories, products, bundles, stations, brandRows] = await Promise.all([
     listCategories(),
     listProducts(),
     listBundles(),
     listDeliveryStations(),
+    listBrands().catch(() => []),
   ]);
-  const partners = await listBrands()
-    .then((rows) => rows.flatMap((brand) => (brand.logoUrl ? [{ id: brand.id, name: brand.name, logoUrl: brand.logoUrl }] : [])))
-    .catch(() => []);
+  const partners = brandRows.flatMap((brand) =>
+    brand.logoUrl ? [{ id: brand.id, name: brand.name, logoUrl: brand.logoUrl }] : []
+  );
   const featured = products.filter((p) => p.featured);
   const newArrivals = products.filter((p) => p.newArrival);
 
@@ -29,8 +31,10 @@ export default async function HomePage() {
     <>
       <Hero />
       <CategoryGrid categories={categories} />
+      <PromoBanners variant="showroom" />
       <FeaturedProducts products={featured} />
       <NewArrivals products={newArrivals} />
+      <PromoBanners variant="kitchen" />
       <BundleShowcase bundles={bundles} products={products} />
       <DeliveryNetwork stations={stations} />
       <Testimonials />

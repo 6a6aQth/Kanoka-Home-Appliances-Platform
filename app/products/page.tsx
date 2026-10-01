@@ -1,7 +1,8 @@
+import PromoBanners from "@/components/home/PromoBanners";
 import ProductsBrowser from "@/components/product/ProductsBrowser";
 import { listProducts } from "@/lib/catalogue";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
 
 export default async function ProductsPage({
   searchParams,
@@ -9,5 +10,10 @@ export default async function ProductsPage({
   searchParams: { category?: string };
 }) {
   const products = await listProducts();
-  return <ProductsBrowser products={products} initialCategory={searchParams.category} />;
+  return (
+    <>
+      <PromoBanners variant="showroom" />
+      <ProductsBrowser products={products} initialCategory={searchParams.category} />
+    </>
+  );
 }

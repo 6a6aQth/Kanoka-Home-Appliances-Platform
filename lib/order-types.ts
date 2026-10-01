@@ -90,6 +90,12 @@ export type OrderCustomer = {
   email: string;
 };
 
+export type OrderLinePreview = {
+  name: string;
+  quantity: number;
+  imageUrl: string | null;
+};
+
 export type OrderSummary = {
   id: string;
   orderNumber: string;
@@ -102,6 +108,7 @@ export type OrderSummary = {
   createdAt: string;
   estimatedReadyAt: string | null;
   collectionImageUrl: string | null;
+  previews: OrderLinePreview[];
   customer?: OrderCustomer;
 };
 

@@ -11,11 +11,13 @@ import {
   users,
 } from "@/lib/db/schema";
 import { parseOrderKey } from "@/lib/order-number";
+import { productImageMap } from "@/lib/imageMap";
 import {
   isCanonicalStage,
   showsArrivalEstimate,
   type CanonicalStage,
   type OrderDetail,
+  type OrderLinePreview,
   type OrderStatus,
   type OrderStatusEventSource,
   type OrderSummary,
@@ -56,6 +58,7 @@ function asStatus(value: string): OrderStatus {
 function toSummary(
   order: typeof orders.$inferSelect,
   itemCount: number,
+  previews: OrderLinePreview[] = [],
   customer?: { name: string; email: string }
 ): OrderSummary {
   const status = asStatus(order.status);
@@ -72,8 +75,35 @@ function toSummary(
     estimatedReadyAt:
       showsArrivalEstimate(status) && order.estimatedReadyAt ? order.estimatedReadyAt.toISOString() : null,
     collectionImageUrl: order.collectionImageUrl,
+    previews,
     customer,
   };
+}
+
+async function previewsByOrderId(orderIds: string[]): Promise<Map<string, OrderLinePreview[]>> {
+  const map = new Map<string, OrderLinePreview[]>();
+  if (orderIds.length === 0) return map;
+  const db = createDb();
+  const rows = await db
+    .select({
+      orderId: orderItems.orderId,
+      name: products.name,
+      quantity: orderItems.quantity,
+      imageUrl: products.imageUrl,
+    })
+    .from(orderItems)
+    .innerJoin(products, eq(orderItems.productId, products.id))
+    .where(inArray(orderItems.orderId, orderIds));
+  for (const row of rows) {
+    const list = map.get(row.orderId) ?? [];
+    list.push({
+      name: row.name,
+      quantity: row.quantity,
+      imageUrl: row.imageUrl ?? productImageMap[row.name] ?? null,
+    });
+    map.set(row.orderId, list);
+  }
+  return map;
 }
 
 export async function recordOrderStatusEvent(
@@ -108,9 +138,13 @@ export async function listOrdersForUser(userId: string): Promise<OrderSummary[]>
     .innerJoin(users, eq(orders.userId, users.id))
     .where(eq(orders.userId, userId))
     .orderBy(desc(orders.createdAt));
-  const counts = await itemCountsByOrderId(rows.map((r) => r.order.id));
+  const ids = rows.map((r) => r.order.id);
+  const [counts, previews] = await Promise.all([itemCountsByOrderId(ids), previewsByOrderId(ids)]);
   return rows.map((r) =>
-    toSummary(r.order, counts.get(r.order.id) ?? 0, { name: r.customerName, email: r.customerEmail })
+    toSummary(r.order, counts.get(r.order.id) ?? 0, previews.get(r.order.id) ?? [], {
+      name: r.customerName,
+      email: r.customerEmail,
+    })
   );
 }
 
@@ -125,9 +159,13 @@ export async function listAllOrders(): Promise<OrderSummary[]> {
     .from(orders)
     .innerJoin(users, eq(orders.userId, users.id))
     .orderBy(desc(orders.createdAt));
-  const counts = await itemCountsByOrderId(rows.map((r) => r.order.id));
+  const ids = rows.map((r) => r.order.id);
+  const [counts, previews] = await Promise.all([itemCountsByOrderId(ids), previewsByOrderId(ids)]);
   return rows.map((r) =>
-    toSummary(r.order, counts.get(r.order.id) ?? 0, { name: r.customerName, email: r.customerEmail })
+    toSummary(r.order, counts.get(r.order.id) ?? 0, previews.get(r.order.id) ?? [], {
+      name: r.customerName,
+      email: r.customerEmail,
+    })
   );
 }
 
@@ -189,7 +227,7 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
 
   return {
     userId: row.userId,
-    ...toSummary(row, itemCount, customer ? { name: customer.name, email: customer.email } : undefined),
+    ...toSummary(row, itemCount, [], customer ? { name: customer.name, email: customer.email } : undefined),
     shippedAt: row.shippedAt ? row.shippedAt.toISOString() : null,
     balancePaid,
     pendingChargeId,

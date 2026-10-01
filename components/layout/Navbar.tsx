@@ -4,7 +4,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Heart, ShoppingBag, User, Menu, X, Loader2 } from "lucide-react";
+import { Heart, ShoppingBag, User, Menu, X } from "lucide-react";
+import NavySpinner from "@/components/ui/NavySpinner";
 import CatalogueSearch from "./CatalogueSearch";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -41,14 +42,14 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-indigo-950/10 bg-ivory/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-6 lg:px-10">
+      <div className="mx-auto flex h-24 max-w-7xl items-center justify-between gap-6 px-6 lg:px-10">
         <Link href="/" className="flex shrink-0 items-center">
           <Image
             src="/Actual Logo.png"
             alt="Kanoka"
             width={340}
             height={96}
-            className="h-10 w-auto object-contain"
+            className="h-14 w-auto object-contain sm:h-16"
             priority
           />
         </Link>
@@ -150,8 +151,8 @@ export default function Navbar() {
                 onClick={() => void handleSignOut()}
                 className="flex items-center gap-2 rounded-lg px-2 py-3 text-left text-sm text-indigo-950/80 hover:bg-indigo-950/5 disabled:opacity-60"
               >
-                {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                Sign out
+                {signingOut ? <NavySpinner className="h-4 w-4" /> : null}
+                {signingOut ? "Signing out" : "Sign out"}
               </button>
             </>
           ) : (

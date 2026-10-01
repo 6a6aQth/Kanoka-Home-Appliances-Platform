@@ -63,7 +63,7 @@ function simulateReply(input: string): Message {
     return {
       id: crypto.randomUUID(),
       role: "assistant",
-      text: "Every Kanoka appliance carries a 6 day warranty from date of delivery. You can register your warranty on the Warranty page using your order number and serial number.",
+      text: "Check every item on an order for technical problems in the first 5 days after collection. You do not need to register for that. Registering a serial on the Warranty page, with your order number, is only for the 3-month technical warranty. Physical damage is not covered.",
     };
   }
   if (q.includes("deliver")) {

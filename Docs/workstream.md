@@ -5,6 +5,7 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 ## Recent Activity Index
 
+- 1 October 2026 — 19.0 Warranty policy copy and collection-only registration. Tests deferred. See capsule log.
 - 1 October 2026 — 18.0 Delivery stations, maps, and fees. Tests deferred. Migration applied. See capsule log.
 - 1 October 2026 — 17.0 Account reviews after collection. Tests deferred. See capsule log.
 - 1 October 2026 — 16.0 Catalogue field cleanup: brand FK, generated SKU, drop compare-at / warranty days / sub-category. Tests deferred. Migration applied. See capsule log.
@@ -226,8 +227,8 @@ Five placeholder depots including Zomba; cart still shows MWK 25,000; no maps.
 
 ### 19.0 Warranty policy copy and eligibility (generated against SDD v1.4)
 
-- [ ] 19.1 `/warranty` states: (1) technical problems should be checked in the first 5 days for every item on an order, registration not required; (2) registering a serial is only for the 3-month technical warranty, not physical damage.
-- [ ] 19.2 Registration APIs accept only `ready_for_collection` orders owned by the customer; lookup by `order_number`. Remove any UI that implies per-product warranty days.
+- [x] 19.1 `/warranty` states: (1) technical problems should be checked in the first 5 days for every item on an order, registration not required; (2) registering a serial is only for the 3-month technical warranty, not physical damage.
+- [x] 19.2 Registration APIs accept only `ready_for_collection` orders owned by the customer; lookup by `order_number`. Remove any UI that implies per-product warranty days.
 
 ---
 

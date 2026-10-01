@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { asc, eq, sql } from "drizzle-orm";
 import { CATALOGUE_BRANDS } from "@/lib/catalogue-brands";
 import { createDb } from "@/lib/db";
@@ -38,10 +39,15 @@ export function parseLogoUrl(value: unknown): string | null {
 
 const brandColumns = { id: brands.id, name: brands.name, logoUrl: brands.logoUrl };
 
-export async function listBrands(): Promise<BrandRow[]> {
+async function listBrandsQuery(): Promise<BrandRow[]> {
   const db = createDb();
   return db.select(brandColumns).from(brands).orderBy(asc(brands.name));
 }
+
+export const listBrands = unstable_cache(listBrandsQuery, ["catalogue-brands"], {
+  revalidate: 120,
+  tags: ["catalogue"],
+});
 
 export async function canonicalBrandName(name: string): Promise<string | null> {
   const cleaned = cleanName(name);

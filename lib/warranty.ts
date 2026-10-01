@@ -2,10 +2,11 @@ import { and, desc, eq } from "drizzle-orm";
 import { createDb } from "@/lib/db";
 import { orderItems, orders, products, users, warrantyRegistrations } from "@/lib/db/schema";
 import { parseOrderKey } from "@/lib/order-number";
-import { POST_DEPOSIT_STAGES, type OrderStatus } from "@/lib/order-types";
+import type { OrderStatus } from "@/lib/order-types";
 import { isUuid } from "@/lib/uuid";
+import { WARRANTY_ELIGIBLE_STATUS, WARRANTY_NOT_READY_MESSAGE } from "@/lib/warranty-policy";
 
-export const WARRANTY_ELIGIBLE_STATUSES = POST_DEPOSIT_STAGES;
+export { WARRANTY_ELIGIBLE_STATUS, WARRANTY_NOT_READY_MESSAGE };
 
 const SERIAL_MAX = 64;
 
@@ -88,8 +89,18 @@ function asDateString(value: string | Date): string {
   return value.toISOString().slice(0, 10);
 }
 
-function isEligibleStatus(status: string): boolean {
-  return (WARRANTY_ELIGIBLE_STATUSES as readonly string[]).includes(status);
+function assertReadyForCollection(status: string) {
+  if (status !== WARRANTY_ELIGIBLE_STATUS) {
+    throw new WarrantyError(WARRANTY_NOT_READY_MESSAGE, 400);
+  }
+}
+
+function orderKeyFrom(input: { orderId?: unknown; orderNumber?: unknown }): string {
+  if (typeof input.orderNumber === "string" && input.orderNumber.trim()) {
+    return input.orderNumber;
+  }
+  if (typeof input.orderId === "string") return input.orderId;
+  return "";
 }
 
 async function resolveOwnedOrder(userId: string, orderKey: string) {
@@ -117,16 +128,20 @@ async function resolveOwnedOrder(userId: string, orderKey: string) {
 
 export async function registerWarranty(
   userId: string,
-  input: { orderId?: unknown; serialNumber?: unknown; deliveryDate?: unknown; productId?: unknown }
+  input: {
+    orderId?: unknown;
+    orderNumber?: unknown;
+    serialNumber?: unknown;
+    deliveryDate?: unknown;
+    productId?: unknown;
+  }
 ): Promise<WarrantyRegistrationDto> {
-  const orderKey = typeof input.orderId === "string" ? input.orderId : "";
+  const orderKey = orderKeyFrom(input);
   const serialNumber = normalizeSerial(input.serialNumber);
   const deliveryDate = parseDeliveryDate(input.deliveryDate);
 
   const order = await resolveOwnedOrder(userId, orderKey);
-  if (!isEligibleStatus(order.status)) {
-    throw new WarrantyError("Register warranty after the deposit is confirmed.", 400);
-  }
+  assertReadyForCollection(order.status);
 
   const db = createDb();
   const productId = typeof input.productId === "string" ? input.productId.trim() : "";
@@ -215,16 +230,20 @@ function parseUnits(raw: unknown): WarrantyUnit[] {
 
 export async function registerWarrantySelection(
   userId: string,
-  input: { orderId?: unknown; deliveryDate?: unknown; wholeOrder?: unknown; items?: unknown }
+  input: {
+    orderId?: unknown;
+    orderNumber?: unknown;
+    deliveryDate?: unknown;
+    wholeOrder?: unknown;
+    items?: unknown;
+  }
 ): Promise<WarrantyRegistrationDto[]> {
-  const orderKey = typeof input.orderId === "string" ? input.orderId : "";
+  const orderKey = orderKeyFrom(input);
   const deliveryDate = parseDeliveryDate(input.deliveryDate);
   const wholeOrder = input.wholeOrder === true;
   const items = parseUnits(input.items);
   const order = await resolveOwnedOrder(userId, orderKey);
-  if (!isEligibleStatus(order.status)) {
-    throw new WarrantyError("Register warranty after the deposit is confirmed.", 400);
-  }
+  assertReadyForCollection(order.status);
 
   const db = createDb();
   const lines = await db

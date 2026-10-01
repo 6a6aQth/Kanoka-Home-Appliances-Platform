@@ -18,6 +18,8 @@ interface CartContextValue {
   subtotal: number;
   itemCount: number;
   lastAdded: string | null;
+  addingKey: string | null;
+  pendingLineId: string | null;
   deliveryStation: DeliveryStation | null;
   error: string | null;
   isLoading: boolean;
@@ -38,6 +40,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const { user, isPending } = useAuth();
   const [payload, setPayload] = useState(emptyCart);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
+  const [addingKey, setAddingKey] = useState<string | null>(null);
+  const [pendingLineId, setPendingLineId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -73,55 +77,77 @@ export function CartProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [isPending, refresh]);
 
+  const markAdded = useCallback((key: string) => {
+    setLastAdded(key);
+    window.setTimeout(() => {
+      setLastAdded((current) => (current === key ? null : current));
+    }, 1600);
+  }, []);
+
   const addToCart = useCallback(
     async (product: Product, qty = 1) => {
       if (!user) return false;
       setError(null);
-      const res = await fetch("/api/cart", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId: product.id, qty }),
-      });
-      const data = (await res.json()) as CartPayload & { error?: string };
-      if (!res.ok) {
-        setError(data.error ?? "Could not add to cart");
-        return false;
+      setLastAdded(null);
+      setAddingKey(product.id);
+      try {
+        const res = await fetch("/api/cart", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productId: product.id, qty }),
+        });
+        const data = (await res.json()) as CartPayload & { error?: string };
+        if (!res.ok) {
+          setError(data.error ?? "Could not add to cart");
+          return false;
+        }
+        apply(data);
+        markAdded(product.id);
+        return true;
+      } finally {
+        setAddingKey((current) => (current === product.id ? null : current));
       }
-      apply(data);
-      setLastAdded(product.id);
-      window.setTimeout(() => setLastAdded(null), 2200);
-      return true;
     },
-    [user, apply]
+    [user, apply, markAdded]
   );
 
   const addBundle = useCallback(
     async (bundleId: string) => {
       if (!user) return false;
       setError(null);
-      const res = await fetch("/api/cart", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bundleId }),
-      });
-      const data = (await res.json()) as CartPayload & { error?: string };
-      if (!res.ok) {
-        setError(data.error ?? "Could not add bundle");
-        return false;
+      setLastAdded(null);
+      setAddingKey(bundleId);
+      try {
+        const res = await fetch("/api/cart", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bundleId }),
+        });
+        const data = (await res.json()) as CartPayload & { error?: string };
+        if (!res.ok) {
+          setError(data.error ?? "Could not add bundle");
+          return false;
+        }
+        apply(data);
+        markAdded(bundleId);
+        return true;
+      } finally {
+        setAddingKey((current) => (current === bundleId ? null : current));
       }
-      apply(data);
-      setLastAdded(bundleId);
-      window.setTimeout(() => setLastAdded(null), 2200);
-      return true;
     },
-    [user, apply]
+    [user, apply, markAdded]
   );
 
   const removeFromCart = useCallback(
     async (lineId: string) => {
       if (!user) return;
-      const res = await fetch(`/api/cart?id=${encodeURIComponent(lineId)}`, { method: "DELETE" });
-      if (res.ok) apply((await res.json()) as CartPayload);
+      setPendingLineId(lineId);
+      try {
+        const res = await fetch(`/api/cart?id=${encodeURIComponent(lineId)}`, { method: "DELETE" });
+        if (res.ok) apply((await res.json()) as CartPayload);
+      } finally {
+        setPendingLineId((current) => (current === lineId ? null : current));
+      }
     },
     [user, apply]
   );
@@ -130,12 +156,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
     async (lineId: string, qty: number) => {
       if (!user) return;
       const next = Math.max(1, qty);
-      const res = await fetch("/api/cart", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: lineId, qty: next }),
-      });
-      if (res.ok) apply((await res.json()) as CartPayload);
+      setPendingLineId(lineId);
+      try {
+        const res = await fetch("/api/cart", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: lineId, qty: next }),
+        });
+        if (res.ok) apply((await res.json()) as CartPayload);
+      } finally {
+        setPendingLineId((current) => (current === lineId ? null : current));
+      }
     },
     [user, apply]
   );
@@ -153,6 +184,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       subtotal: payload.subtotal,
       itemCount: payload.itemCount,
       lastAdded,
+      addingKey,
+      pendingLineId,
       deliveryStation: payload.deliveryStation,
       error,
       isLoading,
@@ -165,6 +198,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       updateQty,
       clearCart,
       lastAdded,
+      addingKey,
+      pendingLineId,
       error,
       isLoading,
     ]

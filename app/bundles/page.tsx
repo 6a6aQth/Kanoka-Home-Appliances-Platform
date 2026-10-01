@@ -7,7 +7,7 @@ import type { Product } from "@/lib/types";
 import AddBundleButton from "@/components/product/AddBundleButton";
 import { formatMWK } from "@/lib/format";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 120;
 
 export default async function BundlesPage() {
   const [bundles, products] = await Promise.all([listBundles(), listProducts()]);

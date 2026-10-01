@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ClipboardList, Loader2, MapPin, ShieldCheck } from "lucide-react";
+import { ClipboardList, MapPin, ShieldCheck } from "lucide-react";
 import AccountReviews from "@/components/account/AccountReviews";
+import BrandLoader from "@/components/ui/BrandLoader";
+import NavySpinner from "@/components/ui/NavySpinner";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 
@@ -18,7 +20,7 @@ const cards = [
   {
     href: "/warranty",
     title: "Warranties",
-    description: "Register an appliance once the deposit is paid.",
+    description: "Register a serial for the 3-month technical warranty once the order is ready for collection.",
     icon: ShieldCheck,
   },
   {
@@ -52,9 +54,7 @@ export default function AccountPage() {
   };
 
   if (isPending || !user) {
-    return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading account…</div>
-    );
+    return <BrandLoader label="Loading account" />;
   }
 
   return (
@@ -94,8 +94,8 @@ export default function AccountPage() {
           onClick={() => void handleSignOut()}
           className="inline-flex items-center gap-2 rounded-full border border-indigo-950/15 px-6 py-3 text-sm font-medium text-indigo-950 transition hover:border-indigo-950/40 disabled:opacity-60"
         >
-          {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          Sign out
+          {signingOut ? <NavySpinner className="h-4 w-4" /> : null}
+          {signingOut ? "Signing out" : "Sign out"}
         </button>
       </div>
     </div>

@@ -5,9 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
-import { POST_DEPOSIT_STAGES, ORDER_STATUS_LABEL, type OrderDetail, type OrderStatus, type OrderSummary } from "@/lib/order-types";
-
-const ELIGIBLE: OrderStatus[] = [...POST_DEPOSIT_STAGES];
+import { ORDER_STATUS_LABEL, type OrderDetail, type OrderSummary } from "@/lib/order-types";
+import { WARRANTY_ELIGIBLE_STATUS } from "@/lib/warranty-policy";
+import BrandLoader from "@/components/ui/BrandLoader";
 
 type UnitRow = {
   key: string;
@@ -43,7 +43,7 @@ export default function WarrantyPage() {
   const [ready, setReady] = useState(false);
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [orderId, setOrderId] = useState("");
+  const [orderNumber, setOrderNumber] = useState("");
   const [units, setUnits] = useState<UnitRow[]>([]);
   const [loadingOrder, setLoadingOrder] = useState(false);
   const [deliveryDate, setDeliveryDate] = useState("");
@@ -80,16 +80,16 @@ export default function WarrantyPage() {
     };
   }, [ready, user]);
 
-  const eligible = orders.filter((o) => ELIGIBLE.includes(o.status));
+  const eligible = orders.filter((o) => o.status === WARRANTY_ELIGIBLE_STATUS);
 
-  const onOrderChange = async (nextId: string) => {
-    setOrderId(nextId);
+  const onOrderChange = async (nextNumber: string) => {
+    setOrderNumber(nextNumber);
     setUnits([]);
     setSubmitError(null);
-    if (!nextId) return;
+    if (!nextNumber) return;
     setLoadingOrder(true);
     try {
-      const res = await fetch(`/api/orders/${nextId}`);
+      const res = await fetch(`/api/orders/${nextNumber}`);
       const body = (await res.json().catch(() => null)) as (OrderDetail & { error?: string }) | null;
       if (!res.ok || !body || !Array.isArray(body.lines)) {
         throw new Error(body?.error ?? "Could not load products on this order");
@@ -128,7 +128,7 @@ export default function WarrantyPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          orderId,
+          orderNumber,
           deliveryDate,
           wholeOrder,
           items: chosen.map((unit) => ({ productId: unit.productId, serialNumber: unit.serial })),
@@ -147,9 +147,7 @@ export default function WarrantyPage() {
   };
 
   if (!ready || isPending || !user) {
-    return (
-      <div className="mx-auto max-w-3xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading warranty…</div>
-    );
+    return <BrandLoader label="Loading warranty" />;
   }
 
   return (
@@ -160,9 +158,18 @@ export default function WarrantyPage() {
         </span>
         <p className="mt-6 eyebrow text-gold-600">Warranty</p>
         <h1 className="mt-3 font-display text-4xl text-indigo-950">Register your appliance</h1>
+        <div className="mx-auto mt-6 max-w-lg space-y-3 text-sm leading-relaxed text-indigo-950/70">
+          <p>
+            Check every item on an order for technical problems in the first 5 days after collection. Registration is
+            not required for this.
+          </p>
+          <p>
+            Registering a serial is only for the 3-month technical warranty. It does not cover physical damage.
+          </p>
+        </div>
         <p className="mt-4 text-indigo-950/60">
-          An order can include more than one appliance. Choose the order, then register the products you want covered,
-          or register every product on that order.
+          Choose a ready-for-collection order, then register the products you want covered, or register every product
+          on that order.
         </p>
       </div>
 
@@ -172,9 +179,10 @@ export default function WarrantyPage() {
           <h2 className="mt-5 font-display text-2xl text-indigo-950">Warranty registered</h2>
           <p className="mt-2 max-w-sm text-sm text-indigo-950/60">
             {registeredCount === 1
-              ? "One appliance is saved on your account."
-              : `${registeredCount} appliances are saved on your account.`}{" "}
-            We have not sent an email confirmation yet — keep your order number and serial numbers for any claim.
+              ? "One appliance is on the 3-month technical warranty."
+              : `${registeredCount} appliances are on the 3-month technical warranty.`}{" "}
+            Physical damage is not covered. We have not sent an email confirmation yet — keep your order number and
+            serial numbers for any claim.
           </p>
         </div>
       ) : (
@@ -198,7 +206,7 @@ export default function WarrantyPage() {
             <select
               id="warranty-order"
               required
-              value={orderId}
+              value={orderNumber}
               onChange={(e) => void onOrderChange(e.target.value)}
               className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm outline-none focus:border-gold-500"
             >
@@ -212,14 +220,14 @@ export default function WarrantyPage() {
             </select>
             {eligible.length === 0 && !loadError && (
               <p className="mt-2 text-xs text-indigo-950/50">
-                Warranty registration opens once the deposit is confirmed. Unpaid or failed deposits cannot be registered.
+                Registration opens when an order is ready for collection. Earlier stages cannot be registered.
               </p>
             )}
           </div>
 
-          {loadingOrder && <p className="text-sm text-indigo-950/50">Loading products on this order…</p>}
+          {loadingOrder && <BrandLoader compact label="Loading products" />}
 
-          {orderId && !loadingOrder && units.length > 0 && (
+          {orderNumber && !loadingOrder && units.length > 0 && (
             <fieldset className="space-y-3">
               <legend className="mb-2 text-xs font-medium uppercase tracking-wideish text-indigo-950/50">
                 Products on this order

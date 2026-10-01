@@ -7,11 +7,12 @@ import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { DISTRICTS } from "@/lib/districts";
+import BrandLoader from "@/components/ui/BrandLoader";
 
 export default function AccountAddressPage() {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, isPending, refreshProfile } = useAuth();
+  const { user, isPending, profileReady, refreshProfile } = useAuth();
   const [district, setDistrict] = useState<(typeof DISTRICTS)[number]>(DISTRICTS[0]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -51,10 +52,8 @@ export default function AccountAddressPage() {
     }
   };
 
-  if (isPending || !user) {
-    return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading address…</div>
-    );
+  if (isPending || !user || !profileReady) {
+    return <BrandLoader label="Loading address" />;
   }
 
   return (

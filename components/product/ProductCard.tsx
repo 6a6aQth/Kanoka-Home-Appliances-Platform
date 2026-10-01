@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Heart, Plus, Check } from "lucide-react";
+import NavySpinner from "@/components/ui/NavySpinner";
 import { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
 import CatalogueImage from "./CatalogueImage";
@@ -19,10 +20,12 @@ export default function ProductCard({ product }: { product: Product }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useAuth();
-  const { addToCart, lastAdded } = useCart();
-  const { toggleWishlist, isWishlisted } = useWishlist();
+  const { addToCart, lastAdded, addingKey } = useCart();
+  const { toggleWishlist, isWishlisted, pendingId } = useWishlist();
   const wishlisted = isWishlisted(product.id);
-  const justAdded = lastAdded === product.id;
+  const adding = addingKey === product.id;
+  const justAdded = !adding && lastAdded === product.id;
+  const savingWish = pendingId === product.id;
   const imageSrc = productImageSrc(product);
   const signIn = loginHref(pathname);
 
@@ -49,7 +52,11 @@ export default function ProductCard({ product }: { product: Product }) {
           aria-pressed={wishlisted}
           className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-ivory/90 text-indigo-950 shadow-plinth backdrop-blur transition hover:bg-ivory"
         >
-          <Heart className={`h-4 w-4 ${wishlisted ? "fill-rust text-rust" : ""}`} />
+          {savingWish ? (
+            <NavySpinner className="h-4 w-4" />
+          ) : (
+            <Heart className={`h-4 w-4 ${wishlisted ? "fill-rust text-rust" : ""}`} />
+          )}
         </button>
         {product.newArrival && (
           <span className="absolute left-3 top-3 rounded-full bg-gold-500 px-2.5 py-1 text-[0.65rem] font-mono uppercase tracking-wideish text-indigo-950">
@@ -83,12 +90,16 @@ export default function ProductCard({ product }: { product: Product }) {
             }
             void addToCart(product);
           }}
-          disabled={product.stockStatus === "Out of Stock"}
-          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-indigo-950 py-2.5 text-sm font-medium tracking-wide text-indigo-950 transition hover:bg-indigo-950 hover:text-ivory disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-indigo-950"
+          disabled={product.stockStatus === "Out of Stock" || adding}
+          className={`mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-indigo-950 py-2.5 text-sm font-medium tracking-wide text-indigo-950 transition hover:bg-indigo-950 hover:text-ivory disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-indigo-950 ${
+            product.stockStatus === "Out of Stock" ? "opacity-40" : ""
+          }`}
         >
-          {justAdded ? (
+          {adding ? (
+            "Adding"
+          ) : justAdded ? (
             <>
-              <Check className="h-4 w-4" /> Added to cart
+              <Check className="h-4 w-4" /> Added
             </>
           ) : (
             <>

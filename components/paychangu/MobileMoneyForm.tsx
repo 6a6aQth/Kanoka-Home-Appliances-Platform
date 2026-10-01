@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { parseMalawiMobileMoney } from "@/lib/mobile-money-number";
+import BrandLoader from "@/components/ui/BrandLoader";
 
 type ChargeState = "form" | "pending" | "success";
 
@@ -109,11 +110,13 @@ export function MobileMoneyForm({
       {reassurance && state !== "success" && (
         <p className="font-display text-lg text-indigo-950">{reassurance}</p>
       )}
-      {state === "pending" && (
+      {state === "pending" && !chargeId && (
+        <BrandLoader compact label="Starting payment" />
+      )}
+      {state === "pending" && chargeId && (
         <div className={`rounded-2xl bg-ivory/70 p-4 text-center ${reassurance ? "mt-4" : ""}`}>
-          <Loader2 className="mx-auto h-6 w-6 animate-spin text-gold-600" />
-          <p className="mt-3 font-display text-lg text-indigo-950">Check your phone</p>
-          {mobile && <p className="mt-1 text-sm text-indigo-950/60">{mobile}</p>}
+          <BrandLoader compact label="Check your phone" />
+          {mobile && <p className="text-sm text-indigo-950/60">{mobile}</p>}
         </div>
       )}
 

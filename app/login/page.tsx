@@ -3,8 +3,8 @@
 import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { WovenMarkGlyph } from "@/components/brand/WovenMark";
+import BrandLoader from "@/components/ui/BrandLoader";
 import { authClient } from "@/lib/auth/client";
 import { useAuth } from "@/context/AuthContext";
 import { authFailureMessage } from "@/lib/auth/client-errors";
@@ -12,7 +12,7 @@ import { safeInternalPath } from "@/lib/auth/safe-next";
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="py-32 text-center text-sm text-indigo-950/50">Loading…</div>}>
+    <Suspense fallback={<BrandLoader label="Loading" />}>
       <LoginForm />
     </Suspense>
   );
@@ -58,7 +58,7 @@ function LoginForm() {
         onClick={() => void google()}
         className="flex w-full items-center justify-center gap-2 rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory transition hover:bg-indigo-900 disabled:opacity-60"
       >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Continue with Google"}
+        {busy ? "Signing in" : "Continue with Google"}
       </button>
 
       <p className="mt-8 text-center text-sm text-indigo-950/50">

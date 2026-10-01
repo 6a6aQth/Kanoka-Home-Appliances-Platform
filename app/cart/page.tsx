@@ -17,6 +17,8 @@ import CatalogueImage from "@/components/product/CatalogueImage";
 import { productImageMap } from "@/lib/imageMap";
 import { productImageSrc } from "@/lib/product-image";
 import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
+import BrandLoader from "@/components/ui/BrandLoader";
+import NavySpinner from "@/components/ui/NavySpinner";
 
 export default function CartPage() {
   const router = useRouter();
@@ -31,6 +33,7 @@ export default function CartPage() {
     deliveryStation,
     error,
     isLoading,
+    pendingLineId,
     clearCart,
   } = useCart();
   const [ready, setReady] = useState(false);
@@ -95,10 +98,8 @@ export default function CartPage() {
     return { chargeId: body.chargeId };
   }
 
-  if (!ready || isPending || !user) {
-    return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading cart…</div>
-    );
+  if (!ready || isPending || !user || (isLoading && lines.length === 0 && !placed)) {
+    return <BrandLoader label="Loading cart" />;
   }
 
   const quoted = splitDeposit(subtotal);
@@ -176,7 +177,9 @@ export default function CartPage() {
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
-                        <span className="w-7 text-center font-mono text-sm">{l.qty}</span>
+                        <span className="flex w-7 items-center justify-center font-mono text-sm">
+                          {pendingLineId === l.id ? <NavySpinner className="h-3.5 w-3.5" /> : l.qty}
+                        </span>
                         <button
                           onClick={() => void updateQty(l.id, l.qty + 1)}
                           disabled={blocked}
@@ -234,7 +237,9 @@ export default function CartPage() {
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
-                      <span className="w-7 text-center font-mono text-sm">{l.qty}</span>
+                      <span className="flex w-7 items-center justify-center font-mono text-sm">
+                        {pendingLineId === l.id ? <NavySpinner className="h-3.5 w-3.5" /> : l.qty}
+                      </span>
                       <button
                         onClick={() => void updateQty(l.id, l.qty + 1)}
                         disabled={l.product.stockStatus === "Out of Stock"}

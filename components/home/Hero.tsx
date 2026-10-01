@@ -16,6 +16,8 @@ export default function Hero() {
           fill
           className="object-cover"
           priority
+          quality={70}
+          sizes="(min-width: 1024px) 50vw, 100vw"
         />
       </div>
 

@@ -8,6 +8,7 @@ import { useWishlist } from "@/context/WishlistContext";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import ProductCard from "@/components/product/ProductCard";
+import BrandLoader from "@/components/ui/BrandLoader";
 
 export default function WishlistPage() {
   const router = useRouter();
@@ -25,10 +26,8 @@ export default function WishlistPage() {
     setReady(true);
   }, [isPending, user, router, pathname]);
 
-  if (!ready || isPending || !user) {
-    return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center text-sm text-indigo-950/50">Loading wishlist…</div>
-    );
+  if (!ready || isPending || !user || (isLoading && items.length === 0)) {
+    return <BrandLoader label="Loading wishlist" />;
   }
 
   if (!isLoading && items.length === 0) {
