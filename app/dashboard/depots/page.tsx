@@ -54,7 +54,7 @@ export default function DashboardDepotsPage() {
   };
 
   return (
-    <div className="px-8 py-10">
+    <div className="px-4 py-8 sm:px-8 sm:py-10">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="eyebrow text-gold-600">Fulfilment</p>

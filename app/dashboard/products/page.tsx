@@ -85,7 +85,7 @@ export default function DashboardProductsPage() {
   };
 
   return (
-    <div className="px-8 py-10">
+    <div className="px-4 py-8 sm:px-8 sm:py-10">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="eyebrow text-gold-600">Inventory</p>
@@ -101,7 +101,7 @@ export default function DashboardProductsPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search products, brand, SKU…"
-              className="w-72 rounded-full border border-indigo-950/15 bg-white py-2.5 pl-10 pr-4 text-sm text-indigo-950 outline-none focus:border-gold-500"
+              className="w-full rounded-full border border-indigo-950/15 bg-white py-2.5 pl-10 pr-4 text-sm text-indigo-950 outline-none focus:border-gold-500 sm:w-72"
             />
           </div>
           <button

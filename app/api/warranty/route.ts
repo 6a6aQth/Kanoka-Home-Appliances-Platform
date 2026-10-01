@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isCustomerGuard, requireCustomer } from "@/lib/auth/customer";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
 import { rateLimit } from "@/lib/rate-limit";
-import { WarrantyError, listWarrantyRegistrations, registerWarranty } from "@/lib/warranty";
+import { WarrantyError, listWarrantyRegistrations, registerWarranty, registerWarrantySelection } from "@/lib/warranty";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +47,16 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (Array.isArray(body.items) || body.wholeOrder === true) {
+      const registrations = await registerWarrantySelection(result.user.id, {
+        orderId: body.orderId,
+        deliveryDate: body.deliveryDate,
+        wholeOrder: body.wholeOrder,
+        items: body.items,
+      });
+      return NextResponse.json({ registrations }, { status: 201 });
+    }
+
     const registration = await registerWarranty(result.user.id, {
       orderId: body.orderId,
       serialNumber: body.serialNumber,

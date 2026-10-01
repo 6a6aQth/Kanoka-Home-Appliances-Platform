@@ -6,6 +6,8 @@ import BundleShowcase from "@/components/home/BundleShowcase";
 import DeliveryNetwork from "@/components/home/DeliveryNetwork";
 import Testimonials from "@/components/home/Testimonials";
 import BrandStrip from "@/components/home/BrandStrip";
+import Partners from "@/components/home/Partners";
+import { listBrands } from "@/lib/brands";
 import { listBundles, listCategories, listDeliveryStations, listProducts } from "@/lib/catalogue";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +19,9 @@ export default async function HomePage() {
     listBundles(),
     listDeliveryStations(),
   ]);
+  const partners = await listBrands()
+    .then((rows) => rows.flatMap((brand) => (brand.logoUrl ? [{ id: brand.id, name: brand.name, logoUrl: brand.logoUrl }] : [])))
+    .catch(() => []);
   const featured = products.filter((p) => p.featured);
   const newArrivals = products.filter((p) => p.newArrival);
 
@@ -29,6 +34,7 @@ export default async function HomePage() {
       <BundleShowcase bundles={bundles} products={products} />
       <DeliveryNetwork stations={stations} />
       <Testimonials />
+      <Partners brands={partners} />
       <BrandStrip />
     </>
   );

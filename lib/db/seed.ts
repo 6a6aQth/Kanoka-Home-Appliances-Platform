@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { config } from "dotenv";
 import { eq } from "drizzle-orm";
-import { bundleItems, bundles, categories, deliveryStations, products } from "./schema";
+import { CATALOGUE_BRANDS } from "../catalogue-brands";
+import { brands, bundleItems, bundles, categories, deliveryStations, products } from "./schema";
 import { categories as categorySeed, bundles as bundleSeed, deliveryStations as stationSeed, products as productSeed } from "../data";
 import { deriveStockStatus } from "../stock";
 import { createScriptClient } from "./script-client";
@@ -50,6 +51,10 @@ async function seed() {
   }
 
   const categoryIdByName = new Map(categoryRows.map((c) => [c.name, c.id]));
+
+  for (const name of CATALOGUE_BRANDS) {
+    await db.insert(brands).values({ name }).onConflictDoNothing({ target: brands.name });
+  }
 
   const productRows = productSeed.map((p) => {
     const categoryId = categoryIdByName.get(p.category);

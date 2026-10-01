@@ -12,6 +12,7 @@ import { getProductById, listBundles } from "@/lib/catalogue";
 import { BUNDLE_ICONS, PRODUCT_ICONS } from "@/lib/catalogue-icons";
 import { isDistrict } from "@/lib/districts";
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/pg-error";
+import { canonicalBrandName } from "@/lib/brands";
 import { slugify } from "@/lib/slugify";
 import { deriveStockStatus } from "@/lib/stock";
 import { isUuid } from "@/lib/uuid";
@@ -64,6 +65,14 @@ function requireStr(body: Record<string, unknown>, camel: string, snake?: string
   return value;
 }
 
+async function requireBrand(name: string): Promise<string> {
+  const canonical = await canonicalBrandName(name);
+  if (!canonical) {
+    throw new CatalogueError("Choose a brand from the list. Add a new brand on the Categories page first.", 400);
+  }
+  return canonical;
+}
+
 function parseSpecs(raw: unknown): SpecEntry[] {
   if (raw == null) return [];
   if (!Array.isArray(raw)) throw new CatalogueError("specs must be an array", 400);
@@ -75,6 +84,39 @@ function parseSpecs(raw: unknown): SpecEntry[] {
     }
     return { label: rec.label.trim(), value: rec.value.trim() };
   }).filter((s) => s.label && s.value);
+}
+
+const MAX_PRODUCT_IMAGES = 5;
+
+function parseImageUrls(raw: unknown): string[] | undefined {
+  if (raw == null) return undefined;
+  if (!Array.isArray(raw)) throw new CatalogueError("imageUrls must be an array", 400);
+  if (raw.length > MAX_PRODUCT_IMAGES) {
+    throw new CatalogueError(`A product can have at most ${MAX_PRODUCT_IMAGES} images`, 400);
+  }
+  return raw.map((entry, i) => {
+    if (typeof entry !== "string") throw new CatalogueError(`imageUrls[${i}] must be an https URL`, 400);
+    const trimmed = entry.trim();
+    if (!trimmed) throw new CatalogueError(`imageUrls[${i}] must be an https URL`, 400);
+    let url: URL;
+    try {
+      url = new URL(trimmed);
+    } catch {
+      throw new CatalogueError(`imageUrls[${i}] must be an https URL`, 400);
+    }
+    if (url.protocol !== "https:") throw new CatalogueError(`imageUrls[${i}] must be an https URL`, 400);
+    return url.toString();
+  });
+}
+
+function coverAndGallery(imageUrl: string | null, imageUrls: string[] | undefined, fallback: string[] = []) {
+  const base = (imageUrls ?? fallback).slice(0, MAX_PRODUCT_IMAGES);
+  const withCover = imageUrl && !base.includes(imageUrl) ? [imageUrl, ...base] : base;
+  const gallery = (imageUrl ? [imageUrl, ...withCover.filter((url) => url !== imageUrl)] : withCover).slice(
+    0,
+    MAX_PRODUCT_IMAGES
+  );
+  return { imageUrl: gallery[0] ?? null, imageUrls: gallery };
 }
 
 function parseHighlights(raw: unknown): string[] {
@@ -126,7 +168,7 @@ export async function createProduct(body: unknown): Promise<Product> {
   const sku = requireStr(rec, "sku");
   const slug = str(rec, "slug") ?? slugify(name);
   if (!slug) throw new CatalogueError("slug is required", 400);
-  const brand = requireStr(rec, "brand");
+  const brand = await requireBrand(requireStr(rec, "brand"));
   const categoryId = requireStr(rec, "categoryId", "category_id");
   if (!isUuid(categoryId)) throw new CatalogueError("categoryId must be a UUID", 400);
   const price = int(rec, "price", "price_mwk");
@@ -143,6 +185,7 @@ export async function createProduct(body: unknown): Promise<Product> {
   const featured = bool(rec, "featured") ?? false;
   const newArrival = bool(rec, "newArrival", "new_arrival") ?? false;
   const imageUrl = str(rec, "imageUrl", "image_url") ?? null;
+  const images = coverAndGallery(imageUrl, parseImageUrls(rec.imageUrls ?? rec.image_urls));
   const specs = parseSpecs(rec.specs);
   const highlights = parseHighlights(rec.highlights);
 
@@ -172,7 +215,8 @@ export async function createProduct(body: unknown): Promise<Product> {
         icon,
         featured,
         newArrival,
-        imageUrl,
+        imageUrl: images.imageUrl,
+        imageUrls: images.imageUrls,
       })
       .returning({ id: products.id });
 
@@ -193,7 +237,7 @@ export async function patchProduct(id: string, body: unknown): Promise<Product> 
   const name = str(rec, "name") ?? existing.name;
   const sku = str(rec, "sku") ?? existing.sku;
   const slug = str(rec, "slug") ?? existing.slug;
-  const brand = str(rec, "brand") ?? existing.brand;
+  const brand = await requireBrand(str(rec, "brand") ?? existing.brand);
   const categoryId = str(rec, "categoryId", "category_id") ?? existing.categoryId;
   if (!isUuid(categoryId)) throw new CatalogueError("categoryId must be a UUID", 400);
   const price = int(rec, "price", "price_mwk") ?? existing.priceMwk;
@@ -217,6 +261,8 @@ export async function patchProduct(id: string, body: unknown): Promise<Product> 
   if ("imageUrl" in rec || "image_url" in rec) {
     imageUrl = str(rec, "imageUrl", "image_url") ?? null;
   }
+  const parsedGallery = "imageUrls" in rec || "image_urls" in rec ? parseImageUrls(rec.imageUrls ?? rec.image_urls) : undefined;
+  const images = coverAndGallery(imageUrl, parsedGallery, existing.imageUrls ?? []);
   const specs = "specs" in rec ? parseSpecs(rec.specs) : existing.specs;
   const highlights = "highlights" in rec ? parseHighlights(rec.highlights) : existing.highlights;
 
@@ -246,7 +292,8 @@ export async function patchProduct(id: string, body: unknown): Promise<Product> 
         icon,
         featured,
         newArrival,
-        imageUrl,
+        imageUrl: images.imageUrl,
+        imageUrls: images.imageUrls,
       })
       .where(eq(products.id, id));
   } catch (err) {

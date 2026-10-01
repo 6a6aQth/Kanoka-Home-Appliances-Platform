@@ -11,6 +11,7 @@ type AdminWarrantyRow = {
   deliveryDate: string;
   registeredAt: string;
   orderStatus: OrderStatus;
+  product: { id: string; name: string } | null;
   customer: { name: string; email: string };
 };
 
@@ -45,7 +46,7 @@ export default function DashboardWarrantyPage() {
   }, []);
 
   return (
-    <div className="px-8 py-10">
+    <div className="px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-gold-600">After-sales</p>
       <h1 className="mt-3 font-display text-3xl text-indigo-950">Warranty registrations</h1>
       <p className="mt-1 text-sm text-indigo-950/50">
@@ -60,6 +61,7 @@ export default function DashboardWarrantyPage() {
               <th className="px-6 py-4 font-medium">Registered</th>
               <th className="px-6 py-4 font-medium">Customer</th>
               <th className="px-6 py-4 font-medium">Order</th>
+              <th className="px-6 py-4 font-medium">Product</th>
               <th className="px-6 py-4 font-medium">Serial</th>
               <th className="px-6 py-4 font-medium">Delivery date</th>
               <th className="px-6 py-4 font-medium">Order status</th>
@@ -68,7 +70,7 @@ export default function DashboardWarrantyPage() {
           <tbody>
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-6 py-12 text-center text-indigo-950/50">
+                <td colSpan={7} className="px-6 py-12 text-center text-indigo-950/50">
                   No warranty registrations yet.
                 </td>
               </tr>
@@ -83,6 +85,7 @@ export default function DashboardWarrantyPage() {
                   <p className="text-xs text-indigo-950/40">{row.customer.email}</p>
                 </td>
                 <td className="px-6 py-4 font-mono text-xs text-indigo-950">{row.orderId.slice(0, 8)}…</td>
+                <td className="px-6 py-4 text-indigo-950">{row.product?.name ?? "—"}</td>
                 <td className="px-6 py-4 font-mono text-xs text-indigo-950">{row.serialNumber}</td>
                 <td className="px-6 py-4 text-indigo-950/60">{row.deliveryDate}</td>
                 <td className="px-6 py-4">

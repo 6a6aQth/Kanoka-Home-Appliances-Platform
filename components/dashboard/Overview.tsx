@@ -11,7 +11,7 @@ export default function DashboardOverview() {
   const totalUnits = products.reduce((sum, p) => sum + p.stockCount, 0);
 
   return (
-    <div className="px-8 py-10">
+    <div className="px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-gold-600">Dashboard</p>
       <h1 className="mt-3 font-display text-3xl text-indigo-950">Good Evening, Gift Saka</h1>
       <p className="mt-1 text-sm text-indigo-950/50">Here's what's happening across all five districts today.</p>

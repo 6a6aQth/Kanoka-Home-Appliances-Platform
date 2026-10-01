@@ -5,9 +5,36 @@ import { usePathname, useRouter } from "next/navigation";
 import { ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
-import { POST_DEPOSIT_STAGES, ORDER_STATUS_LABEL, type OrderStatus, type OrderSummary } from "@/lib/order-types";
+import { POST_DEPOSIT_STAGES, ORDER_STATUS_LABEL, type OrderDetail, type OrderStatus, type OrderSummary } from "@/lib/order-types";
 
 const ELIGIBLE: OrderStatus[] = [...POST_DEPOSIT_STAGES];
+
+type UnitRow = {
+  key: string;
+  productId: string;
+  name: string;
+  unitLabel: string | null;
+  serial: string;
+  selected: boolean;
+};
+
+function unitsFromOrder(detail: OrderDetail): UnitRow[] {
+  const units: UnitRow[] = [];
+  for (const line of detail.lines) {
+    const qty = Math.max(1, line.quantity);
+    for (let index = 0; index < qty; index += 1) {
+      units.push({
+        key: `${line.productId}-${index}`,
+        productId: line.productId,
+        name: line.name,
+        unitLabel: qty > 1 ? `${index + 1} of ${qty}` : null,
+        serial: "",
+        selected: false,
+      });
+    }
+  }
+  return units;
+}
 
 export default function WarrantyPage() {
   const router = useRouter();
@@ -17,11 +44,12 @@ export default function WarrantyPage() {
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [orderId, setOrderId] = useState("");
-  const [serialNumber, setSerialNumber] = useState("");
+  const [units, setUnits] = useState<UnitRow[]>([]);
+  const [loadingOrder, setLoadingOrder] = useState(false);
   const [deliveryDate, setDeliveryDate] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
+  const [registeredCount, setRegisteredCount] = useState(0);
 
   useEffect(() => {
     if (isPending) return;
@@ -54,21 +82,63 @@ export default function WarrantyPage() {
 
   const eligible = orders.filter((o) => ELIGIBLE.includes(o.status));
 
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const onOrderChange = async (nextId: string) => {
+    setOrderId(nextId);
+    setUnits([]);
     setSubmitError(null);
+    if (!nextId) return;
+    setLoadingOrder(true);
+    try {
+      const res = await fetch(`/api/orders/${nextId}`);
+      const body = (await res.json().catch(() => null)) as (OrderDetail & { error?: string }) | null;
+      if (!res.ok || !body || !Array.isArray(body.lines)) {
+        throw new Error(body?.error ?? "Could not load products on this order");
+      }
+      setUnits(unitsFromOrder(body));
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Could not load products on this order");
+    } finally {
+      setLoadingOrder(false);
+    }
+  };
+
+  const submit = async (wholeOrder: boolean) => {
+    setSubmitError(null);
+    const chosen = wholeOrder ? units : units.filter((unit) => unit.selected);
+    if (chosen.length === 0) {
+      setSubmitError(wholeOrder ? "This order has no products to register." : "Select at least one product.");
+      return;
+    }
+    if (chosen.some((unit) => !unit.serial.trim())) {
+      setSubmitError(
+        wholeOrder
+          ? "Enter a serial number for every appliance on this order."
+          : "Enter a serial number for each selected product."
+      );
+      return;
+    }
+    if (!deliveryDate) {
+      setSubmitError("Delivery date is required.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/warranty", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId, serialNumber, deliveryDate }),
+        body: JSON.stringify({
+          orderId,
+          deliveryDate,
+          wholeOrder,
+          items: chosen.map((unit) => ({ productId: unit.productId, serialNumber: unit.serial })),
+        }),
       });
-      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      const body = (await res.json().catch(() => null)) as { registrations?: unknown[]; error?: string } | null;
       if (!res.ok) {
         throw new Error(body?.error ?? "Could not register warranty");
       }
-      setSubmitted(true);
+      setRegisteredCount(body?.registrations?.length ?? chosen.length);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Could not register warranty");
     } finally {
@@ -91,22 +161,30 @@ export default function WarrantyPage() {
         <p className="mt-6 eyebrow text-gold-600">Warranty</p>
         <h1 className="mt-3 font-display text-4xl text-indigo-950">Register your appliance</h1>
         <p className="mt-4 text-indigo-950/60">
-          Every Kanoka appliance is covered by a 6 day warranty from date of delivery. Register below after your
-          order is paid so we can match the serial to your purchase.
+          An order can include more than one appliance. Choose the order, then register the products you want covered,
+          or register every product on that order.
         </p>
       </div>
 
-      {submitted ? (
+      {registeredCount > 0 ? (
         <div className="mt-12 flex flex-col items-center rounded-3xl bg-moss/10 px-8 py-16 text-center">
           <CheckCircle2 className="h-10 w-10 text-moss" />
           <h2 className="mt-5 font-display text-2xl text-indigo-950">Warranty registered</h2>
           <p className="mt-2 max-w-sm text-sm text-indigo-950/60">
-            This registration is saved on your account. We have not sent an email confirmation yet — keep your order
-            id and serial number for any claim.
+            {registeredCount === 1
+              ? "One appliance is saved on your account."
+              : `${registeredCount} appliances are saved on your account.`}{" "}
+            We have not sent an email confirmation yet — keep your order id and serial numbers for any claim.
           </p>
         </div>
       ) : (
-        <form onSubmit={(e) => void onSubmit(e)} className="mt-14 space-y-6 rounded-3xl bg-stone-150 p-8">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit(false);
+          }}
+          className="mt-14 space-y-6 rounded-3xl bg-stone-150 p-8"
+        >
           {loadError && <p className="text-sm text-rust">{loadError}</p>}
           {submitError && <p className="text-sm text-rust">{submitError}</p>}
 
@@ -121,7 +199,7 @@ export default function WarrantyPage() {
               id="warranty-order"
               required
               value={orderId}
-              onChange={(e) => setOrderId(e.target.value)}
+              onChange={(e) => void onOrderChange(e.target.value)}
               className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm outline-none focus:border-gold-500"
             >
               <option value="">Select a paid order</option>
@@ -139,48 +217,84 @@ export default function WarrantyPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="warranty-serial"
-                className="mb-2 block text-xs font-medium uppercase tracking-wideish text-indigo-950/50"
-              >
-                Serial number
-              </label>
-              <input
-                id="warranty-serial"
-                required
-                value={serialNumber}
-                onChange={(e) => setSerialNumber(e.target.value)}
-                placeholder="e.g. KN-2026-XXXXX"
-                className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm outline-none focus:border-gold-500"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="warranty-delivery"
-                className="mb-2 block text-xs font-medium uppercase tracking-wideish text-indigo-950/50"
-              >
-                Delivery date
-              </label>
-              <input
-                id="warranty-delivery"
-                required
-                type="date"
-                value={deliveryDate}
-                onChange={(e) => setDeliveryDate(e.target.value)}
-                className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm outline-none focus:border-gold-500"
-              />
-            </div>
+          {loadingOrder && <p className="text-sm text-indigo-950/50">Loading products on this order…</p>}
+
+          {orderId && !loadingOrder && units.length > 0 && (
+            <fieldset className="space-y-3">
+              <legend className="mb-2 text-xs font-medium uppercase tracking-wideish text-indigo-950/50">
+                Products on this order
+              </legend>
+              {units.map((unit) => (
+                <label
+                  key={unit.key}
+                  className="flex flex-col gap-3 rounded-2xl border border-indigo-950/10 bg-ivory p-4 sm:flex-row sm:items-center"
+                >
+                  <span className="flex min-w-0 flex-1 items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={unit.selected}
+                      onChange={(e) =>
+                        setUnits((prev) =>
+                          prev.map((row) => (row.key === unit.key ? { ...row, selected: e.target.checked } : row))
+                        )
+                      }
+                      className="mt-1"
+                    />
+                    <span>
+                      <span className="block text-sm text-indigo-950">{unit.name}</span>
+                      {unit.unitLabel && <span className="block text-xs text-indigo-950/45">{unit.unitLabel}</span>}
+                    </span>
+                  </span>
+                  <input
+                    value={unit.serial}
+                    onChange={(e) =>
+                      setUnits((prev) =>
+                        prev.map((row) => (row.key === unit.key ? { ...row, serial: e.target.value } : row))
+                      )
+                    }
+                    placeholder="Serial number"
+                    aria-label={`Serial number for ${unit.name}${unit.unitLabel ? `, ${unit.unitLabel}` : ""}`}
+                    className="w-full rounded-xl border border-indigo-950/15 bg-white px-3 py-2.5 font-mono text-sm outline-none focus:border-gold-500 sm:max-w-xs"
+                  />
+                </label>
+              ))}
+            </fieldset>
+          )}
+
+          <div>
+            <label
+              htmlFor="warranty-delivery"
+              className="mb-2 block text-xs font-medium uppercase tracking-wideish text-indigo-950/50"
+            >
+              Delivery date
+            </label>
+            <input
+              id="warranty-delivery"
+              required
+              type="date"
+              value={deliveryDate}
+              onChange={(e) => setDeliveryDate(e.target.value)}
+              className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm outline-none focus:border-gold-500"
+            />
           </div>
 
-          <button
-            type="submit"
-            disabled={submitting || eligible.length === 0}
-            className="w-full rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory transition hover:bg-indigo-900 disabled:opacity-60"
-          >
-            {submitting ? "Registering…" : "Register warranty"}
-          </button>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <button
+              type="submit"
+              disabled={submitting || eligible.length === 0 || units.length === 0}
+              className="w-full rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory transition hover:bg-indigo-900 disabled:opacity-60"
+            >
+              {submitting ? "Registering…" : "Register selected products"}
+            </button>
+            <button
+              type="button"
+              disabled={submitting || eligible.length === 0 || units.length === 0}
+              onClick={() => void submit(true)}
+              className="w-full rounded-full border border-indigo-950/20 py-4 text-sm font-medium tracking-wide text-indigo-950 transition hover:bg-ivory disabled:opacity-60"
+            >
+              Register whole order
+            </button>
+          </div>
         </form>
       )}
     </div>

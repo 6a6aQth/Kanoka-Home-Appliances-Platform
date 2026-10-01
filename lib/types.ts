@@ -46,8 +46,10 @@ export interface Product {
   reviews: Review[];
   featured?: boolean;
   newArrival?: boolean;
-  /** Admin-uploaded Vercel Blob URL, or unset to use the static name map. */
+  /** Admin-uploaded Vercel Blob URL, or unset to use the static name map. First of imageUrls. */
   imageUrl?: string;
+  /** Up to five Blob URLs. The first is the cover. */
+  imageUrls?: string[];
   categoryId?: string;
 }
 

@@ -1,16 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { FileUpload } from "@/components/ui/file-upload";
 
 type CategoryRow = { id: string; name: string; slug: string };
+type BrandRow = { id: string; name: string; logoUrl: string | null };
+type DialogState =
+  | { kind: "brand"; mode: "create" }
+  | { kind: "brand"; mode: "edit"; brand: BrandRow }
+  | { kind: "category"; mode: "create" }
+  | { kind: "category"; mode: "edit"; category: CategoryRow };
 
 const fieldClass =
-  "w-full rounded-xl border border-indigo-950/15 bg-white px-3 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500";
+  "w-full rounded-full border border-indigo-950/10 bg-ivory px-4 py-2.5 text-sm text-indigo-950 outline-none transition placeholder:text-indigo-950/30 focus:border-gold-500";
 
 export default function DashboardCategoriesPage() {
   const [rows, setRows] = useState<CategoryRow[]>([]);
-  const [name, setName] = useState("");
-  const [editing, setEditing] = useState<CategoryRow | null>(null);
+  const [brands, setBrands] = useState<BrandRow[]>([]);
+  const [brandQuery, setBrandQuery] = useState("");
+  const [categoryQuery, setCategoryQuery] = useState("");
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [brandFiles, setBrandFiles] = useState<File[]>([]);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  savingRef.current = saving;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -23,11 +38,20 @@ export default function DashboardCategoriesPage() {
     setRows(body);
   }, []);
 
+  const loadBrands = useCallback(async () => {
+    const res = await fetch("/api/brands");
+    const body = (await res.json().catch(() => null)) as BrandRow[] | { error?: string } | null;
+    if (!res.ok || !Array.isArray(body)) {
+      throw new Error(!Array.isArray(body) ? body?.error ?? "Could not load brands" : "Could not load brands");
+    }
+    setBrands(body);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        await load();
+        await Promise.all([load(), loadBrands()]);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Could not load categories");
       } finally {
@@ -37,27 +61,99 @@ export default function DashboardCategoriesPage() {
     return () => {
       cancelled = true;
     };
-  }, [load]);
+  }, [load, loadBrands]);
 
-  const save = async () => {
+  const openBrandDialog = (brand?: BrandRow) => {
     setError(null);
-    const payload = { name: editing ? editing.name : name };
-    const res = await fetch(editing ? `/api/categories/${editing.id}` : "/api/categories", {
+    setDraftName(brand?.name ?? "");
+    setBrandFiles([]);
+    setDialog(brand ? { kind: "brand", mode: "edit", brand } : { kind: "brand", mode: "create" });
+  };
+
+  const openCategoryDialog = (category?: CategoryRow) => {
+    setError(null);
+    setDraftName(category?.name ?? "");
+    setDialog(category ? { kind: "category", mode: "edit", category } : { kind: "category", mode: "create" });
+  };
+
+  const closeDialog = useCallback(() => {
+    if (savingRef.current) return;
+    setDialog(null);
+    setDraftName("");
+    setBrandFiles([]);
+  }, []);
+
+  const uploadLogo = async (file: File) => {
+    const data = new FormData();
+    data.set("file", file);
+    const res = await fetch("/api/upload", { method: "POST", body: data });
+    const body = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+    if (!res.ok || !body?.url) throw new Error(body?.error ?? "Could not upload logo");
+    return body.url;
+  };
+
+  const saveBrand = async () => {
+    if (!dialog || dialog.kind !== "brand") return;
+    setSaving(true);
+    setError(null);
+    try {
+      const payload: { name: string; logoUrl?: string } = { name: draftName };
+      if (brandFiles[0]) payload.logoUrl = await uploadLogo(brandFiles[0]);
+      const editing = dialog.mode === "edit";
+      const res = await fetch(editing ? `/api/brands/${dialog.brand.id}` : "/api/brands", {
+        method: editing ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setError(body?.error ?? "Could not save brand");
+        return;
+      }
+      setDialog(null);
+      setDraftName("");
+      setBrandFiles([]);
+      await loadBrands();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save brand");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveCategory = async () => {
+    if (!dialog || dialog.kind !== "category") return;
+    setSaving(true);
+    setError(null);
+    const editing = dialog.mode === "edit";
+    const res = await fetch(editing ? `/api/categories/${dialog.category.id}` : "/api/categories", {
       method: editing ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ name: draftName }),
     });
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    setSaving(false);
     if (!res.ok) {
       setError(body?.error ?? "Could not save category");
       return;
     }
-    setName("");
-    setEditing(null);
+    setDialog(null);
+    setDraftName("");
     await load();
   };
 
-  const remove = async (id: string) => {
+  const removeBrand = async (id: string) => {
+    setError(null);
+    const res = await fetch(`/api/brands/${id}`, { method: "DELETE" });
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (!res.ok) {
+      setError(body?.error ?? "Could not delete brand");
+      return;
+    }
+    await loadBrands();
+  };
+
+  const removeCategory = async (id: string) => {
     setError(null);
     const res = await fetch(`/api/categories/${id}`, { method: "DELETE" });
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -68,52 +164,333 @@ export default function DashboardCategoriesPage() {
     await load();
   };
 
+  const visibleBrands = brands.filter((brand) =>
+    brand.name.toLowerCase().includes(brandQuery.trim().toLowerCase())
+  );
+  const visibleCategories = rows.filter((category) =>
+    category.name.toLowerCase().includes(categoryQuery.trim().toLowerCase())
+  );
+
   return (
-    <div className="px-8 py-10">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="eyebrow text-gold-600">Catalogue</p>
-          <h1 className="mt-3 font-display text-3xl text-indigo-950">Categories</h1>
-          <p className="mt-1 text-sm text-indigo-950/50">{loading ? "Loading…" : `${rows.length} categories`}</p>
-        </div>
-      </div>
-      {error && <p className="mt-4 text-sm text-rust">{error}</p>}
+    <div className="px-4 py-8 sm:px-8 sm:py-12">
+      <h1 className="font-display text-4xl tracking-tight text-indigo-950">Categories & brands</h1>
+      {error && !dialog && <p className="mt-6 text-sm text-rust">{error}</p>}
 
-      <div className="mt-8 max-w-xl space-y-3 rounded-2xl border border-indigo-950/10 bg-white p-6">
-        <p className="text-sm font-medium text-indigo-950">{editing ? "Edit category" : "New category"}</p>
-        <input
-          className={fieldClass}
-          placeholder="Name"
-          value={editing ? editing.name : name}
-          onChange={(e) => (editing ? setEditing({ ...editing, name: e.target.value }) : setName(e.target.value))}
-        />
-        <div className="flex gap-3">
-          <button type="button" onClick={() => void save()} className="rounded-full bg-indigo-950 px-4 py-2 text-sm text-ivory">
-            Save
-          </button>
-          {editing && (
-            <button type="button" onClick={() => setEditing(null)} className="text-sm text-indigo-950/50">
-              Cancel
-            </button>
-          )}
+      <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
+        <div className="flex flex-col gap-3 border-b border-indigo-950/10 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <h2 className="font-display text-2xl text-indigo-950">Brands</h2>
+          <div className="flex items-center gap-3">
+            <input
+              value={brandQuery}
+              onChange={(e) => setBrandQuery(e.target.value)}
+              placeholder="Find a brand"
+              aria-label="Find a brand"
+              className="w-40 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500 sm:w-52"
+            />
+            <PlusButton label="Add brand" onClick={() => openBrandDialog()} />
+          </div>
         </div>
-      </div>
+        <PillGrid
+          loading={loading}
+          count={visibleBrands.length}
+          empty="No brands yet."
+          noMatch={brands.length > 0 && visibleBrands.length === 0}
+          noMatchCopy="No brand matches that search."
+        >
+          {visibleBrands.map((brand) => (
+            <li
+              key={brand.id}
+              className="flex min-w-0 items-center gap-2 rounded-xl border border-indigo-950/10 px-2.5 py-2"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ivory">
+                {brand.logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={brand.logoUrl} alt="" className="h-4 w-4 object-contain" />
+                ) : (
+                  <span className="font-display text-[0.7rem] text-gold-700">{brand.name.slice(0, 1)}</span>
+                )}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm text-indigo-950">{brand.name}</span>
+              <PillActions
+                label={brand.name}
+                onEdit={() => openBrandDialog(brand)}
+                onDelete={() => void removeBrand(brand.id)}
+              />
+            </li>
+          ))}
+        </PillGrid>
+      </section>
 
-      <div className="mt-8 overflow-hidden rounded-2xl border border-indigo-950/10 bg-white">
-        {rows.map((c) => (
-          <div key={c.id} className="flex items-center justify-between border-b border-indigo-950/5 px-6 py-4 last:border-0">
-            <p className="text-indigo-950">{c.name}</p>
-            <div className="flex gap-4 text-sm">
-              <button type="button" className="text-gold-700" onClick={() => setEditing(c)}>
-                Edit
+      <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
+        <div className="flex flex-col gap-3 border-b border-indigo-950/10 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <h2 className="font-display text-2xl text-indigo-950">Categories</h2>
+          <div className="flex items-center gap-3">
+            <input
+              value={categoryQuery}
+              onChange={(e) => setCategoryQuery(e.target.value)}
+              placeholder="Find a category"
+              aria-label="Find a category"
+              className="w-40 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500 sm:w-52"
+            />
+            <PlusButton label="Add category" onClick={() => openCategoryDialog()} />
+          </div>
+        </div>
+        <PillGrid
+          loading={loading}
+          count={visibleCategories.length}
+          empty="No categories yet."
+          noMatch={rows.length > 0 && visibleCategories.length === 0}
+          noMatchCopy="No category matches that search."
+        >
+          {visibleCategories.map((category) => (
+            <li
+              key={category.id}
+              className="flex min-w-0 items-center gap-2 rounded-xl border border-indigo-950/10 px-2.5 py-2"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ivory font-display text-[0.7rem] text-gold-700">
+                {category.name.slice(0, 1)}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm text-indigo-950">{category.name}</span>
+              <PillActions
+                label={category.name}
+                onEdit={() => openCategoryDialog(category)}
+                onDelete={() => void removeCategory(category.id)}
+              />
+            </li>
+          ))}
+        </PillGrid>
+      </section>
+
+      {dialog && (
+        <EditorDialog
+          title={
+            dialog.kind === "brand"
+              ? dialog.mode === "edit"
+                ? "Edit brand"
+                : "New brand"
+              : dialog.mode === "edit"
+                ? "Edit category"
+                : "New category"
+          }
+          onClose={closeDialog}
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (dialog.kind === "brand") void saveBrand();
+              else void saveCategory();
+            }}
+          >
+            <input
+              className={fieldClass}
+              placeholder={dialog.kind === "brand" ? "Brand name" : "Category name"}
+              aria-label={dialog.kind === "brand" ? "Brand name" : "Category name"}
+              value={draftName}
+              onChange={(e) => setDraftName(e.target.value)}
+              autoFocus
+            />
+            {dialog.kind === "brand" && (
+              <div className="space-y-3">
+                {dialog.mode === "edit" && dialog.brand.logoUrl && (
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-ivory">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={dialog.brand.logoUrl} alt="" className="h-6 w-6 object-contain" />
+                    </span>
+                    <p className="text-xs text-indigo-950/45">Current logo. Add a file below to replace it.</p>
+                  </div>
+                )}
+                <div className="max-w-xs overflow-hidden rounded-2xl border border-dashed border-indigo-950/15 bg-ivory">
+                  <FileUpload key={`${dialog.mode}-${dialog.mode === "edit" ? dialog.brand.id : "new"}`} maxFiles={1} onChange={setBrandFiles} />
+                </div>
+              </div>
+            )}
+            {error && <p className="text-sm text-rust">{error}</p>}
+            <div className="flex items-center justify-center gap-4 pt-1">
+              <button
+                type="submit"
+                disabled={saving}
+                className="rounded-full bg-indigo-950 px-5 py-2.5 text-sm tracking-wide text-ivory disabled:opacity-50"
+              >
+                {saving ? "Saving…" : "Save"}
               </button>
-              <button type="button" className="text-rust" onClick={() => void remove(c.id)}>
-                Delete
+              <button type="button" onClick={closeDialog} className="text-sm text-indigo-950/45" disabled={saving}>
+                Cancel
               </button>
             </div>
-          </div>
-        ))}
-      </div>
+          </form>
+        </EditorDialog>
+      )}
     </div>
+  );
+}
+
+function PlusButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-950 text-ivory"
+    >
+      <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden>
+        <path d="M8 2.5v11M2.5 8h11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    </button>
+  );
+}
+
+function PillGrid({
+  loading,
+  count,
+  empty,
+  noMatch,
+  noMatchCopy,
+  children,
+}: {
+  loading: boolean;
+  count: number;
+  empty: string;
+  noMatch: boolean;
+  noMatchCopy: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="max-h-72 overflow-y-auto px-6 py-4 sm:px-8">
+      {!loading && count === 0 && !noMatch && <p className="py-8 text-sm text-indigo-950/45">{empty}</p>}
+      {noMatch && <p className="py-8 text-sm text-indigo-950/45">{noMatchCopy}</p>}
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{children}</ul>
+    </div>
+  );
+}
+
+function PillActions({ label, onEdit, onDelete }: { label: string; onEdit: () => void; onDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    if (!open || !buttonRef.current) {
+      setCoords(null);
+      return;
+    }
+    const place = () => {
+      const rect = buttonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const menuWidth = 144;
+      const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+      setCoords({ top: rect.bottom + 6, left });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (buttonRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={`${label} actions`}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-indigo-950/45 hover:bg-ivory hover:text-indigo-950"
+      >
+        <span className="flex flex-col items-center gap-[3px]" aria-hidden>
+          <span className="h-[3px] w-[3px] rounded-full bg-current" />
+          <span className="h-[3px] w-[3px] rounded-full bg-current" />
+          <span className="h-[3px] w-[3px] rounded-full bg-current" />
+        </span>
+      </button>
+      {open &&
+        coords &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ top: coords.top, left: coords.left }}
+            className="fixed z-50 w-36 overflow-hidden rounded-2xl border border-indigo-950/10 bg-white py-1 shadow-lg"
+          >
+            <button
+              role="menuitem"
+              type="button"
+              className="block w-full px-4 py-2 text-left text-sm text-indigo-950 hover:bg-ivory"
+              onClick={() => {
+                setOpen(false);
+                onEdit();
+              }}
+            >
+              Edit
+            </button>
+            <button
+              role="menuitem"
+              type="button"
+              className="block w-full px-4 py-2 text-left text-sm text-rust hover:bg-ivory"
+              onClick={() => {
+                setOpen(false);
+                onDelete();
+              }}
+            >
+              Delete
+            </button>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
+function EditorDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+      <button type="button" aria-label="Close dialog" className="absolute inset-0 bg-indigo-950/40" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl border border-indigo-950/10 bg-white p-6 shadow-xl"
+      >
+        <h3 className="font-display text-2xl text-indigo-950">{title}</h3>
+        <div className="mt-5">{children}</div>
+      </div>
+    </div>,
+    document.body
   );
 }

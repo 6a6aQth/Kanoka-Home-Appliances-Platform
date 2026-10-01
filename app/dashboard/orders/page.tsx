@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { formatMWK } from "@/lib/format";
 import {
   CANONICAL_STAGES,
@@ -11,6 +12,53 @@ import {
   type OrderSummary,
 } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+
+function StagePicker({ value, onChange }: { value: CanonicalStage; onChange: (stage: CanonicalStage) => void }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="relative mt-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        onClick={() => setOpen((current) => !current)}
+        className="flex w-full items-center justify-between gap-3 rounded-full border border-indigo-950/10 bg-white px-4 py-2.5 text-left text-sm text-indigo-950"
+      >
+        <span className="truncate">{ORDER_STATUS_LABEL[value]}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-gold-600 transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open ? (
+          <ul
+          role="listbox"
+          className="mt-2 max-h-56 overflow-auto rounded-2xl border border-indigo-950/10 bg-white py-1"
+        >
+          {CANONICAL_STAGES.map((stage) => {
+            const active = stage === value;
+            return (
+              <li key={stage}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  className={`w-full px-4 py-2.5 text-left text-sm ${
+                    active ? "bg-indigo-950 text-ivory" : "text-indigo-950 hover:bg-white"
+                  }`}
+                  onClick={() => {
+                    onChange(stage);
+                    setOpen(false);
+                  }}
+                >
+                  {ORDER_STATUS_LABEL[stage]}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 export default function DashboardOrdersPage() {
   const [orders, setOrders] = useState<OrderSummary[]>([]);
@@ -89,8 +137,73 @@ export default function DashboardOrdersPage() {
     }
   };
 
+  const stageControls = (o: OrderSummary) => {
+    const next = nextFulfilmentStatus(o.status);
+    const selected = draftStage[o.id] ?? (o.status === "payment_failed" ? "deposit_paid" : o.status);
+    const dateValue = draftDate[o.id] ?? (o.estimatedReadyAt ? o.estimatedReadyAt.slice(0, 10) : "");
+    return (
+      <div className="flex min-w-0 flex-col gap-3 lg:min-w-64">
+        {next && next !== "ready_for_collection" && (
+          <button
+            type="button"
+            disabled={updatingId === o.id}
+            onClick={() => void save(o.id, { status: next })}
+            className="rounded-full bg-indigo-950 px-4 py-2.5 text-xs tracking-wide text-ivory transition hover:bg-indigo-900 disabled:opacity-60"
+          >
+            {updatingId === o.id ? "Updating…" : `Next: ${ORDER_STATUS_LABEL[next]}`}
+          </button>
+        )}
+        <div>
+          <p className="eyebrow text-gold-600">Stage</p>
+          <StagePicker
+            value={selected}
+            onChange={(stage) => setDraftStage((prev) => ({ ...prev, [o.id]: stage }))}
+          />
+        </div>
+        {(selected === "estimated_arrival" || showsArrivalEstimate(o.status)) && (
+          <label className="text-xs text-indigo-950/50">
+            Estimated ready
+            <input
+              type="date"
+              className="mt-1 w-full rounded-full border border-indigo-950/10 bg-white px-4 py-2 text-xs text-indigo-950"
+              value={dateValue}
+              onChange={(e) => setDraftDate((prev) => ({ ...prev, [o.id]: e.target.value }))}
+            />
+          </label>
+        )}
+        {(selected === "ready_for_collection" || next === "ready_for_collection") && (
+          <label className="text-xs text-indigo-950/50">
+            Pickup photo
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              className="mt-1 block w-full text-xs"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void uploadPhoto(o.id, file);
+              }}
+            />
+          </label>
+        )}
+        <button
+          type="button"
+          disabled={updatingId === o.id || (selected === "ready_for_collection" && o.status !== "ready_for_collection")}
+          onClick={() =>
+            void save(o.id, {
+              status: selected,
+              estimatedReadyAt: dateValue ? new Date(`${dateValue}T12:00:00`).toISOString() : undefined,
+            })
+          }
+          className="rounded-full border border-indigo-950/15 px-4 py-2.5 text-xs tracking-wide text-indigo-950 transition hover:border-gold-500 disabled:opacity-40"
+        >
+          {selected === "ready_for_collection" ? "Use the photo to set this stage" : "Apply stage"}
+        </button>
+      </div>
+    );
+  };
+
   return (
-    <div className="px-8 py-10">
+    <div className="px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-gold-600">Fulfilment</p>
       <h1 className="mt-3 font-display text-3xl text-indigo-950">Orders</h1>
       <p className="mt-1 max-w-2xl text-sm text-indigo-950/50">
@@ -99,7 +212,31 @@ export default function DashboardOrdersPage() {
       </p>
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
 
-      <div className="mt-8 overflow-x-auto rounded-2xl border border-indigo-950/10 bg-white">
+      <div className="mt-8 space-y-4 lg:hidden">
+        {!loading && orders.length === 0 && (
+          <p className="rounded-2xl border border-indigo-950/10 bg-white px-4 py-12 text-center text-sm text-indigo-950/50">
+            No orders yet. They appear here after checkout.
+          </p>
+        )}
+        {orders.map((o) => (
+          <article key={o.id} className="rounded-3xl border border-indigo-950/10 bg-white">
+            <div className="px-5 py-5">
+              <div className="flex items-start justify-between gap-3">
+                <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{o.id.slice(0, 8)}</p>
+                <OrderStatusBadge status={o.status} />
+              </div>
+              <h2 className="mt-3 font-display text-xl tracking-tight text-indigo-950">{o.customer?.name ?? "—"}</h2>
+              <p className="mt-1 text-xs text-indigo-950/40">{o.customer?.email}</p>
+              <p className="mt-4 text-xs uppercase tracking-[0.14em] text-indigo-950/45">{o.district}</p>
+              <p className="mt-2 font-mono text-xs text-indigo-950">{formatMWK(o.depositMwk)} deposit</p>
+              <p className="font-mono text-xs text-indigo-950/40">{formatMWK(o.balanceMwk)} balance</p>
+            </div>
+            <div className="border-t border-indigo-950/5 bg-ivory/70 px-5 py-5">{stageControls(o)}</div>
+          </article>
+        ))}
+      </div>
+
+      <div className="mt-8 hidden overflow-x-auto rounded-2xl border border-indigo-950/10 bg-white lg:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-indigo-950/10 text-left text-xs text-indigo-950/40">
@@ -119,13 +256,7 @@ export default function DashboardOrdersPage() {
                 </td>
               </tr>
             )}
-            {orders.map((o) => {
-              const next = nextFulfilmentStatus(o.status);
-              const selected = draftStage[o.id] ?? (o.status === "payment_failed" ? "deposit_paid" : o.status);
-              const dateValue =
-                draftDate[o.id] ??
-                (o.estimatedReadyAt ? o.estimatedReadyAt.slice(0, 10) : "");
-              return (
+            {orders.map((o) => (
                 <tr key={o.id} className="border-b border-indigo-950/5 align-top last:border-0">
                   <td className="px-6 py-4 font-mono text-xs text-indigo-950">{o.id.slice(0, 8)}…</td>
                   <td className="px-6 py-4 text-indigo-950">
@@ -145,80 +276,9 @@ export default function DashboardOrdersPage() {
                       </p>
                     )}
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="flex min-w-56 flex-col gap-2">
-                      {next && next !== "ready_for_collection" && (
-                        <button
-                          type="button"
-                          disabled={updatingId === o.id}
-                          onClick={() => void save(o.id, { status: next })}
-                          className="rounded-full bg-indigo-950 px-3 py-1.5 text-xs font-medium text-ivory disabled:opacity-60"
-                        >
-                          {updatingId === o.id ? "Updating…" : `Next: ${ORDER_STATUS_LABEL[next]}`}
-                        </button>
-                      )}
-                      <label className="text-xs text-indigo-950/50">
-                        Set stage
-                        <select
-                          className="mt-1 w-full rounded-lg border border-indigo-950/15 bg-ivory px-2 py-1.5 text-xs text-indigo-950"
-                          value={selected}
-                          onChange={(e) =>
-                            setDraftStage((prev) => ({ ...prev, [o.id]: e.target.value as CanonicalStage }))
-                          }
-                        >
-                          {CANONICAL_STAGES.map((stage) => (
-                            <option key={stage} value={stage}>
-                              {ORDER_STATUS_LABEL[stage]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {(selected === "estimated_arrival" || showsArrivalEstimate(o.status)) && (
-                        <label className="text-xs text-indigo-950/50">
-                          Estimated ready
-                          <input
-                            type="date"
-                            className="mt-1 w-full rounded-lg border border-indigo-950/15 bg-ivory px-2 py-1.5 text-xs text-indigo-950"
-                            value={dateValue}
-                            onChange={(e) => setDraftDate((prev) => ({ ...prev, [o.id]: e.target.value }))}
-                          />
-                        </label>
-                      )}
-                      {(selected === "ready_for_collection" || next === "ready_for_collection") && (
-                        <label className="text-xs text-indigo-950/50">
-                          Pickup photo
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp,image/gif"
-                            className="mt-1 block w-full text-xs"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) void uploadPhoto(o.id, file);
-                            }}
-                          />
-                        </label>
-                      )}
-                      <button
-                        type="button"
-                        disabled={
-                          updatingId === o.id ||
-                          (selected === "ready_for_collection" && o.status !== "ready_for_collection")
-                        }
-                        onClick={() =>
-                          void save(o.id, {
-                            status: selected,
-                            estimatedReadyAt: dateValue ? new Date(`${dateValue}T12:00:00`).toISOString() : undefined,
-                          })
-                        }
-                        className="rounded-full border border-indigo-950/20 px-3 py-1.5 text-xs font-medium text-indigo-950 disabled:opacity-40"
-                      >
-                        {selected === "ready_for_collection" ? "Use the photo to set this stage" : "Apply stage"}
-                      </button>
-                    </div>
-                  </td>
+                  <td className="px-6 py-4">{stageControls(o)}</td>
                 </tr>
-              );
-            })}
+            ))}
           </tbody>
         </table>
       </div>

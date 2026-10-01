@@ -68,7 +68,8 @@ function mapProduct(
     reviews: nestedReviews,
     featured: row.featured,
     newArrival: row.newArrival,
-    imageUrl: row.imageUrl ?? undefined,
+    imageUrl: row.imageUrl ?? row.imageUrls?.[0] ?? undefined,
+    imageUrls: row.imageUrls?.length ? row.imageUrls : row.imageUrl ? [row.imageUrl] : [],
     categoryId: row.categoryId,
   };
 }

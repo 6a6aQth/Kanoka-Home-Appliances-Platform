@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Product } from "@/lib/types";
 import { PRODUCT_ICONS } from "@/lib/catalogue-icons";
 import { slugify } from "@/lib/slugify";
+import { FileUpload } from "@/components/ui/file-upload";
+
+const MAX_PRODUCT_IMAGES = 5;
 
 type CategoryRow = { id: string; name: string; slug: string };
 type SpecRow = { label: string; value: string };
@@ -27,7 +30,11 @@ function toForm(product: Product | null, categories: CategoryRow[]) {
     icon: product?.icon ?? "washer",
     featured: Boolean(product?.featured),
     newArrival: Boolean(product?.newArrival),
-    imageUrl: product?.imageUrl ?? "",
+    imageUrls: product?.imageUrls?.length
+      ? product.imageUrls
+      : product?.imageUrl
+        ? [product.imageUrl]
+        : [],
     highlights: (product?.highlights ?? []).join("\n"),
     specs: (product?.specs?.length ? product.specs : [{ label: "", value: "" }]) as SpecRow[],
   };
@@ -45,35 +52,56 @@ export default function ProductEditor({
   onSaved: (product: Product) => void;
 }) {
   const [form, setForm] = useState(() => toForm(product, categories));
+  const [brands, setBrands] = useState<string[]>([]);
+  const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/brands");
+        const body = (await res.json().catch(() => null)) as { name?: string }[] | null;
+        if (!res.ok || !Array.isArray(body) || cancelled) return;
+        setBrands(body.map((row) => row.name).filter((name): name is string => Boolean(name)));
+      } catch {
+        /* the select stays empty and save explains that a brand is required */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const upload = async (file: File) => {
-    setUploading(true);
-    setError(null);
-    try {
-      const data = new FormData();
-      data.set("file", file);
-      if (product?.id) data.set("productId", product.id);
-      const res = await fetch("/api/upload", { method: "POST", body: data });
-      const body = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
-      if (!res.ok || !body?.url) throw new Error(body?.error ?? "Upload failed");
-      set("imageUrl", body.url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed");
-    } finally {
-      setUploading(false);
-    }
+  const uploadFile = async (file: File) => {
+    const data = new FormData();
+    data.set("file", file);
+    const res = await fetch("/api/upload", { method: "POST", body: data });
+    const body = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+    if (!res.ok || !body?.url) throw new Error(body?.error ?? "Upload failed");
+    return body.url;
   };
 
   const save = async () => {
     setSaving(true);
     setError(null);
+    let imageUrls = form.imageUrls;
+    try {
+      const uploaded: string[] = [];
+      for (const file of galleryFiles) {
+        uploaded.push(await uploadFile(file));
+      }
+      imageUrls = [...form.imageUrls, ...uploaded].slice(0, MAX_PRODUCT_IMAGES);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+      setSaving(false);
+      return;
+    }
     const payload = {
       name: form.name,
       sku: form.sku,
@@ -89,7 +117,7 @@ export default function ProductEditor({
       icon: form.icon,
       featured: form.featured,
       newArrival: form.newArrival,
-      imageUrl: form.imageUrl || null,
+      imageUrls,
       highlights: form.highlights,
       specs: form.specs.filter((s) => s.label.trim() && s.value.trim()),
     };
@@ -139,7 +167,18 @@ export default function ProductEditor({
           </label>
           <label className="text-xs text-indigo-950/50">
             Brand
-            <input className={`${fieldClass} mt-1`} value={form.brand} onChange={(e) => set("brand", e.target.value)} />
+            <select className={`${fieldClass} mt-1`} value={form.brand} onChange={(e) => set("brand", e.target.value)}>
+              <option value="">Select a brand</option>
+              {brands.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+              {form.brand && !brands.includes(form.brand) ? <option value={form.brand}>{form.brand}</option> : null}
+            </select>
+            <span className="mt-1 block text-[11px] text-indigo-950/40">
+              The list is the brands on the Categories page.
+            </span>
           </label>
           <label className="text-xs text-indigo-950/50">
             Category
@@ -233,21 +272,35 @@ export default function ProductEditor({
               Add spec
             </button>
           </div>
-          <label className="sm:col-span-2 text-xs text-indigo-950/50">
-            Image
-            <input className={`${fieldClass} mt-1`} value={form.imageUrl} onChange={(e) => set("imageUrl", e.target.value)} placeholder="Blob URL or leave blank for placeholder" />
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              className="mt-2 text-xs"
-              disabled={uploading}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void upload(file);
-              }}
-            />
-            {uploading && <p className="mt-1 text-xs text-indigo-950/40">Uploading…</p>}
-          </label>
+          <div className="sm:col-span-2">
+            <p className="text-xs text-indigo-950/50">Images · {form.imageUrls.length + galleryFiles.length} of {MAX_PRODUCT_IMAGES}</p>
+            {form.imageUrls.length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {form.imageUrls.map((url) => (
+                  <li key={url} className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={url} alt="" className="h-16 w-16 rounded-xl object-cover" />
+                    <button
+                      type="button"
+                      className="absolute -right-1 -top-1 rounded-full bg-indigo-950 px-1.5 text-[10px] text-ivory"
+                      onClick={() => set("imageUrls", form.imageUrls.filter((item) => item !== url))}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {form.imageUrls.length < MAX_PRODUCT_IMAGES && (
+              <div className="mt-3 max-w-xs overflow-hidden rounded-2xl border border-dashed border-indigo-950/15 bg-ivory">
+                <FileUpload
+                  key={form.imageUrls.length}
+                  maxFiles={MAX_PRODUCT_IMAGES - form.imageUrls.length}
+                  onChange={setGalleryFiles}
+                />
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="mt-8 flex justify-end gap-3">

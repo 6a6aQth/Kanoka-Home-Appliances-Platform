@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { createDb } from "@/lib/db";
-import { orderItems, orders, users, warrantyRegistrations } from "@/lib/db/schema";
+import { orderItems, orders, products, users, warrantyRegistrations } from "@/lib/db/schema";
 import { POST_DEPOSIT_STAGES, type OrderStatus } from "@/lib/order-types";
 import { isUuid } from "@/lib/uuid";
 
@@ -24,6 +24,7 @@ export type WarrantyRegistrationDto = {
   serialNumber: string;
   deliveryDate: string;
   registeredAt: string;
+  product: { id: string; name: string } | null;
 };
 
 export type AdminWarrantyRow = WarrantyRegistrationDto & {
@@ -159,12 +160,23 @@ export async function registerWarranty(
     throw new WarrantyError("This serial is already registered on that order.", 409);
   }
 
+  let product: { id: string; name: string } | null = null;
+  if (productId) {
+    const [named] = await db
+      .select({ name: products.name })
+      .from(products)
+      .where(eq(products.id, productId))
+      .limit(1);
+    product = { id: productId, name: named?.name ?? "Product" };
+  }
+
   try {
     const [inserted] = await db
       .insert(warrantyRegistrations)
       .values({
         userId,
         orderId: order.id,
+        productId: productId || null,
         serialNumber,
         deliveryDate,
       })
@@ -176,7 +188,148 @@ export async function registerWarranty(
       serialNumber: inserted.serialNumber,
       deliveryDate: asDateString(inserted.deliveryDate),
       registeredAt: inserted.registeredAt.toISOString(),
+      product,
     };
+  } catch (err) {
+    if (uniqueViolation(err)) {
+      throw new WarrantyError("This serial is already registered on that order.", 409);
+    }
+    throw err;
+  }
+}
+
+type WarrantyUnit = { productId: string; serialNumber: string };
+
+function parseUnits(raw: unknown): WarrantyUnit[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new WarrantyError("Choose at least one product and enter its serial number.", 400);
+  }
+  return raw.map((entry) => {
+    if (!entry || typeof entry !== "object") {
+      throw new WarrantyError("Each product needs a serial number.", 400);
+    }
+    const rec = entry as { productId?: unknown; serialNumber?: unknown };
+    const productId = typeof rec.productId === "string" ? rec.productId.trim() : "";
+    if (!isUuid(productId)) {
+      throw new WarrantyError("Each product must be on this order.", 400);
+    }
+    return { productId, serialNumber: normalizeSerial(rec.serialNumber) };
+  });
+}
+
+export async function registerWarrantySelection(
+  userId: string,
+  input: { orderId?: unknown; deliveryDate?: unknown; wholeOrder?: unknown; items?: unknown }
+): Promise<WarrantyRegistrationDto[]> {
+  const orderKey = typeof input.orderId === "string" ? input.orderId : "";
+  const deliveryDate = parseDeliveryDate(input.deliveryDate);
+  const wholeOrder = input.wholeOrder === true;
+  const items = parseUnits(input.items);
+  const order = await resolveOwnedOrder(userId, orderKey);
+  if (!isEligibleStatus(order.status)) {
+    throw new WarrantyError("Register warranty after the deposit is confirmed.", 400);
+  }
+
+  const db = createDb();
+  const lines = await db
+    .select({
+      productId: orderItems.productId,
+      quantity: orderItems.quantity,
+      name: products.name,
+    })
+    .from(orderItems)
+    .innerJoin(products, eq(orderItems.productId, products.id))
+    .where(eq(orderItems.orderId, order.id));
+
+  const qtyByProduct = new Map<string, number>();
+  const nameByProduct = new Map<string, string>();
+  for (const line of lines) {
+    qtyByProduct.set(line.productId, (qtyByProduct.get(line.productId) ?? 0) + line.quantity);
+    nameByProduct.set(line.productId, line.name);
+  }
+  if (qtyByProduct.size === 0) {
+    throw new WarrantyError("This order has no products to register.", 400);
+  }
+
+  const serials = new Set<string>();
+  const submitted = new Map<string, number>();
+  for (const item of items) {
+    if (serials.has(item.serialNumber)) {
+      throw new WarrantyError("Each appliance needs its own serial number.", 400);
+    }
+    serials.add(item.serialNumber);
+    if (!qtyByProduct.has(item.productId)) {
+      throw new WarrantyError("That product is not on this order.", 400);
+    }
+    submitted.set(item.productId, (submitted.get(item.productId) ?? 0) + 1);
+  }
+
+  for (const [productId, count] of submitted) {
+    const allowed = qtyByProduct.get(productId) ?? 0;
+    if (count > allowed) {
+      throw new WarrantyError("That product appears more times than it does on the order.", 400);
+    }
+  }
+
+  if (wholeOrder) {
+    for (const [productId, qty] of qtyByProduct) {
+      if ((submitted.get(productId) ?? 0) !== qty) {
+        throw new WarrantyError("Enter a serial number for every appliance on this order.", 400);
+      }
+    }
+  }
+
+  const existing = await db
+    .select({
+      productId: warrantyRegistrations.productId,
+      serialNumber: warrantyRegistrations.serialNumber,
+    })
+    .from(warrantyRegistrations)
+    .where(eq(warrantyRegistrations.orderId, order.id));
+
+  const usedSerials = new Set(existing.map((row) => row.serialNumber));
+  for (const item of items) {
+    if (usedSerials.has(item.serialNumber)) {
+      throw new WarrantyError("This serial is already registered on that order.", 409);
+    }
+  }
+
+  const alreadyByProduct = new Map<string, number>();
+  for (const row of existing) {
+    if (!row.productId) continue;
+    alreadyByProduct.set(row.productId, (alreadyByProduct.get(row.productId) ?? 0) + 1);
+  }
+  for (const [productId, count] of submitted) {
+    const allowed = qtyByProduct.get(productId) ?? 0;
+    if ((alreadyByProduct.get(productId) ?? 0) + count > allowed) {
+      throw new WarrantyError("One of these products is already registered on that order.", 409);
+    }
+  }
+
+  try {
+    const inserted = await db
+      .insert(warrantyRegistrations)
+      .values(
+        items.map((item) => ({
+          userId,
+          orderId: order.id,
+          productId: item.productId,
+          serialNumber: item.serialNumber,
+          deliveryDate,
+        }))
+      )
+      .returning();
+
+    return inserted.map((row) => ({
+      id: row.id,
+      orderId: row.orderId,
+      serialNumber: row.serialNumber,
+      deliveryDate: asDateString(row.deliveryDate),
+      registeredAt: row.registeredAt.toISOString(),
+      product: row.productId
+        ? { id: row.productId, name: nameByProduct.get(row.productId) ?? "Product" }
+        : null,
+    }));
   } catch (err) {
     if (uniqueViolation(err)) {
       throw new WarrantyError("This serial is already registered on that order.", 409);
@@ -191,6 +344,8 @@ export async function listWarrantyRegistrations(): Promise<AdminWarrantyRow[]> {
     .select({
       id: warrantyRegistrations.id,
       orderId: warrantyRegistrations.orderId,
+      productId: warrantyRegistrations.productId,
+      productName: products.name,
       serialNumber: warrantyRegistrations.serialNumber,
       deliveryDate: warrantyRegistrations.deliveryDate,
       registeredAt: warrantyRegistrations.registeredAt,
@@ -201,6 +356,7 @@ export async function listWarrantyRegistrations(): Promise<AdminWarrantyRow[]> {
     .from(warrantyRegistrations)
     .innerJoin(users, eq(warrantyRegistrations.userId, users.id))
     .innerJoin(orders, eq(warrantyRegistrations.orderId, orders.id))
+    .leftJoin(products, eq(warrantyRegistrations.productId, products.id))
     .orderBy(desc(warrantyRegistrations.registeredAt));
 
   return rows.map((row) => ({
@@ -209,6 +365,7 @@ export async function listWarrantyRegistrations(): Promise<AdminWarrantyRow[]> {
     serialNumber: row.serialNumber,
     deliveryDate: asDateString(row.deliveryDate),
     registeredAt: row.registeredAt.toISOString(),
+    product: row.productId ? { id: row.productId, name: row.productName ?? "Product" } : null,
     orderStatus: row.orderStatus as OrderStatus,
     customer: { name: row.customerName, email: row.customerEmail },
   }));

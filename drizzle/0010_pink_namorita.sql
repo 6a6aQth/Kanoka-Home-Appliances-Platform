@@ -1,0 +1,1 @@
+ALTER TABLE "brand" ADD COLUMN "logo_url" text;

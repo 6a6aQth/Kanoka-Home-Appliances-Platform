@@ -51,7 +51,7 @@ export default function DashboardBundlesPage() {
   }, [load]);
 
   return (
-    <div className="px-8 py-10">
+    <div className="px-4 py-8 sm:px-8 sm:py-10">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="eyebrow text-gold-600">Merchandising</p>

@@ -1,12 +1,11 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import CatalogueImage from "@/components/product/CatalogueImage";
+import ProductGallery from "@/components/product/ProductGallery";
 import RatingStars from "@/components/ui/RatingStars";
 import PurchasePanel from "@/components/product/PurchasePanel";
 import ReviewsSection from "@/components/product/ReviewsSection";
 import RelatedProducts from "@/components/product/RelatedProducts";
-import { productImageSrc } from "@/lib/product-image";
 import { getProductBySlug, listProducts } from "@/lib/catalogue";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +14,7 @@ export default async function ProductDetailPage({ params }: { params: { slug: st
   const product = await getProductBySlug(params.slug);
   if (!product) notFound();
   const related = (await listProducts({ category: product.category })).filter((p) => p.id !== product.id);
-  const imageSrc = productImageSrc(product);
+  const images = product.imageUrls?.length ? product.imageUrls : product.imageUrl ? [product.imageUrl] : [];
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-10 lg:px-10">
@@ -31,13 +30,7 @@ export default async function ProductDetailPage({ params }: { params: { slug: st
 
       <div className="grid grid-cols-1 gap-14 lg:grid-cols-2">
         <div className="lg:sticky lg:top-28 lg:self-start">
-          <CatalogueImage
-            src={imageSrc}
-            alt={product.name}
-            icon={product.icon}
-            featured
-            className="aspect-square w-full"
-          />
+          <ProductGallery product={product} images={images} />
         </div>
 
         <div>

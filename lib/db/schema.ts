@@ -64,6 +64,14 @@ export const categories = pgTable("category", {
   slug: text("slug").notNull().unique(),
 });
 
+/** Catalogue brands admin can assign to a SKU. Product still stores the name as text. */
+export const brands = pgTable("brand", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  logoUrl: text("logo_url"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const products = pgTable(
   "product",
   {
@@ -88,8 +96,9 @@ export const products = pgTable(
     icon: text("icon").notNull(),
     featured: boolean("featured").notNull().default(false),
     newArrival: boolean("new_arrival").notNull().default(false),
-    /** Not in SDD ERD; required to attach Vercel Blob URLs (F2 / A.5 `/api/upload`). */
+    /** Not in SDD ERD; required to attach Vercel Blob URLs (F2 / A.5 `/api/upload`). Cover is the first entry. */
     imageUrl: text("image_url"),
+    imageUrls: text("image_urls").array().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   }
 );
@@ -246,6 +255,7 @@ export const warrantyRegistrations = pgTable(
     orderId: uuid("order_id")
       .notNull()
       .references(() => orders.id),
+    productId: uuid("product_id").references(() => products.id),
     serialNumber: text("serial_number").notNull(),
     deliveryDate: date("delivery_date").notNull(),
     registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
@@ -328,4 +338,5 @@ export const reviewsRelations = relations(reviews, ({ one }) => ({
 export const warrantyRegistrationsRelations = relations(warrantyRegistrations, ({ one }) => ({
   user: one(users, { fields: [warrantyRegistrations.userId], references: [users.id] }),
   order: one(orders, { fields: [warrantyRegistrations.orderId], references: [orders.id] }),
+  product: one(products, { fields: [warrantyRegistrations.productId], references: [products.id] }),
 }));
