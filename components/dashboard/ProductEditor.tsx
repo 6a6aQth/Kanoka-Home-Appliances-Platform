@@ -139,14 +139,15 @@ export default function ProductEditor({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-indigo-950/40 p-4 sm:p-8">
-      <div className="w-full max-w-3xl rounded-2xl bg-ivory p-6 shadow-plinth sm:p-8">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-indigo-950/40 p-4 sm:items-center">
+      <button type="button" aria-label="Close dialog" className="absolute inset-0" onClick={onClose} />
+      <div className="relative max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-indigo-950/10 bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="eyebrow text-gold-600">{product ? "Edit SKU" : "New SKU"}</p>
-            <h2 className="mt-2 font-display text-2xl text-indigo-950">{product?.name ?? "Create product"}</h2>
+          <div className="min-w-0">
+            <p className="text-xs uppercase tracking-[0.16em] text-gold-600">{product ? "Edit product" : "New product"}</p>
+            <h2 className="mt-1 truncate font-display text-xl text-indigo-950">{product?.name ?? "Create a product"}</h2>
           </div>
-          <button type="button" onClick={onClose} className="text-sm text-indigo-950/50 hover:text-indigo-950">
+          <button type="button" onClick={onClose} className="shrink-0 text-sm text-indigo-950/45 hover:text-indigo-950">
             Close
           </button>
         </div>
@@ -303,17 +304,17 @@ export default function ProductEditor({
           </div>
         </div>
 
-        <div className="mt-8 flex justify-end gap-3">
-          <button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-sm text-indigo-950/60">
-            Cancel
-          </button>
+        <div className="mt-8 flex items-center justify-center gap-4">
           <button
             type="button"
             disabled={saving}
             onClick={() => void save()}
-            className="rounded-full bg-indigo-950 px-5 py-2 text-sm font-medium text-ivory disabled:opacity-60"
+            className="rounded-full bg-indigo-950 px-5 py-2.5 text-sm tracking-wide text-ivory disabled:opacity-60"
           >
             {saving ? "Saving…" : "Save"}
+          </button>
+          <button type="button" onClick={onClose} className="text-sm text-indigo-950/45">
+            Cancel
           </button>
         </div>
       </div>

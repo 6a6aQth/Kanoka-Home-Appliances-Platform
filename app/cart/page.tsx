@@ -142,11 +142,11 @@ export default function CartPage() {
                 <div key={l.id} className="flex gap-5 border-b border-indigo-950/10 pb-8">
                   <Link href={`/bundles#${l.bundle.slug}`} className="shrink-0">
                     {imageSrc ? (
-                      <div className="relative h-28 w-28 overflow-hidden rounded-2xl bg-indigo-plinth">
+                      <div className="relative h-24 w-24 overflow-hidden rounded-xl bg-[#F3F1EA]">
                         <Image src={imageSrc} alt={l.bundle.name} fill className="object-cover" />
                       </div>
                     ) : (
-                      <div className="flex h-28 w-28 items-center justify-center rounded-2xl bg-indigo-plinth text-indigo-950/40">
+                      <div className="flex h-24 w-24 items-center justify-center rounded-xl bg-[#F3F1EA] text-indigo-950/30">
                         <ShoppingBag className="h-8 w-8" />
                       </div>
                     )}
@@ -207,7 +207,7 @@ export default function CartPage() {
                     src={imageSrc}
                     alt={l.product.name}
                     icon={l.product.icon}
-                    className="h-28 w-28"
+                    className="h-24 w-24"
                   />
                 </Link>
                 <div className="flex flex-1 flex-col justify-between">

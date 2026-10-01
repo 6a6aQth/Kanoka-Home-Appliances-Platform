@@ -50,7 +50,7 @@ export default function WishlistPage() {
     <div className="mx-auto max-w-7xl px-6 py-14 lg:px-10">
       <p className="eyebrow text-gold-600">Saved</p>
       <h1 className="mt-3 font-display text-4xl text-indigo-950">Your wishlist · {items.length} items</h1>
-      <div className="mt-12 grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
         {items.map((p) => (
           <ProductCard key={p.id} product={p} />
         ))}

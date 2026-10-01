@@ -19,7 +19,7 @@ export default function ProductRail({
   if (products.length === 0) return null;
 
   return (
-    <section className="mx-auto max-w-7xl px-6 py-24 lg:px-10">
+    <section className="mx-auto max-w-7xl px-6 py-16 lg:px-10">
       <div className="mb-12 flex items-end justify-between">
         <div>
           <p className="eyebrow text-gold-600">{eyebrow}</p>
@@ -29,7 +29,7 @@ export default function ProductRail({
           {hrefLabel} <ArrowRight className="h-4 w-4" />
         </Link>
       </div>
-      <div className="grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
         {products.map((p) => (
           <ProductCard key={p.id} product={p} />
         ))}

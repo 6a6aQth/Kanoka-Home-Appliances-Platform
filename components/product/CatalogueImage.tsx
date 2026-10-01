@@ -21,7 +21,7 @@ export default function CatalogueImage({
   }
 
   return (
-    <div className={`relative overflow-hidden rounded-2xl bg-indigo-plinth ${className}`}>
+    <div className={`relative overflow-hidden rounded-xl bg-[#F3F1EA] ${className}`}>
       <Image src={src} alt={alt} fill className="object-cover" unoptimized={isRemoteImageSrc(src)} />
     </div>
   );

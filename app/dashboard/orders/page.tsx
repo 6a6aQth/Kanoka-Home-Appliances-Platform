@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { formatMWK } from "@/lib/format";
+import { formatK } from "@/lib/format";
 import {
   CANONICAL_STAGES,
   ORDER_STATUS_LABEL,
@@ -144,14 +144,24 @@ export default function DashboardOrdersPage() {
           <article key={o.id} className="rounded-3xl border border-indigo-950/10 bg-white">
             <div className="px-5 py-5">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{o.id.slice(0, 8)}</p>
+                <div>
+                  <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{o.id.slice(0, 8)}</p>
+                  <p className="mt-1 text-xs text-indigo-950/45">{o.district}</p>
+                </div>
                 <StatusButton order={o} onOpen={openStage} />
               </div>
               <h2 className="mt-3 font-display text-xl tracking-tight text-indigo-950">{o.customer?.name ?? "—"}</h2>
               <p className="mt-1 text-xs text-indigo-950/40">{o.customer?.email}</p>
-              <p className="mt-4 text-xs uppercase tracking-[0.14em] text-indigo-950/45">{o.district}</p>
-              <p className="mt-2 font-mono text-xs text-indigo-950">{formatMWK(o.depositMwk)} deposit</p>
-              <p className="font-mono text-xs text-indigo-950/40">{formatMWK(o.balanceMwk)} balance</p>
+              <div className="mt-4 flex gap-6 text-sm text-indigo-950">
+                <p>
+                  <span className="block text-[0.65rem] uppercase tracking-[0.14em] text-indigo-950/40">Deposit</span>
+                  {formatK(o.depositMwk)}
+                </p>
+                <p>
+                  <span className="block text-[0.65rem] uppercase tracking-[0.14em] text-indigo-950/40">Balance</span>
+                  {formatK(o.balanceMwk)}
+                </p>
+              </div>
               {showsArrivalEstimate(o.status) && o.estimatedReadyAt && (
                 <p className="mt-3 text-xs text-indigo-950/50">
                   Ready {new Date(o.estimatedReadyAt).toLocaleDateString("en-GB")}
@@ -168,8 +178,8 @@ export default function DashboardOrdersPage() {
             <tr className="border-b border-indigo-950/10 text-left text-xs text-indigo-950/40">
               <th className="px-6 py-4 font-medium">Order</th>
               <th className="px-6 py-4 font-medium">Customer</th>
-              <th className="px-6 py-4 font-medium">District</th>
-              <th className="px-6 py-4 font-medium">Deposit / balance</th>
+              <th className="px-6 py-4 font-medium">Deposit</th>
+              <th className="px-6 py-4 font-medium">Balance</th>
               <th className="px-6 py-4 font-medium">Status</th>
             </tr>
           </thead>
@@ -183,16 +193,16 @@ export default function DashboardOrdersPage() {
             )}
             {orders.map((o) => (
               <tr key={o.id} className="border-b border-indigo-950/5 align-top last:border-0">
-                <td className="px-6 py-4 font-mono text-xs text-indigo-950">{o.id.slice(0, 8)}…</td>
+                <td className="px-6 py-4">
+                  <p className="font-mono text-xs text-indigo-950">{o.id.slice(0, 8)}…</p>
+                  <p className="mt-1 text-xs text-indigo-950/40">{o.district}</p>
+                </td>
                 <td className="px-6 py-4 text-indigo-950">
                   <p>{o.customer?.name ?? "—"}</p>
                   <p className="text-xs text-indigo-950/40">{o.customer?.email}</p>
                 </td>
-                <td className="px-6 py-4 text-indigo-950/60">{o.district}</td>
-                <td className="px-6 py-4 font-mono text-indigo-950">
-                  <p>{formatMWK(o.depositMwk)}</p>
-                  <p className="text-xs text-indigo-950/40">{formatMWK(o.balanceMwk)} balance</p>
-                </td>
+                <td className="px-6 py-4 text-sm text-indigo-950">{formatK(o.depositMwk)}</td>
+                <td className="px-6 py-4 text-sm text-indigo-950">{formatK(o.balanceMwk)}</td>
                 <td className="px-6 py-4">
                   <StatusButton order={o} onOpen={openStage} />
                   {showsArrivalEstimate(o.status) && o.estimatedReadyAt && (

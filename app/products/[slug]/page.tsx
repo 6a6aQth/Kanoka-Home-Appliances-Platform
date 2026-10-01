@@ -29,7 +29,7 @@ export default async function ProductDetailPage({ params }: { params: { slug: st
       </nav>
 
       <div className="grid grid-cols-1 gap-14 lg:grid-cols-2">
-        <div className="lg:sticky lg:top-28 lg:self-start">
+        <div className="lg:sticky lg:top-24 lg:self-start">
           <ProductGallery product={product} images={images} />
         </div>
 

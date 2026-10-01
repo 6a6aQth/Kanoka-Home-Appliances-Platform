@@ -116,12 +116,12 @@ export default function AIAssistant() {
   return (
     <>
       <button
+        type="button"
         onClick={() => setOpen(true)}
-        className={`fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-indigo-950 px-5 py-4 text-ivory shadow-plinth transition hover:bg-indigo-900 ${open ? "hidden" : "flex"}`}
-        aria-label="Open AI shopping assistant"
+        aria-label="Ask Kanoka"
+        className={`fixed bottom-5 right-5 z-40 h-12 w-12 items-center justify-center rounded-full bg-indigo-950 text-ivory shadow-plinth transition hover:bg-indigo-900 ${open ? "hidden" : "flex"}`}
       >
-        <Sparkles className="h-4.5 w-4.5 text-gold-400" />
-        <span className="text-sm font-medium">Ask Kanoka AI</span>
+        <Sparkles className="h-4 w-4 text-gold-400" />
       </button>
 
       {open && (

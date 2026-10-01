@@ -21,7 +21,7 @@ const categoryCopy: Record<string, string> = {
 
 export default function CategoryGrid({ categories = [] }: { categories: { name: Category; slug: string }[] }) {
   return (
-    <section className="mx-auto max-w-7xl px-6 py-24 lg:px-10">
+    <section className="mx-auto max-w-7xl px-6 py-16 lg:px-10">
       <div className="mb-12 flex items-end justify-between">
         <div>
           <p className="eyebrow text-gold-600">Departments</p>

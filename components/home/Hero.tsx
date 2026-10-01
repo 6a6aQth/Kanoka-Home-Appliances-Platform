@@ -25,7 +25,7 @@ export default function Hero() {
             <WovenMarkGlyph className="h-6 w-6" />
             <span className="eyebrow">Kanoka Group · Home Appliances Division</span>
           </div>
-          <h1 className="font-display text-4xl leading-[1.05] text-ivory sm:text-5xl lg:text-6xl">
+          <h1 className="font-display text-4xl leading-[1.08] text-ivory sm:text-5xl">
             The showroom
             <br />
             for a house that

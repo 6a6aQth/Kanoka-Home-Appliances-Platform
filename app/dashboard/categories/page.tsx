@@ -178,16 +178,16 @@ export default function DashboardCategoriesPage() {
       {error && !dialog && <p className="mt-6 text-sm text-rust">{error}</p>}
 
       <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
-        <div className="flex flex-col gap-3 border-b border-indigo-950/10 px-6 py-5 sm:flex-row sm:items-center sm:px-8">
-          <h2 className="shrink-0 font-display text-2xl text-indigo-950">Brands</h2>
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
-            <input
-              value={brandQuery}
-              onChange={(e) => setBrandQuery(e.target.value)}
-              placeholder="Find a brand"
-              aria-label="Find a brand"
-              className="min-w-0 w-full max-w-md flex-1 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500"
-            />
+        <div className="relative flex items-center justify-center border-b border-indigo-950/10 px-6 py-5 sm:px-8">
+          <h2 className="absolute left-6 font-display text-2xl text-indigo-950 sm:left-8">Brands</h2>
+          <input
+            value={brandQuery}
+            onChange={(e) => setBrandQuery(e.target.value)}
+            placeholder="Find a brand"
+            aria-label="Find a brand"
+            className="w-44 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500 sm:w-56"
+          />
+          <div className="absolute right-6 sm:right-8">
             <PlusButton label="Add brand" onClick={() => openBrandDialog()} />
           </div>
         </div>
@@ -220,16 +220,16 @@ export default function DashboardCategoriesPage() {
       </section>
 
       <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
-        <div className="flex flex-col gap-3 border-b border-indigo-950/10 px-6 py-5 sm:flex-row sm:items-center sm:px-8">
-          <h2 className="shrink-0 font-display text-2xl text-indigo-950">Categories</h2>
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
-            <input
-              value={categoryQuery}
-              onChange={(e) => setCategoryQuery(e.target.value)}
-              placeholder="Find a category"
-              aria-label="Find a category"
-              className="min-w-0 w-full max-w-md flex-1 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500"
-            />
+        <div className="relative flex items-center justify-center border-b border-indigo-950/10 px-6 py-5 sm:px-8">
+          <h2 className="absolute left-6 font-display text-2xl text-indigo-950 sm:left-8">Categories</h2>
+          <input
+            value={categoryQuery}
+            onChange={(e) => setCategoryQuery(e.target.value)}
+            placeholder="Find a category"
+            aria-label="Find a category"
+            className="w-44 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500 sm:w-56"
+          />
+          <div className="absolute right-6 sm:right-8">
             <PlusButton label="Add category" onClick={() => openCategoryDialog()} />
           </div>
         </div>

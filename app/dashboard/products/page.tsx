@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Search, Pencil, Minus, Plus, PlusCircle } from "lucide-react";
+import { Search, Pencil, Minus, Plus } from "lucide-react";
 import type { Product } from "@/lib/types";
-import { formatMWK } from "@/lib/format";
+import { formatK } from "@/lib/format";
 import StockBadge from "@/components/ui/StockBadge";
 import ProductEditor from "@/components/dashboard/ProductEditor";
 
@@ -86,31 +86,35 @@ export default function DashboardProductsPage() {
 
   return (
     <div className="px-4 py-8 sm:px-8 sm:py-10">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="eyebrow text-gold-600">Inventory</p>
-          <h1 className="mt-3 font-display text-3xl text-indigo-950">Stock & Products</h1>
-          <p className="mt-1 text-sm text-indigo-950/50">
-            {loading ? "Loading…" : `${filtered.length} of ${products.length} SKUs shown`}
-          </p>
+      <div>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="eyebrow text-gold-600">Inventory</p>
+            <h1 className="mt-3 font-display text-3xl text-indigo-950">Stock & Products</h1>
+            <p className="mt-1 text-sm text-indigo-950/50">
+              {loading ? "Loading…" : `${filtered.length} of ${products.length} SKUs shown`}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="New product"
+            onClick={() => setEditor("new")}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-950 text-ivory"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative">
+        <div className="mt-5 flex justify-center">
+          <div className="relative w-full max-w-[16rem]">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-950/30" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search products, brand, SKU…"
-              className="w-full rounded-full border border-indigo-950/15 bg-white py-2.5 pl-10 pr-4 text-sm text-indigo-950 outline-none focus:border-gold-500 sm:w-72"
+              placeholder="Search products"
+              aria-label="Search products"
+              className="w-full rounded-full border border-indigo-950/15 bg-white py-2 pl-10 pr-4 text-sm text-indigo-950 outline-none focus:border-gold-500"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => setEditor("new")}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-indigo-950 px-4 py-2.5 text-sm font-medium text-ivory"
-          >
-            <PlusCircle className="h-4 w-4" /> New product
-          </button>
         </div>
       </div>
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
@@ -148,7 +152,7 @@ export default function DashboardProductsPage() {
                   </p>
                 </td>
                 <td className="px-6 py-4 text-indigo-950/60">{p.category}</td>
-                <td className="px-6 py-4 font-mono text-indigo-950">{formatMWK(p.price)}</td>
+                <td className="whitespace-nowrap px-6 py-4 text-sm text-indigo-950">{formatK(p.price)}</td>
                 <td className="px-6 py-4">
                   <div className="flex items-center gap-2">
                     <button

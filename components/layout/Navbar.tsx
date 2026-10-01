@@ -41,14 +41,14 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-indigo-950/10 bg-ivory/90 backdrop-blur-md">
-      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6 lg:px-10">
-        <Link href="/" className="flex items-center gap-3">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-6 lg:px-10">
+        <Link href="/" className="flex shrink-0 items-center">
           <Image
             src="/Actual Logo.png"
-            alt="Kanoka Logo"
+            alt="Kanoka"
             width={340}
             height={96}
-            className="h-24 w-auto ml-4 object-contain"
+            className="h-10 w-auto object-contain"
             priority
           />
         </Link>

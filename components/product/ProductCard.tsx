@@ -72,17 +72,17 @@ export default function ProductCard({ product }: { product: Product }) {
         </div>
 
         <div className="mt-auto pt-4">
-          <p className="font-display text-lg leading-none text-indigo-950">{formatMWK(product.price)}</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-display text-base leading-none text-indigo-950">{formatMWK(product.price)}</p>
+            <StockBadge status={product.stockStatus} />
+          </div>
           <p
-            className={`mt-1 h-4 font-mono text-xs leading-none ${
+            className={`mt-1.5 h-4 font-mono text-xs leading-none ${
               hasDiscount(product.price, product.compareAtPrice) ? "text-indigo-950/40 line-through" : "invisible"
             }`}
           >
             {hasDiscount(product.price, product.compareAtPrice) ? formatMWK(product.compareAtPrice!) : "MWK 0"}
           </p>
-          <div className="mt-2">
-            <StockBadge status={product.stockStatus} />
-          </div>
         <button
           onClick={() => {
             if (!user) {
