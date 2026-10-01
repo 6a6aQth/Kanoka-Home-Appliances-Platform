@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Search, Pencil, Minus, Plus } from "lucide-react";
+import { MoreVertical, Plus, Search } from "lucide-react";
 import type { Product } from "@/lib/types";
-import { formatK } from "@/lib/format";
+import { formatMWK } from "@/lib/format";
 import StockBadge from "@/components/ui/StockBadge";
 import ProductEditor from "@/components/dashboard/ProductEditor";
 
@@ -13,6 +13,7 @@ export default function DashboardProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("All");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -54,16 +55,24 @@ export default function DashboardProductsPage() {
     };
   }, [load]);
 
-  const filtered = useMemo(
-    () =>
-      products.filter(
-        (p) =>
-          p.name.toLowerCase().includes(query.toLowerCase()) ||
-          p.brand.toLowerCase().includes(query.toLowerCase()) ||
-          (p.sku ?? "").toLowerCase().includes(query.toLowerCase())
-      ),
-    [products, query]
-  );
+  const categoryOptions = useMemo(() => {
+    const names = new Set(categories.map((row) => row.name));
+    for (const product of products) names.add(product.category);
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [categories, products]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return products.filter((p) => {
+      if (category !== "All" && p.category !== category) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.brand.toLowerCase().includes(q) ||
+        (p.sku ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [products, query, category]);
 
   const patchStock = async (product: Product, nextCount: number, isPreorder = Boolean(product.isPreorder)) => {
     setUpdatingId(product.id);
@@ -104,7 +113,23 @@ export default function DashboardProductsPage() {
             <Plus className="h-4 w-4" />
           </button>
         </div>
-        <div className="mt-5 flex justify-center">
+        <div className="mt-5 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+          <label className="sr-only" htmlFor="stock-category">
+            Category
+          </label>
+          <select
+            id="stock-category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="rounded-full border border-indigo-950/15 bg-white px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500"
+          >
+            <option value="All">All categories</option>
+            {categoryOptions.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
           <div className="relative w-full max-w-[16rem]">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-950/30" />
             <input
@@ -124,7 +149,6 @@ export default function DashboardProductsPage() {
           <thead>
             <tr className="border-b border-indigo-950/10 text-left text-xs text-indigo-950/40">
               <th className="px-6 py-4 font-medium">Product</th>
-              <th className="px-6 py-4 font-medium">Category</th>
               <th className="px-6 py-4 font-medium">Price</th>
               <th className="px-6 py-4 font-medium">Stock</th>
               <th className="px-6 py-4 font-medium">Pre-order</th>
@@ -135,7 +159,7 @@ export default function DashboardProductsPage() {
           <tbody>
             {!loading && filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-6 py-12 text-center text-indigo-950/50">
+                <td colSpan={6} className="px-6 py-12 text-center text-indigo-950/50">
                   No products match.
                 </td>
               </tr>
@@ -151,31 +175,8 @@ export default function DashboardProductsPage() {
                     {p.newArrival ? " · New" : ""}
                   </p>
                 </td>
-                <td className="px-6 py-4 text-indigo-950/60">{p.category}</td>
-                <td className="whitespace-nowrap px-6 py-4 text-sm text-indigo-950">{formatK(p.price)}</td>
-                <td className="px-6 py-4">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={updatingId === p.id}
-                      onClick={() => void patchStock(p, p.stockCount - 1)}
-                      className="flex h-7 w-7 items-center justify-center rounded-full border border-indigo-950/15 text-indigo-950/60 hover:bg-indigo-950/5 disabled:opacity-40"
-                      aria-label="Decrease stock"
-                    >
-                      <Minus className="h-3 w-3" />
-                    </button>
-                    <span className="w-8 text-center font-mono text-indigo-950">{p.stockCount}</span>
-                    <button
-                      type="button"
-                      disabled={updatingId === p.id}
-                      onClick={() => void patchStock(p, p.stockCount + 1)}
-                      className="flex h-7 w-7 items-center justify-center rounded-full border border-indigo-950/15 text-indigo-950/60 hover:bg-indigo-950/5 disabled:opacity-40"
-                      aria-label="Increase stock"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                  </div>
-                </td>
+                <td className="whitespace-nowrap px-6 py-4 text-sm text-indigo-950">{formatMWK(p.price)}</td>
+                <td className="px-6 py-4 font-mono text-indigo-950">{p.stockCount}</td>
                 <td className="px-6 py-4">
                   <input
                     type="checkbox"
@@ -192,10 +193,10 @@ export default function DashboardProductsPage() {
                   <button
                     type="button"
                     onClick={() => setEditor(p)}
-                    className="text-indigo-950/40 hover:text-gold-600"
-                    aria-label="Edit product"
+                    className="inline-flex h-8 w-8 items-center justify-center text-indigo-950"
+                    aria-label={`Edit ${p.name}`}
                   >
-                    <Pencil className="h-4 w-4" />
+                    <MoreVertical className="h-5 w-5" strokeWidth={2.25} />
                   </button>
                 </td>
               </tr>

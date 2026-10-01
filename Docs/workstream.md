@@ -5,6 +5,7 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 ## Recent Activity Index
 
+- 1 October 2026 — 15.0–19.0 Pre-launch order UX, catalogue cleanup, reviews, stations, warranty (against SDD v1.4).
 - 28 September 2026 — 14.0 Paychangu Direct Charge replaces Standard Checkout (against SDD v1.3). Subtasks 14.1–14.8.
 - 28 September 2026 — 13.0 Deposit checkout and eight import stages. Tests deferred. Migration applied. See capsule log.
 - 14 September 2026 — 9.0 Admin catalogue, stock, depots, bundles, categories, Blob upload. Tests deferred. See capsule log.
@@ -30,9 +31,9 @@ The prototype has no database, ORM, or env contract. Everything below is require
 - [x] 1.1 Add a `.env.example` listing Neon connection string, Neon Auth keys, Paychangu keys, Resend API key, and Vercel Blob token. Do not commit real secrets; document that production values live as Vercel environment variables.
 - [x] 1.2 Install Drizzle ORM and a Postgres driver (SDD recommended choice). Treat the README's Prisma mention as superseded by the SDD — do not add Prisma unless the SDD is later changed.
 - [x] 1.3 Author the Drizzle schema to match the SDD v1.1 ERD: `USER`, `CATEGORY`, `PRODUCT`, `BUNDLE`, `BUNDLE_ITEM`, `ORDER`, `ORDER_ITEM`, `PAYMENT`, `WISHLIST_ITEM`, `REVIEW`, `WARRANTY_REGISTRATION`, `DELIVERY_STATION`. Include FKs and the `PRODUCT.slug` unique constraint.
-- [x] 1.4 On `PRODUCT`, include `sku` (required even though the prototype omitted it), merchandising fields (`description`, `highlights`, `compare_at_price_mwk`, `featured`, `new_arrival`, `icon`, `sub_category`), `is_preorder`, and `stock_count`. Implement `stock_status` as derived (application helper or generated column) with `LOW_STOCK_THRESHOLD = 4` and SDD precedence: In Stock → Low Stock → Pre-Order → Out of Stock.
+- [x] 1.4 On `PRODUCT`, include `sku` (required even though the prototype omitted it), merchandising fields (`description`, `highlights`, `compare_at_price_mwk`, `featured`, `new_arrival`, `icon`, `sub_category`), `is_preorder`, and `stock_count`. Implement `stock_status` as derived (application helper or generated column) with `LOW_STOCK_THRESHOLD = 4` and SDD precedence: In Stock → Low Stock → Pre-Order → Out of Stock. [SUPERSEDED BY 16.0]
 - [x] 1.5 Generate the initial Drizzle migration and apply it to the existing Neon project.
-- [x] 1.6 Seed categories, the current 34-SKU catalogue from `lib/data.ts`, the four Smart Bundles, and the five delivery stations (Lilongwe, Blantyre, Mzuzu, Zomba, Mangochi). Keep placeholder depot addresses until the client confirms real ones (SDD open item).
+- [x] 1.6 Seed categories, the current 34-SKU catalogue from `lib/data.ts`, the four Smart Bundles, and the five delivery stations (Lilongwe, Blantyre, Mzuzu, Zomba, Mangochi). Keep placeholder depot addresses until the client confirms real ones (SDD open item). [SUPERSEDED BY 18.0]
 - [x] 1.7 Extract a single `deriveStockStatus(stockCount, isPreorder)` helper and use it in seed, stock writes, and product reads so admin and storefront cannot diverge.
 
 ### 2.0 Authentication & Authorization (generated against SDD v1.1)
@@ -57,7 +58,7 @@ Storefront pages already render the showroom from `lib/data.ts`. This parent mak
 - [x] 3.4 Implement `GET /api/delivery-stations` (district, address, lead time, phone). Public.
 - [x] 3.5 Point homepage, `/products`, `/products/[slug]`, `/bundles`, `/delivery`, and related components at these APIs (server fetch and/or SWR). `lib/data.ts` must stop being the runtime catalogue.
 - [x] 3.6 Sub-category filtering — **declined 11 Sep 2026; SDD updated 14 Sep 2026.** Not a product concept. Leftover `product.sub_category` column is an SDD open item (drop later), not a storefront task.
-- [x] 3.7 When `compare_at_price_mwk` is set, render strike-through / discount UI on product cards and `PurchasePanel` (F2). Seed at least one discounted SKU or leave the field null until merchandising needs it — but the UI path must work.
+- [x] 3.7 When `compare_at_price_mwk` is set, render strike-through / discount UI on product cards and `PurchasePanel` (F2). Seed at least one discounted SKU or leave the field null until merchandising needs it — but the UI path must work. [SUPERSEDED BY 16.0]
 - [x] 3.8 Add a homepage **New Arrival** rail driven by `new_arrival`, matching the existing Featured rail (F17). Keep the "New" badge on cards.
 - [x] 3.9 Either implement navbar catalogue search against `GET /api/products` or remove the dead search control. Do not leave a no-op button.
 
@@ -70,7 +71,7 @@ Cart and wishlist are signed-in only (navbar + pages). Guests browse/search; the
 - [x] 4.3 Implement `/api/wishlist` `GET`, `POST`, `DELETE` keyed to `user_id` + `product_id`.
 - [x] 4.4 Replace (or wrap) `CartContext` / `WishlistContext` so the UI reads/writes the APIs and survives reload for signed-in users.
 - [x] 4.5 Implement Smart Bundle purchase (F5): adding a bundle puts **one bundle line** in the cart at `bundle_price_mwk` (5.0 stores `unit_price_mwk` snapshots on order items). The bundles page CTA must add the bundle, not navigate to the first SKU.
-- [x] 4.6 At cart/checkout, resolve `delivery_station_id` from the customer's district. Do not invent a shipping-fee field in the schema; if the prototype's MWK 25,000 estimate remains on the cart UI, label it as an estimate only until the SDD specifies pricing.
+- [x] 4.6 At cart/checkout, resolve `delivery_station_id` from the customer's district. Do not invent a shipping-fee field in the schema; if the prototype's MWK 25,000 estimate remains on the cart UI, label it as an estimate only until the SDD specifies pricing. [SUPERSEDED BY 18.0]
 
 ### 5.0 Checkout & Paychangu (generated against SDD v1.1)
 
@@ -92,7 +93,7 @@ No customer order pages exist. Admin `/dashboard/orders` is a read-only dummy ta
 
 - [x] 6.1 Implement `GET /api/orders`: customers receive only their orders; admins receive all orders.
 - [x] 6.2 Implement `GET /api/orders/[id]`: customer may read own; include line items, status, district, and delivery-station address/lead-time/phone (F19 order-tracking).
-- [x] 6.3 Build a customer order-history (and order-detail) view covering `awaiting_payment | processing | dispatched | delivered | payment_failed`. [SUPERSEDED BY 13.0]
+- [x] 6.3 Build a customer order-history (and order-detail) view covering `awaiting_payment | processing | dispatched | delivered | payment_failed`. [SUPERSEDED BY 13.0] [SUPERSEDED BY 15.0]
 - [x] 6.4 Implement `PATCH /api/orders/[id]` admin-only, allowing `processing → dispatched → delivered` (and visibility of `payment_failed`). Do not allow arbitrary jumps that skip the SDD sequence without an explicit reason in the handler. [SUPERSEDED BY 13.0]
 - [x] 6.5 Replace the dashboard orders table dummy data with the API and add status-update controls.
 
@@ -101,7 +102,7 @@ No customer order pages exist. Admin `/dashboard/orders` is a read-only dummy ta
 Reviews render from nested dummy data. `Write a review` is a dead button. Verified-purchase and district snapshot are display-only.
 
 - [x] 7.1 Implement `GET /api/reviews` (optionally `?product=` / by slug). Public. `district` is the stored snapshot, not a live user join.
-- [x] 7.2 Implement `POST /api/reviews` for authenticated customers: require a delivered/processing order containing that product (`verified_purchase`); copy `district` from that `ORDER` server-side; ignore any client-supplied district; set nullable `order_id` for lineage.
+- [x] 7.2 Implement `POST /api/reviews` for authenticated customers: require a delivered/processing order containing that product (`verified_purchase`); copy `district` from that `ORDER` server-side; ignore any client-supplied district; set nullable `order_id` for lineage. [SUPERSEDED BY 17.0]
 - [x] 7.3 Wire `ReviewsSection` so `Write a review` opens a form that submits to the API and refuses unverified buyers with a clear message.
 - [x] 7.4 Rate-limit `POST /api/reviews`.
 
@@ -109,7 +110,7 @@ Reviews render from nested dummy data. `Write a review` is a dead button. Verifi
 
 `/warranty` collects order number, serial, and delivery date then sets local `submitted`. No persistence, no admin list, and the success copy claims an email was sent.
 
-- [x] 8.1 Implement `POST /api/warranty` for the authenticated customer: validate order belongs to the user; store `serial_number`, `delivery_date`, `order_id`, `user_id`.
+- [x] 8.1 Implement `POST /api/warranty` for the authenticated customer: validate order belongs to the user; store `serial_number`, `delivery_date`, `order_id`, `user_id`. [SUPERSEDED BY 19.0]
 - [x] 8.2 Wire the warranty page to the API. Remove the fake “email sent” success unless Resend is actually firing (see 10.x).
 - [x] 8.3 Admin: list warranty registrations (F15) — new dashboard view or section, not a storefront page.
 
@@ -117,7 +118,7 @@ Reviews render from nested dummy data. `Write a review` is a dead button. Verifi
 
 Dashboard can locally bump stock on a copy of seed data. Pencil is a no-op. No product/category/bundle CRUD. Stock `0` is forced to Out of Stock and drops Pre-Order.
 
-- [x] 9.1 Implement `POST /api/products` (admin) with the full merchandising field set, including `sku`, `slug`, `is_preorder`, flags, and specs JSON.
+- [x] 9.1 Implement `POST /api/products` (admin) with the full merchandising field set, including `sku`, `slug`, `is_preorder`, flags, and specs JSON. [SUPERSEDED BY 16.0]
 - [x] 9.2 Implement `PATCH` and `DELETE` `/api/products/[id]` (admin).
 - [x] 9.3 Implement `PATCH /api/products/[id]/stock` (admin): accept `stock_count` and `is_preorder`; recompute `stock_status` via the 1.7 helper. A Pre-Order SKU at count `0` must remain Pre-Order.
 - [x] 9.4 Implement admin `POST /api/bundles` (and PATCH as needed) including `tagline` and `icon`.
@@ -160,9 +161,9 @@ Checkout currently charges the full merchandise total and admin can only step `p
 - [x] 13.2 `POST /api/checkout` creates the order as `submitted` and opens Paychangu for `deposit_mwk` only (`round(total × 0.20)`, balance is the remainder). Cart and confirmation copy show deposit due now and balance due later. [SUPERSEDED BY 14.0]
 - [x] 13.3 Deposit webhook: signature check, idempotent on `paychangu_ref`, `kind = deposit`. Success from `submitted` or `payment_failed` sets `deposit_paid` and decrements stock in one transaction. Failure sets `payment_failed`. A late success does not move an order already past `deposit_paid` backward. [SUPERSEDED BY 14.0]
 - [x] 13.4 `POST /api/orders/[id]/balance` for the owning customer, only at `awaiting_balance` with no confirmed balance payment. Webhook records `kind = balance`. A failed balance payment stays on `awaiting_balance`. [SUPERSEDED BY 14.0]
-- [x] 13.5 Admin order screen: show the fixed next stage, and a control that can set any canonical stage (overwrite). Entering `estimated_arrival` sets `shipped_at` when empty and `estimated_ready_at = shipped_at + 3 days`; admin can edit that date. `ready_for_collection` requires a Blob pickup photo.
-- [x] 13.6 Customer order list and detail use the new labels, show the estimate date from stage 5 onward, and show the pickup photo at `ready_for_collection`.
-- [x] 13.7 Warranty and verified-purchase reviews accept `deposit_paid` and every later canonical stage, and reject `submitted` and `payment_failed`.
+- [x] 13.5 Admin order screen: show the fixed next stage, and a control that can set any canonical stage (overwrite). Entering `estimated_arrival` sets `shipped_at` when empty and `estimated_ready_at = shipped_at + 3 days`; admin can edit that date. `ready_for_collection` requires a Blob pickup photo. [SUPERSEDED BY 15.0]
+- [x] 13.6 Customer order list and detail use the new labels, show the estimate date from stage 5 onward, and show the pickup photo at `ready_for_collection`. [SUPERSEDED BY 15.0]
+- [x] 13.7 Warranty and verified-purchase reviews accept `deposit_paid` and every later canonical stage, and reject `submitted` and `payment_failed`. [SUPERSEDED BY 17.0] [SUPERSEDED BY 19.0]
 - [x] 13.8 Update Terms of Sale and Privacy Policy so they describe the deposit, the balance, and collection — not a single charge for the full total.
 
 ### 14.0 Paychangu Direct Charge (generated against SDD v1.3)
@@ -177,6 +178,50 @@ Standard Checkout (redirect, checkout URL, card + mobile money) is removed. Depo
 - [x] 14.6 `GET /api/cron/reconcile-payments`, protected by `CRON_SECRET`, re-verifies `PAYMENT` rows still `pending` for more than a few minutes and runs the same fulfillment, so a charge completed after the tab closed is still recorded. Register it as a Vercel cron.
 - [x] 14.7 Storefront uses the guide’s Direct Charge screen for the deposit after checkout and again for the balance on the order: operator, mobile number, “check your phone”, success, and retry (retry starts a new charge id). Remove the redirect to Paychangu and the redirect-back error state on `/cart`. Success continues to the existing order confirmation.
 - [x] 14.8 Update `/privacy` and `/terms` to describe Direct Charge (mobile number and operator on this site, PIN only on the phone prompt, no card collection, deposit then balance). Update `.env.example` to `PAYCHANGU_SECRET_KEY`, `PAYCHANGU_WEBHOOK_SECRET`, and `CRON_SECRET`, and drop `PAYCHANGU_PUBLIC_KEY` as a payment requirement.
+
+### 15.0 Order numbers, status timestamps, and customer order UX (generated against SDD v1.4)
+
+Customers currently see truncated UUIDs in a wide account table. v1.4 requires `KAH#####` numbers, a summary list, a full detail page, and a timestamp on every stage (admin and customer). Wipe test commerce data first because the site is not live.
+
+- [ ] 15.1 Schema: unique `orders.order_number` (`KAH` + 5-digit sequence), `ORDER_STATUS_EVENT` (`order_id`, `status`, `occurred_at`, `source`). Backfill is unnecessary if 15.8 runs first; still write events on create and every later status change (checkout, payment fulfillment, admin PATCH).
+- [ ] 15.2 `GET /api/orders` returns summaries only (`order_number`, date, district, item count, totals, current status; arrival date only from `estimated_arrival`). `GET /api/orders/[id]` accepts UUID or `order_number` and returns lines, depot, payments, pickup photo, and `events[]`.
+- [ ] 15.3 Replace customer `/orders` with a compact list (number, date, status, total, open link). Remove the UUID-truncation table and the always-visible Estimate column.
+- [ ] 15.4 Customer `/orders/[id]` shows full contents, a dated stage timeline, and the 3–4 day arrival date only after stage 5. Admin `/dashboard/orders` shows `order_number` and the timestamp of the current (and prior) stages when admin updates status.
+- [ ] 15.5 Warranty and other copy that tell the customer to use an “order id” must use `order_number`.
+- [ ] 15.6 Default `estimated_ready_at` on entering `estimated_arrival` to `shipped_at + 4 days` (admin may set 3 or 4). Do not surface that date before stage 5.
+- [ ] 15.7 One-shot wipe: delete customer users (keep the single admin), orders, payments, status events, cart items, wishlist items, reviews, warranty rows. Reset the order-number sequence. Remove matching Neon Auth customer accounts if a supported API exists; document if Auth users must be deleted in the Neon dashboard.
+- [ ] 15.8 Update `/privacy` and `/terms` where they mention order ids, five districts, or warranty-as-stated-on-product so they match v1.4.
+
+### 16.0 Catalogue field cleanup (generated against SDD v1.4)
+
+Admin still types SKU, compare-at, and warranty days; `product.brand` is text (dropdown is fed by `BRAND` but not a FK); leftover `sub_category` remains on the table.
+
+- [ ] 16.1 Migrate `PRODUCT`: add `brand_id` FK, backfill from `BRAND.name`, drop `brand` text, `sub_category`, `compare_at_price_mwk`, `warranty_days`. Server-generate unique `sku` on insert; `sku` is read-only after that. Keep `slug` as the `/products/[slug]` key (auto from name); it is not a sub-category.
+- [ ] 16.2 Admin add/edit product: brand select from `/api/brands` sending `brand_id`; remove SKU/compare-at/warranty-days/sub-category inputs; show generated SKU read-only on edit.
+- [ ] 16.3 Storefront: remove strike-through / compare-at UI from cards and `PurchasePanel`. Product APIs stop returning those dropped fields.
+- [ ] 16.4 Seed and `lib/data.ts` stop requiring `subCategory`, `compareAtPrice`, `warrantyDays`. Existing SKUs may keep their current sku strings; only new products use the generator.
+
+### 17.0 Account reviews after collection (generated against SDD v1.4)
+
+Reviews currently allow any post-deposit order. The Account page has no reviews card.
+
+- [ ] 17.1 `POST /api/reviews` requires a `ready_for_collection` order that contains the product. Reject earlier stages with a clear message.
+- [ ] 17.2 `GET /api/account/reviews` returns that customer's unreviewed products from `ready_for_collection` orders.
+- [ ] 17.3 Account page Reviews card: list those products with star rating + short form. Empty state when nothing is eligible. Do not show in-progress order lines.
+
+### 18.0 Delivery stations, maps, estimates, and fees (generated against SDD v1.4)
+
+Five placeholder depots including Zomba; cart still shows MWK 25,000; no maps.
+
+- [ ] 18.1 Districts are Lilongwe, Blantyre, Mzuzu, Mangochi only. Delete Zomba from enum, seed, signup, dashboard, legal copy, assistant, testimonials.
+- [ ] 18.2 Seed/update stations: Blantyre Clock Tower Mall; Lilongwe Grand Business Park; Mzuzu Clock Tower Mall; Mangochi Bus Station. Add `maps_url`; drop `lead_time` from the contract and customer ETA copy. Admin depot form edits maps URL.
+- [ ] 18.3 `/delivery` (and homepage depot cards) embed or link Google Maps for each station. Copy is four collection points, not “five districts delivered to your door.”
+- [ ] 18.4 Remove `DELIVERY_ESTIMATE_MWK` / fake shipping line from cart and checkout. Collection at a station has no fee. Do not add a fee amount until the SDD open item is closed; copy may say fees apply only outside these stations.
+
+### 19.0 Warranty policy copy and eligibility (generated against SDD v1.4)
+
+- [ ] 19.1 `/warranty` states: (1) technical problems should be checked in the first 5 days for every item on an order, registration not required; (2) registering a serial is only for the 3-month technical warranty, not physical damage.
+- [ ] 19.2 Registration APIs accept only `ready_for_collection` orders owned by the customer; lookup by `order_number`. Remove any UI that implies per-product warranty days.
 
 ---
 
