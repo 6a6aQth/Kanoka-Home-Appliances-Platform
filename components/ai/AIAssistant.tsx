@@ -5,6 +5,7 @@ import { useState, useRef, useEffect } from "react";
 import { Sparkles, X, Send, WashingMachine } from "lucide-react";
 import { products } from "@/lib/data";
 import { formatMWK } from "@/lib/format";
+import { OPEN_ASSISTANT_EVENT } from "@/lib/open-assistant";
 import Link from "next/link";
 
 interface Message {
@@ -98,6 +99,12 @@ export default function AIAssistant() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, typing]);
+
+  useEffect(() => {
+    const open = () => setOpen(true);
+    window.addEventListener(OPEN_ASSISTANT_EVENT, open);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, open);
+  }, []);
 
   if (pathname?.startsWith("/dashboard")) return null;
 
