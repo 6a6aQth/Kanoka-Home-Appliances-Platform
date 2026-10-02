@@ -14,6 +14,7 @@ import { BUNDLE_ICONS, PRODUCT_ICONS } from "@/lib/catalogue-icons";
 import { isDistrict } from "@/lib/districts";
 import { isGoogleMapsUrl } from "@/lib/maps-url";
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/pg-error";
+import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
 import { slugify } from "@/lib/slugify";
 import { deriveStockStatus } from "@/lib/stock";
 import { isUuid } from "@/lib/uuid";
@@ -234,6 +235,7 @@ export async function createProduct(body: unknown): Promise<Product> {
       })
       .returning({ id: products.id });
 
+    revalidateCatalogue();
     const product = await getProductById(inserted.id);
     if (!product) throw new CatalogueError("Product create failed", 500);
     return product;
@@ -306,6 +308,7 @@ export async function patchProduct(id: string, body: unknown): Promise<Product> 
     throw err;
   }
 
+  revalidateCatalogue();
   const product = await getProductById(id);
   if (!product) throw new CatalogueError("Product not found", 404);
   return product;
@@ -344,6 +347,7 @@ export async function patchProductStock(
     })
     .where(eq(products.id, id));
 
+  revalidateCatalogue();
   const product = await getProductById(id);
   if (!product) throw new CatalogueError("Product not found", 404);
   return product;
@@ -395,6 +399,7 @@ export async function createBundle(body: unknown): Promise<Bundle> {
       })
       .returning({ id: bundles.id });
     await replaceBundleItems(inserted.id, productIds);
+    revalidateCatalogue();
     const bundle = (await listBundles()).find((b) => b.id === inserted.id);
     if (!bundle) throw new CatalogueError("Bundle create failed", 500);
     return bundle;
@@ -436,9 +441,25 @@ export async function patchBundle(id: string, body: unknown): Promise<Bundle> {
     await replaceBundleItems(id, productIds);
   }
 
+  revalidateCatalogue();
   const bundle = (await listBundles()).find((b) => b.id === id);
   if (!bundle) throw new CatalogueError("Bundle not found", 404);
   return bundle;
+}
+
+export async function deleteBundle(id: string): Promise<void> {
+  if (!isUuid(id)) throw new CatalogueError("Bundle not found", 404);
+  const db = createDb();
+  const [existing] = await db.select({ id: bundles.id }).from(bundles).where(eq(bundles.id, id)).limit(1);
+  if (!existing) throw new CatalogueError("Bundle not found", 404);
+  try {
+    await db.delete(bundles).where(eq(bundles.id, id));
+  } catch (err) {
+    if (isForeignKeyViolation(err)) {
+      throw new CatalogueError("Cannot delete a bundle that is still attached to an order", 409);
+    }
+    throw err;
+  }
 }
 
 function categorySlugFromName(name: string): string {
@@ -563,4 +584,19 @@ export async function patchDeliveryStation(body: unknown): Promise<DeliveryStati
     .where(eq(deliveryStations.id, id))
     .returning();
   return toDeliveryStation(row);
+}
+
+export async function deleteDeliveryStation(id: string): Promise<void> {
+  if (!isUuid(id)) throw new CatalogueError("Depot not found", 404);
+  const db = createDb();
+  const [existing] = await db.select({ id: deliveryStations.id }).from(deliveryStations).where(eq(deliveryStations.id, id)).limit(1);
+  if (!existing) throw new CatalogueError("Depot not found", 404);
+  try {
+    await db.delete(deliveryStations).where(eq(deliveryStations.id, id));
+  } catch (err) {
+    if (isForeignKeyViolation(err)) {
+      throw new CatalogueError("Cannot delete a depot that already has orders", 409);
+    }
+    throw err;
+  }
 }

@@ -10,12 +10,8 @@ import { useAuth } from "@/context/AuthContext";
 import { formatMWK } from "@/lib/format";
 import { splitDeposit } from "@/lib/deposit";
 import { loginHref } from "@/lib/auth/safe-next";
-import type { DeliveryStation } from "@/lib/types";
-import { COLLECTION_FEE_NOTE } from "@/lib/districts";
-import { StationMapLink } from "@/components/delivery/StationMap";
 import CatalogueImage from "@/components/product/CatalogueImage";
-import { productImageMap } from "@/lib/imageMap";
-import { productImageSrc } from "@/lib/product-image";
+import { isRemoteImageSrc, productImageSrc } from "@/lib/product-image";
 import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
 import BrandLoader from "@/components/ui/BrandLoader";
 import NavySpinner from "@/components/ui/NavySpinner";
@@ -42,7 +38,7 @@ export default function CartPage() {
     orderNumber: string;
     depositMwk: number;
     balanceMwk: number;
-    station: DeliveryStation | null;
+    itemCount: number;
   } | null>(null);
   const placedRef = useRef(placed);
   placedRef.current = placed;
@@ -79,7 +75,7 @@ export default function CartPage() {
         orderNumber: body.orderNumber,
         depositMwk: body.depositMwk,
         balanceMwk: body.balanceMwk,
-        station: deliveryStation,
+        itemCount,
       };
       placedRef.current = order;
       setPlaced(order);
@@ -105,7 +101,8 @@ export default function CartPage() {
   const quoted = splitDeposit(subtotal);
   const depositMwk = placed?.depositMwk ?? quoted.depositMwk;
   const balanceMwk = placed?.balanceMwk ?? quoted.balanceMwk;
-  const station = placed?.station ?? deliveryStation;
+  const summaryCount = lines.length > 0 ? itemCount : placed?.itemCount ?? itemCount;
+  const orderTotal = depositMwk + balanceMwk;
 
   if (!isLoading && lines.length === 0 && !placed) {
     return (
@@ -130,29 +127,34 @@ export default function CartPage() {
       </h1>
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
 
-      <div className="mt-12 grid grid-cols-1 gap-14 lg:grid-cols-[1fr_380px]">
+      <div className="mt-10 flex flex-col items-start gap-6 lg:flex-row lg:gap-8">
         {lines.length > 0 && (
-        <div className="space-y-8">
+        <section className="w-full min-h-0 min-w-0 flex-1 rounded-3xl border border-indigo-950/10 bg-white lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto">
+          <div className="divide-y divide-indigo-950/10 px-5 sm:px-6">
           {lines.map((l) => {
             if (l.kind === "bundle") {
-              const imageSrc = productImageMap[l.bundle.name];
+              const imageSrc = l.bundle.imageUrl;
               const lineTotal = l.unitPriceMwk * l.qty;
               const listTotal = l.listPriceMwk * l.qty;
               const blocked = l.products.some((p) => p.stockStatus === "Out of Stock");
               return (
-                <div key={l.id} className="flex gap-5 border-b border-indigo-950/10 pb-8">
-                  <Link href={`/bundles#${l.bundle.slug}`} className="shrink-0">
+                <div key={l.id} className="flex items-center gap-4 py-5">
+                  <Link href={`/bundles#${l.bundle.slug}`} className="relative h-24 w-24 shrink-0">
                     {imageSrc ? (
-                      <div className="relative h-24 w-24 overflow-hidden rounded-xl bg-[#F3F1EA]">
-                        <Image src={imageSrc} alt={l.bundle.name} fill className="object-cover" />
-                      </div>
+                      <Image
+                        src={imageSrc}
+                        alt={l.bundle.name}
+                        fill
+                        unoptimized={isRemoteImageSrc(imageSrc)}
+                        className="rounded-xl object-contain"
+                      />
                     ) : (
-                      <div className="flex h-24 w-24 items-center justify-center rounded-xl bg-[#F3F1EA] text-indigo-950/30">
+                      <span className="flex h-full min-h-24 items-center justify-center rounded-xl bg-[#F3F1EA] text-indigo-950/30">
                         <ShoppingBag className="h-8 w-8" />
-                      </div>
+                      </span>
                     )}
                   </Link>
-                  <div className="flex flex-1 flex-col justify-between">
+                  <div className="flex min-w-0 flex-1 flex-col gap-3">
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <p className="eyebrow text-gold-600">Smart Bundle</p>
@@ -204,16 +206,17 @@ export default function CartPage() {
             const imageSrc = productImageSrc(l.product);
             const lineTotal = l.unitPriceMwk * l.qty;
             return (
-              <div key={l.id} className="flex gap-5 border-b border-indigo-950/10 pb-8">
+              <div key={l.id} className="flex items-center gap-4 py-5">
                 <Link href={`/products/${l.product.slug}`} className="shrink-0">
                   <CatalogueImage
                     src={imageSrc}
                     alt={l.product.name}
                     icon={l.product.icon}
+                    contain
                     className="h-24 w-24"
                   />
                 </Link>
-                <div className="flex flex-1 flex-col justify-between">
+                <div className="flex min-w-0 flex-1 flex-col gap-3">
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <p className="eyebrow text-indigo-950/40">{l.product.brand}</p>
@@ -255,37 +258,37 @@ export default function CartPage() {
               </div>
             );
           })}
-        </div>
+          </div>
+        </section>
         )}
 
-        <div className={`h-fit rounded-3xl bg-stone-150 p-8 ${lines.length === 0 ? "lg:col-start-2" : ""}`}>
-          <p className="font-display text-lg text-indigo-950">Order Summary</p>
+        <aside className={`w-full shrink-0 lg:sticky lg:top-28 lg:w-[380px] ${lines.length === 0 ? "lg:ml-auto" : ""}`}>
+        <div className="rounded-3xl bg-indigo-950 p-8 text-ivory">
+          <p className="font-display text-lg">Order Summary</p>
           <div className="mt-6 space-y-3 text-sm">
-            <div className="flex justify-between text-indigo-950/70">
-              <span>Deposit due now (20%)</span>
-              <span className="font-mono">{formatMWK(depositMwk)}</span>
+            <div className="flex justify-between gap-4 text-ivory/70">
+              <span>Items ({summaryCount}):</span>
+              <span className="font-mono text-ivory">--</span>
             </div>
-            <div className="flex justify-between text-indigo-950/70">
-              <span>Balance Upon Collection</span>
-              <span className="font-mono">{formatMWK(balanceMwk)}</span>
+            <div className="flex justify-between gap-4 text-ivory/70">
+              <span>Shipping & handling:</span>
+              <span className="text-ivory">Free</span>
+            </div>
+            <div className="flex justify-between gap-4 text-ivory/70">
+              <span>Estimated tax to be collected:*</span>
+              <span className="font-mono text-ivory">--</span>
+            </div>
+            <div className="flex justify-between gap-4 border-t border-ivory/15 pt-3 text-base text-ivory">
+              <span className="font-medium">Order total:</span>
+              <span className="font-display">{formatMWK(orderTotal)}</span>
+            </div>
+            <div className="flex justify-between gap-4 text-ivory/70">
+              <span>Deposit (20%):</span>
+              <span className="font-mono text-gold-300">{formatMWK(depositMwk)}</span>
             </div>
           </div>
-          {station ? (
-            <div className="mt-5 rounded-2xl bg-ivory/70 p-4 text-xs text-indigo-950/70">
-              <p className="font-medium text-indigo-950">Collect at {station.district}</p>
-              <p className="mt-1">{station.address}</p>
-              <p className="mt-1">{station.phone}</p>
-              <StationMapLink mapsUrl={station.mapsUrl} className="mt-2 inline-block text-gold-700 hover:text-gold-600" />
-            </div>
-          ) : (
-            <p className="mt-5 text-xs text-indigo-950/50">
-              Choose a collection district on your account so we can show the station for this order.
-            </p>
-          )}
-          <p className="mt-4 text-xs text-indigo-950/50">{COLLECTION_FEE_NOTE}</p>
           <MobileMoneyForm
             payLabel="Pay deposit"
-            reassurance={`20% Deposit ${formatMWK(depositMwk)}`}
             fieldId="cart-mobile"
             disabled={!placed && (!deliveryStation || blocked || lines.length === 0)}
             disabledReason={
@@ -300,6 +303,7 @@ export default function CartPage() {
               const orderNumber = placedRef.current?.orderNumber;
               if (orderNumber) router.push(`/orders/${orderNumber}/confirmation`);
             }}
+            tone="navy"
             onCancel={
               placed
                 ? () => {
@@ -309,16 +313,17 @@ export default function CartPage() {
                 : undefined
             }
           />
-          <p className="mt-4 text-center text-xs text-indigo-950/40">
-            <Link href="/terms" className="hover:text-gold-600">
+          <p className="mt-4 text-center text-xs text-ivory/40">
+            <Link href="/terms" className="hover:text-gold-300">
               Terms
             </Link>
             {" · "}
-            <Link href="/privacy" className="hover:text-gold-600">
+            <Link href="/privacy" className="hover:text-gold-300">
               Privacy
             </Link>
           </p>
         </div>
+        </aside>
       </div>
     </div>
   );

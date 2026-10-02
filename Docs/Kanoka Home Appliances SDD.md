@@ -1,6 +1,6 @@
 # Kanoka Home Appliances — System Design Document (SDD)
 
-**Last Updated:** 1 October 2026
+**Last Updated:** 2 October 2026
 **Version:** v1.4 (order numbers, status timestamps, catalogue cleanup, stations, warranty)
 **Owner / Solo Dev:** MidasCreed Technologies
 **Framework:** M.A.S.T.E.R. (Model → Architecture → Scale → Tradeoffs → Execution → Resilience )
@@ -14,6 +14,8 @@ A digital showroom and e-commerce platform for Kanoka Group's Home Appliances di
 
 ### Changelog
 
+- **v1.4 addendum (2 Oct 2026):** Catalogue photos for products and bundles are Vercel Blob URLs stored on the row (`PRODUCT.image_url` / `image_urls`, `BUNDLE.image_url`). The storefront and admin do not load those from the repo `public` folder. Department photos on the home category grid stay in the codebase, as do the hero, banner, and logo. See [Catalogue images](#catalogue-images).
+- **v1.4 addendum (2 Oct 2026):** Warranty registration still opens only at `ready_for_collection`. The customer supplies the serial; the collection date is the server date of that stage, not a form field. Account lists each registration with days left on the 3-month cover, and still links to register. Admin warranty list does not show order stage. See [Warranty policy](#warranty-policy).
 - **v1.4 addendum (1 Oct 2026):** Out-of-station delivery has **no published MWK fee**. Station collection remains free of delivery fee. Door or address delivery can be arranged; fees vary by destination and are confirmed with the customer (not a cart line). Minimal storefront copy only — see [Delivery stations, estimates, and fees](#delivery-stations-estimates-and-fees).
 - **v1.4 (1 Oct 2026):** Human-readable order numbers (`KAH` + five digits, e.g. `KAH00192`). Customer order list is a summary; full lines and a dated stage timeline live on the order detail page. Every stage change records a timestamp (admin and customer). Product `sku` is server-generated; drop leftover `sub_category`, `compare_at_price_mwk`, and `warranty_days`. Product brand is a FK to `BRAND`. Four collection stations (no Zomba) with Google Maps. Arrival estimate (3–4 days) only after the international warehouse ships. No cart delivery-fee estimate; fees only for delivery outside those stations. Reviews only after `ready_for_collection`, via an Account reviews card. Warranty: 5-day technical inspection for every item on an order; registering a serial opts that unit into a 3-month technical-only warranty (not physical damage). Pre-launch wipe of customers, orders, carts, and wishlists (keep admin and catalogue). See [Order numbers and tracking](#order-numbers-and-tracking), [Warranty policy](#warranty-policy), and [Delivery stations, estimates, and fees](#delivery-stations-estimates-and-fees).
 - **v1.3 (28 Sep 2026):** Paychangu **Standard Checkout** (hosted redirect, card + mobile money) is removed. Deposit and balance are collected with Paychangu **Direct Charge** (mobile money only) on Kanoka’s own screen: the customer chooses an operator and enters a mobile number; the PIN prompt is on their phone; Kanoka learns the result by verifying the charge, not from a browser redirect. A pending charge that outlives the tab is resolved by a reconciliation sweep. The webhook remains a backup and must re-verify before it changes an order. Deposit percentage, import stages, stock, warranty, and reviews are unchanged. See [Direct Charge payments](#direct-charge-payments).
@@ -39,13 +41,13 @@ A digital showroom and e-commerce platform for Kanoka Group's Home Appliances di
 | F6 | Create account / sign in, including social login |
 | F7 | Checkout with Paychangu **Direct Charge** (mobile money only) for a **20% deposit** of the order total. The remaining balance is paid later, with a second Direct Charge, once the order is awaiting collection (see [Order stages and deposit](#order-stages-and-deposit) and [Direct Charge payments](#direct-charge-payments)). No hosted Paychangu page and no card payment in this version |
 | F8 | View order history as a **summary list** (order number, date, district, item count, total, current stage). Open an order to see line items, payments, depot, and a stage timeline with timestamps (see [Order numbers and tracking](#order-numbers-and-tracking)) |
-| F9 | Register a purchased unit for the **3-month technical warranty** (order number, serial number, delivery date). The `/warranty` page also states the **5-day technical inspection** that applies to every item on an order without registration (see [Warranty policy](#warranty-policy)) |
+| F9 | Register a purchased unit for the **3-month technical warranty** once the order is `ready_for_collection` (order number and serial number). The collection date is taken from that stage’s timestamp — the customer does not type it. Account lists the customer’s registrations and how many days of cover remain, and still offers registration. The `/warranty` page also states the **5-day technical inspection** that applies to every item on an order without registration (see [Warranty policy](#warranty-policy)) |
 | F10 | Leave a product review (verified purchase only) from the Account **Reviews** card, and only after that order has reached `ready_for_collection`. Review displays the district it was placed from, for localized social proof (e.g. "Lilongwe") |
 | F11 | AI Shopping Assistant answers catalogue/stock/bundle/delivery questions (v1: rule-based/simulated per current frontend; upgrade path to live LLM in a later version) |
 | F12 | Admin: full CRUD on products — name, brand (from `BRAND`), category, price, stock/pre-order, description, highlights, featured/new-arrival flags, icon, images. `sku` and `slug` are generated by the server (admin does not type SKU). No sub-category, compare-at price, or per-product warranty days. Categories, brands, and bundles remain admin-managed |
 | F13 | Admin: adjust stock levels; stock status auto-derives from count, with an explicit **Pre-Order** override (see [Pre-Order Handling](#pre-order-handling) note below) |
 | F14 | Admin: view every order by human-readable number, set its stage, and see the timestamp of each stage change. The fixed sequence is the normal path. Admin may also overwrite the stage to any canonical value (not only the immediate next one). Admin attaches the collection photo when the order is ready for pickup |
-| F15 | Admin: view warranty registrations |
+| F15 | Admin: view warranty registrations (customer, order number, product, serial, collection date, when registered). Do not show the order’s current stage |
 | F16 | System sends transactional emails via Resend (specific events TBD — see [Open Items](#open-items)) |
 | F17 | Homepage surfaces **Featured** and **New Arrival** product rails, driven by admin-toggleable flags on each product |
 | F18 | Customers can add a **Pre-Order** product to cart and check out ahead of stock arrival |
@@ -240,6 +242,8 @@ erDiagram
         string icon "frontend visual-cue key, e.g. 'washer' | 'tv' | 'microwave' | 'fridge' | 'cooker'"
         boolean featured
         boolean new_arrival
+        string image_url "nullable — cover photo on Vercel Blob"
+        text_array image_urls "Blob gallery; first entry is the cover"
         timestamp created_at
     }
     BUNDLE {
@@ -250,6 +254,7 @@ erDiagram
         string icon "frontend visual-cue key"
         int bundle_price_mwk
         string audience
+        string image_url "nullable — bundle photo on Vercel Blob"
     }
     BUNDLE_ITEM {
         uuid bundle_id FK
@@ -312,7 +317,7 @@ erDiagram
         uuid user_id FK
         uuid order_id FK
         string serial_number
-        date delivery_date
+        date delivery_date "calendar date of ready_for_collection — set by the server"
         timestamp registered_at
     }
     DELIVERY_STATION {
@@ -339,6 +344,12 @@ v1.4 also **drops `compare_at_price_mwk`** (no strike-through / discount UI) and
 `BRAND` is a first-class table (admin CRUD already exists). **`PRODUCT.brand_id` is a foreign key** to `BRAND`. Do not store a free-text brand name on the product row. The add/edit product form loads brands from that table.
 
 `icon` is validated at the application layer (e.g. a Zod enum) against a known set of frontend icon keys, rather than as a DB-level constraint, since adding a new icon shouldn't require a migration. `highlights` uses Postgres's native `text[]` array type rather than a child table, since these are simple ordered strings with no other attributes.
+
+#### Catalogue images
+
+Product and bundle photographs live on **Vercel Blob**. `PRODUCT.image_url` is the cover; `PRODUCT.image_urls` is the gallery (the cover is the first entry, up to five). `BUNDLE.image_url` is the photo on the home bundle cards, `/bundles`, the cart, and the admin bundle list. Admin product upload (`POST /api/upload`) writes the Blob URL onto the product. Products with no photo yet show the category icon until an admin upload sets one.
+
+Those catalogue files are not served from the repo `public` folder. Department photos on the home category grid (Cookers, Microwaves, Refrigerators, Televisions, Washing Machines) stay in the codebase, as do the hero, the promo banner, and the logo.
 
 #### Pre-Order Handling
 
@@ -402,6 +413,14 @@ Two rules, both stated on `/warranty`:
 2. **3-month technical warranty — registration only.** Registering a serial on a `ready_for_collection` order opts **that unit** into a 3-month warranty for **technical issues only**. Physical damage is not covered. Registration is not required for the 5-day inspection.
 
 There is no per-SKU `warranty_days`. Product admin must not collect a warranty length.
+
+The order selector on `/warranty` lists only the customer’s orders at `ready_for_collection`. Earlier stages are omitted. A serial is still required for each unit; registration is refused without one.
+
+`WARRANTY_REGISTRATION.delivery_date` is the calendar date of the earliest `ORDER_STATUS_EVENT` with `status = ready_for_collection` for that order. `POST /api/warranty` sets it. The client does not send a date, and `/warranty` has no delivery-date field (the page may show that date as read-only once an order is selected). If that event is missing, registration is refused.
+
+Cover runs for three calendar months from that collection date (the same day-of-month, or the last day of the target month when that day does not exist). The Account **Warranties** area lists every registration for the signed-in customer: product, serial, order number, collection date, and whole days remaining until the cover end date (for example “48 days remaining”). On the end date the label is “Expires today”. After that date the row stays visible as “Expired”. A **Register warranty** control on Account still opens `/warranty`.
+
+Admin warranty list (F15) shows customer, order number, product, serial, collection date, and registered-at. It does not show the order’s current stage.
 
 #### Delivery stations, estimates, and fees
 
@@ -469,7 +488,8 @@ Depots are first-class rows so admin can change address, phone, and Google Maps 
 | `/api/orders/[id]` | GET, PATCH | Full order (UUID or `order_number`). GET includes lines, depot+maps, `events[]` with timestamps. PATCH = admin only: any canonical stage; records `ORDER_STATUS_EVENT`; stage 8 needs pickup photo. See [Order stages and deposit](#order-stages-and-deposit) | Customer read own / Admin update |
 | `/api/webhooks/paychangu` | POST | Backup deposit or balance notice. Verifies the `Signature` header, then re-verifies the charge and applies [Direct Charge payments](#direct-charge-payments). Does not trust the body status | Verified via signature, not user auth |
 | `/api/cron/reconcile-payments` | GET | Re-verify `PAYMENT` rows still `pending` for more than a few minutes. Same fulfillment rules | `CRON_SECRET`, not user auth |
-| `/api/warranty` | POST | Register warranty | Customer |
+| `/api/warranty` | POST | Register a serial on the caller’s `ready_for_collection` order. Server sets `delivery_date` from that order’s collection event. The client does not send a date | Customer |
+| `/api/account/warranties` | GET | The caller’s registrations with collection date, cover end, and days remaining (Account Warranties) | Customer |
 | `/api/reviews` | GET, POST | List/submit reviews — `district` snapshotted server-side from a `ready_for_collection` source order, not client-supplied | GET public, POST customer |
 | `/api/account/reviews` | GET | Products on the caller's `ready_for_collection` orders that are not yet reviewed (Account Reviews card) | Customer |
 | `/api/upload` | POST | Upload product image to Vercel Blob | Admin |
@@ -512,7 +532,7 @@ flowchart TD
 - **Daily Active Users:** tens to low hundreds at launch
 - **Peak RPS:** well under 10 req/s even during a promotional spike
 - **Burst traffic:** possible around bundle promotions on social media — Vercel's serverless functions auto-scale per request, so this is absorbed without any manual intervention
-- **Upload/download sizes:** product images and one pickup photo per order (both admin-uploaded, via Vercel Blob) — customers do not upload files
+- **Upload/download sizes:** product images, bundle photos, and one pickup photo per order (admin-uploaded, via Vercel Blob) — customers do not upload files. Department, hero, banner, and logo files stay in the repo.
 - **Read/write ratio:** heavily read-dominant (browsing catalogue) with occasional writes (checkout, review, warranty registration)
 
 ### 2. Capacity Planning

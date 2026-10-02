@@ -6,7 +6,12 @@ import { ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { ORDER_STATUS_LABEL, type OrderDetail, type OrderSummary } from "@/lib/order-types";
-import { WARRANTY_ELIGIBLE_STATUS } from "@/lib/warranty-policy";
+import {
+  WARRANTY_COLLECTION_DATE_MISSING,
+  WARRANTY_ELIGIBLE_STATUS,
+  earliestCollectionDate,
+  formatCalendarDate,
+} from "@/lib/warranty-policy";
 import BrandLoader from "@/components/ui/BrandLoader";
 
 type UnitRow = {
@@ -42,11 +47,12 @@ export default function WarrantyPage() {
   const { user, isPending } = useAuth();
   const [ready, setReady] = useState(false);
   const [orders, setOrders] = useState<OrderSummary[]>([]);
+  const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [orderNumber, setOrderNumber] = useState("");
   const [units, setUnits] = useState<UnitRow[]>([]);
   const [loadingOrder, setLoadingOrder] = useState(false);
-  const [deliveryDate, setDeliveryDate] = useState("");
+  const [collectionDate, setCollectionDate] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [registeredCount, setRegisteredCount] = useState(0);
@@ -73,6 +79,8 @@ export default function WarrantyPage() {
         if (!cancelled) setOrders(body?.orders ?? []);
       } catch (err) {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : "Could not load your orders");
+      } finally {
+        if (!cancelled) setOrdersLoaded(true);
       }
     })();
     return () => {
@@ -85,6 +93,7 @@ export default function WarrantyPage() {
   const onOrderChange = async (nextNumber: string) => {
     setOrderNumber(nextNumber);
     setUnits([]);
+    setCollectionDate(null);
     setSubmitError(null);
     if (!nextNumber) return;
     setLoadingOrder(true);
@@ -94,6 +103,7 @@ export default function WarrantyPage() {
       if (!res.ok || !body || !Array.isArray(body.lines)) {
         throw new Error(body?.error ?? "Could not load products on this order");
       }
+      setCollectionDate(earliestCollectionDate(body.events ?? []));
       setUnits(unitsFromOrder(body));
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Could not load products on this order");
@@ -117,8 +127,8 @@ export default function WarrantyPage() {
       );
       return;
     }
-    if (!deliveryDate) {
-      setSubmitError("Delivery date is required.");
+    if (!collectionDate) {
+      setSubmitError(WARRANTY_COLLECTION_DATE_MISSING);
       return;
     }
 
@@ -129,7 +139,6 @@ export default function WarrantyPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orderNumber,
-          deliveryDate,
           wholeOrder,
           items: chosen.map((unit) => ({ productId: unit.productId, serialNumber: unit.serial })),
         }),
@@ -167,10 +176,12 @@ export default function WarrantyPage() {
             Registering a serial is only for the 3-month technical warranty. It does not cover physical damage.
           </p>
         </div>
-        <p className="mt-4 text-indigo-950/60">
-          Choose a ready-for-collection order, then register the products you want covered, or register every product
-          on that order.
-        </p>
+        {ordersLoaded && eligible.length > 0 && (
+          <p className="mt-4 text-indigo-950/60">
+            Choose a ready-for-collection order, then register the products you want covered, or register every product
+            on that order.
+          </p>
+        )}
       </div>
 
       {registeredCount > 0 ? (
@@ -185,6 +196,18 @@ export default function WarrantyPage() {
             serial numbers for any claim.
           </p>
         </div>
+      ) : !ordersLoaded ? (
+        <div className="mt-14">
+          <BrandLoader compact label="Loading orders" />
+        </div>
+      ) : loadError ? (
+        <p className="mt-14 text-center text-sm text-rust">{loadError}</p>
+      ) : eligible.length === 0 ? (
+        <div className="mt-12 rounded-3xl bg-stone-150 px-8 py-16 text-center">
+          <p className="mx-auto max-w-sm text-sm leading-relaxed text-indigo-950/70">
+            You can register a warranty once an order is ready for collection.
+          </p>
+        </div>
       ) : (
         <form
           onSubmit={(e) => {
@@ -193,7 +216,6 @@ export default function WarrantyPage() {
           }}
           className="mt-14 space-y-6 rounded-3xl bg-stone-150 p-8"
         >
-          {loadError && <p className="text-sm text-rust">{loadError}</p>}
           {submitError && <p className="text-sm text-rust">{submitError}</p>}
 
           <div>
@@ -218,11 +240,6 @@ export default function WarrantyPage() {
                 </option>
               ))}
             </select>
-            {eligible.length === 0 && !loadError && (
-              <p className="mt-2 text-xs text-indigo-950/50">
-                Registration opens when an order is ready for collection. Earlier stages cannot be registered.
-              </p>
-            )}
           </div>
 
           {loadingOrder && <BrandLoader compact label="Loading products" />}
@@ -269,34 +286,35 @@ export default function WarrantyPage() {
             </fieldset>
           )}
 
-          <div>
-            <label
-              htmlFor="warranty-delivery"
-              className="mb-2 block text-xs font-medium uppercase tracking-wideish text-indigo-950/50"
-            >
-              Delivery date
-            </label>
-            <input
-              id="warranty-delivery"
-              required
-              type="date"
-              value={deliveryDate}
-              onChange={(e) => setDeliveryDate(e.target.value)}
-              className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm outline-none focus:border-gold-500"
-            />
-          </div>
+          {orderNumber && !loadingOrder && (
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wideish text-indigo-950/50">
+                Collection date
+              </p>
+              {collectionDate ? (
+                <p className="rounded-xl border border-indigo-950/10 bg-ivory px-4 py-3.5 text-sm text-indigo-950">
+                  {formatCalendarDate(collectionDate)}
+                  <span className="mt-1 block text-xs text-indigo-950/45">
+                    Taken from when this order became ready for collection.
+                  </span>
+                </p>
+              ) : (
+                <p className="text-sm text-rust">{WARRANTY_COLLECTION_DATE_MISSING}</p>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-col gap-3 sm:flex-row">
             <button
               type="submit"
-              disabled={submitting || eligible.length === 0 || units.length === 0}
+              disabled={submitting || eligible.length === 0 || units.length === 0 || !collectionDate}
               className="w-full rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory transition hover:bg-indigo-900 disabled:opacity-60"
             >
               {submitting ? "Registering…" : "Register selected products"}
             </button>
             <button
               type="button"
-              disabled={submitting || eligible.length === 0 || units.length === 0}
+              disabled={submitting || eligible.length === 0 || units.length === 0 || !collectionDate}
               onClick={() => void submit(true)}
               className="w-full rounded-full border border-indigo-950/20 py-4 text-sm font-medium tracking-wide text-indigo-950 transition hover:bg-ivory disabled:opacity-60"
             >

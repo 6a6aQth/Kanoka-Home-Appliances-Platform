@@ -1,9 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ORDER_STATUS_LABEL, type OrderStatus } from "@/lib/order-types";
-import OrderStatusBadge from "@/components/order/OrderStatusBadge";
-
 type AdminWarrantyRow = {
   id: string;
   orderId: string;
@@ -11,7 +8,6 @@ type AdminWarrantyRow = {
   serialNumber: string;
   deliveryDate: string;
   registeredAt: string;
-  orderStatus: OrderStatus;
   product: { id: string; name: string } | null;
   customer: { name: string; email: string };
 };
@@ -64,14 +60,13 @@ export default function DashboardWarrantyPage() {
               <th className="px-6 py-4 font-medium">Order</th>
               <th className="px-6 py-4 font-medium">Product</th>
               <th className="px-6 py-4 font-medium">Serial</th>
-              <th className="px-6 py-4 font-medium">Delivery date</th>
-              <th className="px-6 py-4 font-medium">Order status</th>
+              <th className="px-6 py-4 font-medium">Collection date</th>
             </tr>
           </thead>
           <tbody>
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-6 py-12 text-center text-indigo-950/50">
+                <td colSpan={6} className="px-6 py-12 text-center text-indigo-950/50">
                   No warranty registrations yet.
                 </td>
               </tr>
@@ -89,10 +84,6 @@ export default function DashboardWarrantyPage() {
                 <td className="px-6 py-4 text-indigo-950">{row.product?.name ?? "—"}</td>
                 <td className="px-6 py-4 font-mono text-xs text-indigo-950">{row.serialNumber}</td>
                 <td className="px-6 py-4 text-indigo-950/60">{row.deliveryDate}</td>
-                <td className="px-6 py-4">
-                  <span className="sr-only">{ORDER_STATUS_LABEL[row.orderStatus]}</span>
-                  <OrderStatusBadge status={row.orderStatus} />
-                </td>
               </tr>
             ))}
           </tbody>

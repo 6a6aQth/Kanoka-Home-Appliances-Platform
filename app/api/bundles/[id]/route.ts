@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
-import { CatalogueError, patchBundle } from "@/lib/admin-catalogue";
+import { CatalogueError, deleteBundle, patchBundle } from "@/lib/admin-catalogue";
 import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
 import { isUuid } from "@/lib/uuid";
 
@@ -26,6 +26,25 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
     const bundle = await patchBundle(params.id, body);
     revalidateCatalogue();
     return NextResponse.json(bundle);
+  } catch (err) {
+    if (err instanceof CatalogueError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    throw err;
+  }
+}
+
+export async function DELETE(_request: Request, { params }: RouteCtx) {
+  const admin = await requireAdmin();
+  if (!isAdminGuard(admin)) return admin;
+  if (!isUuid(params.id)) {
+    return NextResponse.json({ error: "Bundle not found" }, { status: 404 });
+  }
+
+  try {
+    await deleteBundle(params.id);
+    revalidateCatalogue();
+    return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof CatalogueError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

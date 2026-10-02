@@ -69,8 +69,12 @@ function mapProduct(
     reviews: nestedReviews,
     featured: row.featured,
     newArrival: row.newArrival,
-    imageUrl: row.imageUrl ?? row.imageUrls?.[0] ?? undefined,
-    imageUrls: row.imageUrls?.length ? row.imageUrls : row.imageUrl ? [row.imageUrl] : [],
+    imageUrl: row.imageUrl?.trim() || row.imageUrls?.find((url) => url.trim()) || undefined,
+    imageUrls: row.imageUrls?.filter((url) => url.trim()).length
+      ? row.imageUrls.filter((url) => url.trim())
+      : row.imageUrl?.trim()
+        ? [row.imageUrl.trim()]
+        : [],
     categoryId: row.categoryId,
   };
 }
@@ -258,6 +262,7 @@ async function listBundlesQuery(): Promise<Bundle[]> {
     productIds: itemsByBundle.get(b.id) ?? [],
     bundlePrice: b.bundlePriceMwk,
     icon: asBundleIcon(b.icon),
+    imageUrl: b.imageUrl?.trim() || undefined,
   }));
 }
 

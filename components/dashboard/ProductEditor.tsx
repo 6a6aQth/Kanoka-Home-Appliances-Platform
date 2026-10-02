@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Product } from "@/lib/types";
-import { PRODUCT_ICONS } from "@/lib/catalogue-icons";
 import { slugify } from "@/lib/slugify";
+import { formatMWK } from "@/lib/format";
 import { FileUpload } from "@/components/ui/file-upload";
+import { Onboarding } from "@/components/ui/onboarding";
 
 const MAX_PRODUCT_IMAGES = 5;
 
@@ -13,7 +14,19 @@ type BrandOption = { id: string; name: string };
 type SpecRow = { label: string; value: string };
 
 const fieldClass =
-  "w-full rounded-xl border border-indigo-950/15 bg-white px-3 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500";
+  "mt-1.5 w-full rounded-2xl border border-indigo-950/10 bg-white px-3.5 py-3 text-base text-indigo-950 outline-none transition focus:border-gold-500 focus:ring-2 focus:ring-gold-500/30 sm:py-2.5 sm:text-sm";
+const labelClass = "block text-[0.7rem] font-medium uppercase tracking-[0.14em] text-gold-700";
+const chipClass = (on: boolean) =>
+  `flex min-h-11 items-center gap-2 rounded-full border px-3 py-2 text-sm text-indigo-950 ${on ? "border-gold-500 bg-gold-50" : "border-indigo-950/10 bg-white"}`;
+
+function iconForCategory(categories: CategoryRow[], categoryId: string): Product["icon"] {
+  const name = categories.find((category) => category.id === categoryId)?.name ?? "";
+  if (name === "Televisions") return "tv";
+  if (name === "Microwaves") return "microwave";
+  if (name === "Refrigerators") return "fridge";
+  if (name === "Cookers") return "cooker";
+  return "washer";
+}
 
 function toForm(product: Product | null, categories: CategoryRow[]) {
   return {
@@ -52,6 +65,10 @@ export default function ProductEditor({
   const [form, setForm] = useState(() => toForm(product, categories));
   const [brands, setBrands] = useState<BrandOption[]>([]);
   const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const uploadedKeys = useRef(new Set<string>());
+  const imageUrlsRef = useRef(form.imageUrls);
+  imageUrlsRef.current = form.imageUrls;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,6 +95,30 @@ export default function ProductEditor({
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  const addGallery = async (files: File[]) => {
+    const fresh = files.filter((file) => {
+      const key = `${file.name}:${file.size}:${file.lastModified}`;
+      if (uploadedKeys.current.has(key)) return false;
+      uploadedKeys.current.add(key);
+      return true;
+    });
+    if (fresh.length === 0) return;
+    setUploadingImages(true);
+    setError(null);
+    try {
+      const uploaded: string[] = [];
+      for (const file of fresh) uploaded.push(await uploadFile(file));
+      const next = [...imageUrlsRef.current, ...uploaded].slice(0, MAX_PRODUCT_IMAGES);
+      await persistImages(next);
+      setGalleryFiles([]);
+    } catch (err) {
+      for (const file of fresh) uploadedKeys.current.delete(`${file.name}:${file.size}:${file.lastModified}`);
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploadingImages(false);
+    }
+  };
+
   const uploadFile = async (file: File) => {
     const data = new FormData();
     data.set("file", file);
@@ -87,16 +128,30 @@ export default function ProductEditor({
     return body.url;
   };
 
+  const persistImages = async (imageUrls: string[]) => {
+    imageUrlsRef.current = imageUrls;
+    setForm((prev) => ({ ...prev, imageUrls }));
+    if (!product) return;
+    const res = await fetch(`/api/products/${product.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ imageUrls }),
+    });
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (!res.ok) throw new Error(body?.error ?? "Could not save photos");
+  };
+
   const save = async () => {
     setSaving(true);
     setError(null);
-    let imageUrls = form.imageUrls;
+    let imageUrls = imageUrlsRef.current;
     try {
       const uploaded: string[] = [];
       for (const file of galleryFiles) {
         uploaded.push(await uploadFile(file));
       }
-      imageUrls = [...form.imageUrls, ...uploaded].slice(0, MAX_PRODUCT_IMAGES);
+      imageUrls = [...imageUrlsRef.current, ...uploaded].slice(0, MAX_PRODUCT_IMAGES);
+      imageUrlsRef.current = imageUrls;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
       setSaving(false);
@@ -104,14 +159,14 @@ export default function ProductEditor({
     }
     const payload = {
       name: form.name,
-      slug: form.slug || slugify(form.name),
+      slug: product?.slug || slugify(form.name),
       brandId: form.brandId,
       categoryId: form.categoryId,
       price: Number(form.price),
       stockCount: Number(form.stockCount),
       isPreorder: form.isPreorder,
       description: form.description,
-      icon: form.icon,
+      icon: product?.icon ?? iconForCategory(categories, form.categoryId),
       featured: form.featured,
       newArrival: form.newArrival,
       imageUrls,
@@ -135,184 +190,266 @@ export default function ProductEditor({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-indigo-950/40 p-4 sm:items-center">
-      <button type="button" aria-label="Close dialog" className="absolute inset-0" onClick={onClose} />
-      <div className="relative max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-indigo-950/10 bg-white p-6 shadow-xl">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-xs uppercase tracking-[0.16em] text-gold-600">{product ? "Edit product" : "New product"}</p>
-            <h2 className="mt-1 truncate font-display text-xl text-indigo-950">{product?.name ?? "Create a product"}</h2>
-          </div>
-          <button type="button" onClick={onClose} className="shrink-0 text-sm text-indigo-950/45 hover:text-indigo-950">
-            Close
-          </button>
-        </div>
-        {error && <p className="mt-4 text-sm text-rust">{error}</p>}
+  const readyForPrice = form.name.trim().length > 0 && Boolean(form.brandId) && Boolean(form.categoryId);
+  const readyForDetails = form.price.trim() !== "" && !Number.isNaN(Number(form.price)) && !Number.isNaN(Number(form.stockCount));
 
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="sm:col-span-2 text-xs text-indigo-950/50">
-            Name
-            <input className={`${fieldClass} mt-1`} value={form.name} onChange={(e) => set("name", e.target.value)} />
-          </label>
-          {product ? (
-            <label className="text-xs text-indigo-950/50">
-              SKU
-              <input className={`${fieldClass} mt-1 bg-indigo-950/5 font-mono`} value={product.sku ?? ""} readOnly />
-            </label>
-          ) : (
-            <p className="text-xs text-indigo-950/50 sm:mt-6">SKU is assigned when you save.</p>
-          )}
-          <label className="text-xs text-indigo-950/50">
-            Slug
-            <input className={`${fieldClass} mt-1 font-mono`} value={form.slug} onChange={(e) => set("slug", e.target.value)} placeholder="auto from name" />
-          </label>
-          <label className="text-xs text-indigo-950/50">
-            Brand
-            <select className={`${fieldClass} mt-1`} value={form.brandId} onChange={(e) => set("brandId", e.target.value)}>
-              <option value="">Select a brand</option>
-              {brands.map((brand) => (
-                <option key={brand.id} value={brand.id}>
-                  {brand.name}
-                </option>
-              ))}
-              {form.brandId && !brands.some((brand) => brand.id === form.brandId) ? (
-                <option value={form.brandId}>{product?.brand ?? "Current brand"}</option>
-              ) : null}
-            </select>
-            <span className="mt-1 block text-[11px] text-indigo-950/40">
-              The list is the brands on the Categories page.
-            </span>
-          </label>
-          <label className="text-xs text-indigo-950/50">
-            Category
-            <select className={`${fieldClass} mt-1`} value={form.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs text-indigo-950/50">
-            Price (MWK)
-            <input className={`${fieldClass} mt-1 font-mono`} value={form.price} onChange={(e) => set("price", e.target.value)} />
-          </label>
-          <label className="text-xs text-indigo-950/50">
-            Stock
-            <input className={`${fieldClass} mt-1 font-mono`} value={form.stockCount} onChange={(e) => set("stockCount", e.target.value)} />
-          </label>
-          <label className="text-xs text-indigo-950/50">
-            Icon
-            <select className={`${fieldClass} mt-1`} value={form.icon} onChange={(e) => set("icon", e.target.value as Product["icon"])}>
-              {PRODUCT_ICONS.map((icon) => (
-                <option key={icon} value={icon}>
-                  {icon}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-2 text-sm text-indigo-950 sm:mt-6">
-            <input type="checkbox" checked={form.isPreorder} onChange={(e) => set("isPreorder", e.target.checked)} />
-            Pre-order (count 0 stays orderable)
-          </label>
-          <label className="flex items-center gap-2 text-sm text-indigo-950 sm:mt-6">
-            <input type="checkbox" checked={form.featured} onChange={(e) => set("featured", e.target.checked)} />
-            Featured
-          </label>
-          <label className="flex items-center gap-2 text-sm text-indigo-950 sm:mt-6">
-            <input type="checkbox" checked={form.newArrival} onChange={(e) => set("newArrival", e.target.checked)} />
-            New arrival
-          </label>
-          <label className="sm:col-span-2 text-xs text-indigo-950/50">
-            Description
-            <textarea className={`${fieldClass} mt-1 min-h-[88px]`} value={form.description} onChange={(e) => set("description", e.target.value)} />
-          </label>
-          <label className="sm:col-span-2 text-xs text-indigo-950/50">
-            Highlights (one per line)
-            <textarea className={`${fieldClass} mt-1 min-h-[88px]`} value={form.highlights} onChange={(e) => set("highlights", e.target.value)} />
-          </label>
-          <div className="sm:col-span-2">
-            <p className="text-xs text-indigo-950/50">Specs</p>
-            <div className="mt-2 space-y-2">
-              {form.specs.map((spec, i) => (
-                <div key={i} className="grid grid-cols-2 gap-2">
-                  <input
-                    className={fieldClass}
-                    placeholder="Label"
-                    value={spec.label}
-                    onChange={(e) => {
-                      const specs = [...form.specs];
-                      specs[i] = { ...spec, label: e.target.value };
-                      set("specs", specs);
-                    }}
-                  />
-                  <input
-                    className={fieldClass}
-                    placeholder="Value"
-                    value={spec.value}
-                    onChange={(e) => {
-                      const specs = [...form.specs];
-                      specs[i] = { ...spec, value: e.target.value };
-                      set("specs", specs);
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="mt-2 text-xs font-medium text-gold-700"
-              onClick={() => set("specs", [...form.specs, { label: "", value: "" }])}
-            >
-              Add spec
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-indigo-950/50 p-0 sm:items-center sm:p-6">
+      <button type="button" aria-label="Close dialog" className="absolute inset-0" onClick={onClose} />
+      <div className="relative w-full max-w-4xl">
+        <Onboarding
+          totalSteps={3}
+          canGoNext={(step) => {
+            if (uploadingImages) return false;
+            if (saving) return false;
+            if (step === 1) return readyForPrice;
+            if (step === 2) return readyForDetails;
+            return true;
+          }}
+          onComplete={() => void save()}
+          className="shadow-plinth"
+        >
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <Onboarding.StepIndicator />
+            <button type="button" onClick={onClose} className="rounded-full border border-indigo-950/10 px-3 py-1.5 text-xs font-medium text-indigo-950/60 hover:text-indigo-950">
+              Close
             </button>
           </div>
-          <div className="sm:col-span-2">
-            <p className="text-xs text-indigo-950/50">Images · {form.imageUrls.length + galleryFiles.length} of {MAX_PRODUCT_IMAGES}</p>
-            {form.imageUrls.length > 0 && (
-              <ul className="mt-3 flex flex-wrap gap-2">
-                {form.imageUrls.map((url) => (
-                  <li key={url} className="relative">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={url} alt="" className="h-16 w-16 rounded-xl object-cover" />
-                    <button
-                      type="button"
-                      className="absolute -right-1 -top-1 rounded-full bg-indigo-950 px-1.5 text-[10px] text-ivory"
-                      onClick={() => set("imageUrls", form.imageUrls.filter((item) => item !== url))}
-                    >
-                      ×
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {form.imageUrls.length < MAX_PRODUCT_IMAGES && (
-              <div className="mt-3 max-w-xs overflow-hidden rounded-2xl border border-dashed border-indigo-950/15 bg-ivory">
-                <FileUpload
-                  key={form.imageUrls.length}
-                  maxFiles={MAX_PRODUCT_IMAGES - form.imageUrls.length}
-                  onChange={setGalleryFiles}
-                />
+          {error && <p className="mb-4 text-sm text-rust">{error}</p>}
+          <div className="min-h-0 flex-1 overflow-y-auto sm:min-h-[240px]">
+            <Onboarding.Step step={1}>
+              <Onboarding.Header
+                title={product ? "Edit the product" : "Add a product"}
+                description="Name, brand, and the department it belongs to."
+              />
+              <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-start">
+              <div className="order-2 grid min-w-0 flex-1 gap-4 md:order-1">
+                <label className={labelClass}>
+                  Name
+                  <input className={fieldClass} value={form.name} onChange={(e) => set("name", e.target.value)} />
+                </label>
+                <label className={labelClass}>
+                  Brand
+                  <select className={fieldClass} value={form.brandId} onChange={(e) => set("brandId", e.target.value)}>
+                    <option value="">Select a brand</option>
+                    {brands.map((brand) => (
+                      <option key={brand.id} value={brand.id}>
+                        {brand.name}
+                      </option>
+                    ))}
+                    {form.brandId && !brands.some((brand) => brand.id === form.brandId) ? (
+                      <option value={form.brandId}>{product?.brand ?? "Current brand"}</option>
+                    ) : null}
+                  </select>
+                </label>
+                <label className={labelClass}>
+                  Category
+                  <select className={fieldClass} value={form.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
-            )}
+              <ProductPreview
+                name={form.name}
+                brand={brands.find((brand) => brand.id === form.brandId)?.name ?? product?.brand ?? ""}
+                category={categories.find((category) => category.id === form.categoryId)?.name ?? ""}
+                imageUrl={form.imageUrls[0]}
+              />
+              </div>
+            </Onboarding.Step>
+            <Onboarding.Step step={2}>
+              <Onboarding.Header title="Price and stock" description="What it costs, and how many you can sell." />
+              <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-start">
+              <div className="order-2 grid min-w-0 flex-1 gap-4 sm:grid-cols-2 md:order-1">
+                <label className={labelClass}>
+                  Price (MWK)
+                  <input className={`${fieldClass} font-mono`} inputMode="numeric" value={form.price} onChange={(e) => set("price", e.target.value)} />
+                </label>
+                <label className={labelClass}>
+                  Stock
+                  <input className={`${fieldClass} font-mono`} inputMode="numeric" value={form.stockCount} onChange={(e) => set("stockCount", e.target.value)} />
+                </label>
+                <label className={chipClass(form.isPreorder)}>
+                  <input type="checkbox" checked={form.isPreorder} onChange={(e) => set("isPreorder", e.target.checked)} />
+                  Pre-order at zero
+                </label>
+                <label className={chipClass(form.featured)}>
+                  <input type="checkbox" checked={form.featured} onChange={(e) => set("featured", e.target.checked)} />
+                  Featured
+                </label>
+                <label className={chipClass(form.newArrival)}>
+                  <input type="checkbox" checked={form.newArrival} onChange={(e) => set("newArrival", e.target.checked)} />
+                  New arrival
+                </label>
+              </div>
+              <OfferPreview
+                name={form.name}
+                price={form.price}
+                stockCount={form.stockCount}
+                isPreorder={form.isPreorder}
+                featured={form.featured}
+                newArrival={form.newArrival}
+              />
+              </div>
+            </Onboarding.Step>
+            <Onboarding.Step step={3}>
+              <Onboarding.Header title="Details and photos" description="The story, the specs, and up to five images." />
+              <div className="mt-5 grid gap-4">
+                <label className={labelClass}>
+                  Description
+                  <textarea className={`${fieldClass} min-h-[88px]`} value={form.description} onChange={(e) => set("description", e.target.value)} />
+                </label>
+                <label className={labelClass}>
+                  Highlights, one per line
+                  <textarea className={`${fieldClass} min-h-[88px]`} value={form.highlights} onChange={(e) => set("highlights", e.target.value)} />
+                </label>
+                <div>
+                  <p className={labelClass}>Specs</p>
+                  <div className="mt-2 space-y-2">
+                    {form.specs.map((spec, i) => (
+                      <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          className={fieldClass}
+                          placeholder="Label"
+                          value={spec.label}
+                          onChange={(e) => {
+                            const specs = [...form.specs];
+                            specs[i] = { ...spec, label: e.target.value };
+                            set("specs", specs);
+                          }}
+                        />
+                        <input
+                          className={fieldClass}
+                          placeholder="Value"
+                          value={spec.value}
+                          onChange={(e) => {
+                            const specs = [...form.specs];
+                            specs[i] = { ...spec, value: e.target.value };
+                            set("specs", specs);
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="mt-3 rounded-full border border-gold-500/50 px-3 py-1.5 text-xs font-medium text-gold-700"
+                    onClick={() => set("specs", [...form.specs, { label: "", value: "" }])}
+                  >
+                    Add spec
+                  </button>
+                </div>
+                <div>
+                  <p className={labelClass}>
+                    Images · {form.imageUrls.length} of {MAX_PRODUCT_IMAGES}
+                    {uploadingImages ? " · uploading…" : ""}
+                  </p>
+                  {form.imageUrls.length > 0 && (
+                    <ul className="mt-3 flex flex-wrap gap-2">
+                      {form.imageUrls.map((url) => (
+                        <li key={url} className="relative">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={url} alt="" className="h-16 w-16 rounded-xl object-cover" />
+                          <button
+                            type="button"
+                            className="absolute -right-1 -top-1 rounded-full bg-indigo-950 px-1.5 text-[10px] text-ivory"
+                            onClick={() => {
+                              void persistImages(imageUrlsRef.current.filter((item) => item !== url)).catch((err) => {
+                                setError(err instanceof Error ? err.message : "Could not remove photo");
+                              });
+                            }}
+                          >
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {form.imageUrls.length < MAX_PRODUCT_IMAGES && (
+                    <div className="mt-3 max-w-xs overflow-hidden rounded-2xl border border-dashed border-indigo-950/15 bg-ivory">
+                      <FileUpload
+                        key={form.imageUrls.length}
+                        maxFiles={MAX_PRODUCT_IMAGES - form.imageUrls.length}
+                        onChange={(files) => void addGallery(files)}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </Onboarding.Step>
           </div>
-        </div>
-
-        <div className="mt-8 flex items-center justify-center gap-4">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void save()}
-            className="rounded-full bg-indigo-950 px-5 py-2.5 text-sm tracking-wide text-ivory disabled:opacity-60"
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
-          <button type="button" onClick={onClose} className="text-sm text-indigo-950/45">
-            Cancel
-          </button>
-        </div>
+          <Onboarding.Navigation className="mt-4 border-t border-gold-500/20 pt-4" completeLabel={saving ? "Saving…" : "Save"} />
+        </Onboarding>
       </div>
     </div>
+  );
+}
+
+function ProductPreview({
+  name,
+  brand,
+  category,
+  imageUrl,
+}: {
+  name: string;
+  brand: string;
+  category: string;
+  imageUrl?: string;
+}) {
+  return (
+    <aside className="order-1 w-full shrink-0 md:order-2 md:w-72">
+      <div className="overflow-hidden rounded-2xl border border-indigo-950/10 bg-indigo-950 text-ivory">
+        <div className="relative flex aspect-[4/3] items-center justify-center bg-indigo-900">
+          {imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={imageUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span className="font-display text-5xl text-gold-400">{(name || "K").slice(0, 1)}</span>
+          )}
+        </div>
+        <div className="p-4">
+          <p className="text-[0.65rem] font-medium uppercase tracking-[0.16em] text-gold-400">{brand || "Brand"}</p>
+          <p className="mt-1 font-display text-xl">{name || "Product name"}</p>
+          <p className="mt-1 text-sm text-ivory/70">{category || "Category"}</p>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function OfferPreview({
+  name,
+  price,
+  stockCount,
+  isPreorder,
+  featured,
+  newArrival,
+}: {
+  name: string;
+  price: string;
+  stockCount: string;
+  isPreorder: boolean;
+  featured: boolean;
+  newArrival: boolean;
+}) {
+  const amount = Number(price);
+  return (
+    <aside className="order-1 w-full shrink-0 md:order-2 md:w-72">
+      <div className="rounded-2xl border border-gold-500/30 bg-indigo-950 p-5 text-ivory">
+        <p className="text-[0.65rem] font-medium uppercase tracking-[0.16em] text-gold-400">On the product page</p>
+        <p className="mt-2 font-display text-xl">{name || "Product name"}</p>
+        <p className="mt-3 font-mono text-2xl text-gold-300">{Number.isNaN(amount) || price.trim() === "" ? "MWK —" : formatMWK(amount)}</p>
+        <p className="mt-2 text-sm text-ivory/70">{stockCount || "0"} in stock</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {isPreorder && <span className="rounded-full bg-gold-500 px-2.5 py-1 text-xs font-medium text-indigo-950">Pre-order</span>}
+          {featured && <span className="rounded-full border border-ivory/30 px-2.5 py-1 text-xs">Featured</span>}
+          {newArrival && <span className="rounded-full border border-ivory/30 px-2.5 py-1 text-xs">New arrival</span>}
+        </div>
+      </div>
+    </aside>
   );
 }

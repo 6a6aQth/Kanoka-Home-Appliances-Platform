@@ -3,15 +3,16 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, ClipboardList } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
 import { isRemoteImageSrc } from "@/lib/product-image";
-import type { OrderSummary } from "@/lib/order-types";
+import { ORDER_STATUS_LABEL, type OrderSummary } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import BrandLoader from "@/components/ui/BrandLoader";
+import { GooeyInput } from "@/components/ui/gooey-input";
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -21,6 +22,7 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (isPending) return;
@@ -83,13 +85,45 @@ export default function OrdersPage() {
     );
   }
 
+  const visibleOrders = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return orders;
+    return orders.filter((order) => {
+      const hay = [
+        order.orderNumber,
+        order.district,
+        ORDER_STATUS_LABEL[order.status],
+        ...(order.previews ?? []).map((line) => line.name),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [orders, query]);
+
   return (
     <div className="mx-auto max-w-3xl px-6 py-14 lg:px-10">
-      <p className="eyebrow text-gold-600">Account</p>
-      <h1 className="mt-3 font-display text-4xl text-indigo-950">Your orders · {orders.length}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow text-gold-600">Account</p>
+          <h1 className="mt-3 font-display text-4xl text-indigo-950">Your orders · {orders.length}</h1>
+        </div>
+        <GooeyInput
+          placeholder="Search..."
+          value={query}
+          onValueChange={setQuery}
+          expandedWidth={168}
+        />
+      </div>
 
+      {visibleOrders.length === 0 ? (
+        <p className="mt-10 rounded-3xl border border-indigo-950/10 bg-white px-6 py-12 text-center text-sm text-indigo-950/50">
+          No orders match that search.
+        </p>
+      ) : (
       <ul className="mt-10 space-y-5">
-        {orders.map((o) => (
+        {visibleOrders.map((o) => (
           <li key={o.id} className="overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-indigo-950/10 px-6 py-5">
               <div>
@@ -136,6 +170,7 @@ export default function OrdersPage() {
           </li>
         ))}
       </ul>
+      )}
       <Link href="/products" className="mt-8 inline-flex items-center gap-2 text-sm text-indigo-950 hover:text-gold-600">
         Continue in the showroom <ArrowRight className="h-4 w-4" />
       </Link>

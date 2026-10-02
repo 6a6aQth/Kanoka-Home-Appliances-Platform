@@ -5,6 +5,7 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 ## Recent Activity Index
 
+- 2 October 2026 — 20.0 Account warranties and system collection date. Tests deferred. See capsule log.
 - 1 October 2026 — 19.0 Warranty policy copy and collection-only registration. Tests deferred. See capsule log.
 - 1 October 2026 — 18.0 Delivery stations, maps, and fees. Tests deferred. Migration applied. See capsule log.
 - 1 October 2026 — 17.0 Account reviews after collection. Tests deferred. See capsule log.
@@ -116,7 +117,7 @@ Reviews render from nested dummy data. `Write a review` is a dead button. Verifi
 
 `/warranty` collects order number, serial, and delivery date then sets local `submitted`. No persistence, no admin list, and the success copy claims an email was sent.
 
-- [x] 8.1 Implement `POST /api/warranty` for the authenticated customer: validate order belongs to the user; store `serial_number`, `delivery_date`, `order_id`, `user_id`. [SUPERSEDED BY 19.0]
+- [x] 8.1 Implement `POST /api/warranty` for the authenticated customer: validate order belongs to the user; store `serial_number`, `delivery_date`, `order_id`, `user_id`. [SUPERSEDED BY 19.0] [SUPERSEDED BY 20.0]
 - [x] 8.2 Wire the warranty page to the API. Remove the fake “email sent” success unless Resend is actually firing (see 10.x).
 - [x] 8.3 Admin: list warranty registrations (F15) — new dashboard view or section, not a storefront page.
 
@@ -229,6 +230,16 @@ Five placeholder depots including Zomba; cart still shows MWK 25,000; no maps.
 
 - [x] 19.1 `/warranty` states: (1) technical problems should be checked in the first 5 days for every item on an order, registration not required; (2) registering a serial is only for the 3-month technical warranty, not physical damage.
 - [x] 19.2 Registration APIs accept only `ready_for_collection` orders owned by the customer; lookup by `order_number`. Remove any UI that implies per-product warranty days.
+
+### 20.0 Account warranties and system collection date (generated against SDD v1.4 addendum)
+
+Registration already lists only `ready_for_collection` orders (19.2). The customer still types a delivery date, Account’s Warranties card only links to `/warranty`, and admin warranty rows show the order’s current stage. v1.4 addendum (2 Oct 2026) keeps eligibility as it is, stores the collection date from the stage event, lists the customer’s cover on Account with days remaining, and drops order stage from the admin list.
+
+- [x] 20.1 `POST /api/warranty` ignores any client delivery date. Set `delivery_date` to the calendar date of the earliest `ORDER_STATUS_EVENT` with `status = ready_for_collection` on that owned order. Refuse registration if that event is missing. Serial is still required. Eligibility stays `ready_for_collection` only — do not reopen 19.2.
+- [x] 20.2 Remove the delivery-date input from `/warranty`. After an order is selected, show that collection date as read-only. The order selector continues to list only `ready_for_collection` orders.
+- [x] 20.3 `GET /api/account/warranties` for the signed-in customer: each of their registrations with product, serial, order number, collection date, cover end (three calendar months from the collection date), and whole days remaining. After the end date, mark the row expired.
+- [x] 20.4 Account page: list those warranties with the countdown (for example “48 days remaining”, “Expires today”, or “Expired”). Keep a Register warranty control that opens `/warranty`. Empty state when the customer has none.
+- [x] 20.5 Admin `/dashboard/warranty`: remove the Order status column. That view does not need the order’s current stage.
 
 ---
 

@@ -20,6 +20,7 @@ export async function GET() {
         audience: b.audience,
         bundle_price_mwk: b.bundlePrice,
         productIds: b.productIds,
+        imageUrl: b.imageUrl ?? null,
       }))
     );
   } catch (err) {

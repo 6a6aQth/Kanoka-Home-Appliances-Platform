@@ -51,7 +51,6 @@ export async function POST(request: Request) {
       const registrations = await registerWarrantySelection(result.user.id, {
         orderId: body.orderId,
         orderNumber: body.orderNumber,
-        deliveryDate: body.deliveryDate,
         wholeOrder: body.wholeOrder,
         items: body.items,
       });
@@ -62,7 +61,6 @@ export async function POST(request: Request) {
       orderId: body.orderId,
       orderNumber: body.orderNumber,
       serialNumber: body.serialNumber,
-      deliveryDate: body.deliveryDate,
       productId: body.productId,
     });
     return NextResponse.json({ registration }, { status: 201 });

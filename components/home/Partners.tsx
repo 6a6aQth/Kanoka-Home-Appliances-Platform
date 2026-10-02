@@ -1,28 +1,41 @@
-import Image from "next/image";
-
 type Partner = { id: string; name: string; logoUrl: string };
 
 export default function Partners({ brands }: { brands: Partner[] }) {
   if (brands.length === 0) return null;
 
   return (
-    <section className="border-y border-indigo-950/10 bg-ivory">
-      <div className="mx-auto max-w-7xl px-6 py-16 lg:px-10">
-        <p className="text-center eyebrow text-gold-600">Partners</p>
-        <h2 className="mt-3 text-center font-display text-3xl tracking-tight text-indigo-950">Brands we carry</h2>
-        <ul className="mt-12 flex flex-wrap items-center justify-center gap-x-16 gap-y-10">
-          {brands.map((brand) => (
-            <li key={brand.id}>
-              <Image
-                src={brand.logoUrl}
-                alt={brand.name}
-                width={160}
-                height={64}
-                className="h-8 w-auto max-w-[9rem] object-contain opacity-70 grayscale transition duration-300 hover:opacity-100 hover:grayscale-0 sm:h-10"
-              />
-            </li>
+    <section className="overflow-hidden bg-indigo-950 py-12 sm:py-14" aria-label="Trusted by the World's Leading Brands">
+      <div className="mx-auto max-w-3xl px-6 text-center">
+        <h2 className="font-display text-3xl font-bold tracking-tight text-gold-400 sm:text-4xl">
+          Trusted by the World&apos;s Leading Brands
+        </h2>
+        <p className="mt-3 text-lg font-medium text-ivory/75 sm:text-xl">
+          The ultimate appliance makers supporting our vision from day one.
+        </p>
+      </div>
+      <div className="relative mt-10 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
+        <div className="partners-marquee flex w-max items-center">
+          {[0, 1].map((copy) => (
+            <ul
+              key={copy}
+              className="flex shrink-0 items-center gap-12 px-6 sm:gap-16 sm:px-8"
+              aria-hidden={copy === 1 || undefined}
+            >
+              {brands.map((brand) => (
+                <li key={`${copy}-${brand.id}`} className="flex items-center gap-4">
+                  <span className="flex h-20 items-center justify-center rounded-2xl bg-ivory px-4 sm:h-24 sm:px-5">
+                    {/* Logos may be SVG from Blob, which next/image will not render. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={brand.logoUrl} alt="" className="h-12 w-auto max-w-[11rem] object-contain sm:h-14" />
+                  </span>
+                  <span className="whitespace-nowrap text-xl font-medium uppercase tracking-tight text-ivory sm:text-2xl">
+                    {brand.name}
+                  </span>
+                </li>
+              ))}
+            </ul>
           ))}
-        </ul>
+        </div>
       </div>
     </section>
   );

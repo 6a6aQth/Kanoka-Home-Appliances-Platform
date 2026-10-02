@@ -2,6 +2,7 @@ import { put } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
 import { CatalogueError, attachProductImage } from "@/lib/admin-catalogue";
+import "@/lib/db/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
 import { isUuid } from "@/lib/uuid";
@@ -9,7 +10,27 @@ import { isUuid } from "@/lib/uuid";
 export const dynamic = "force-dynamic";
 
 const MAX_BYTES = 4 * 1024 * 1024;
-const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const RASTER = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const EXT_TYPE: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  svg: "image/svg+xml",
+};
+
+function blobToken() {
+  // Dynamic lookup so a token added to .env.local is read at request time.
+  return process.env["BLOB_READ_WRITE_TOKEN"]?.trim().replace(/^["']|["']$/g, "") ?? "";
+}
+
+function imageType(file: File, brandLogo: boolean) {
+  const fromName = EXT_TYPE[file.name.split(".").pop()?.toLowerCase() ?? ""] ?? "";
+  const type = RASTER.has(file.type) || file.type === "image/svg+xml" ? file.type : fromName;
+  if (type === "image/svg+xml") return brandLogo ? type : "";
+  return RASTER.has(type) ? type : "";
+}
 
 export async function POST(request: Request) {
   const admin = await requireAdmin();
@@ -23,7 +44,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  const token = blobToken();
   if (!token) {
     return NextResponse.json({ error: "Image upload is not configured" }, { status: 503 });
   }
@@ -42,9 +63,13 @@ export async function POST(request: Request) {
   if (file.size > MAX_BYTES) {
     return NextResponse.json({ error: "Image must be 4MB or smaller" }, { status: 400 });
   }
-  const type = file.type || "application/octet-stream";
-  if (!ALLOWED.has(type)) {
-    return NextResponse.json({ error: "Use JPEG, PNG, WebP, or GIF" }, { status: 400 });
+  const brandLogo = form.get("purpose") === "brand";
+  const type = imageType(file, brandLogo);
+  if (!type) {
+    return NextResponse.json(
+      { error: brandLogo ? "Use JPEG, PNG, WebP, GIF, or SVG" : "Use JPEG, PNG, WebP, or GIF" },
+      { status: 400 }
+    );
   }
 
   const productIdRaw = form.get("productId");
@@ -54,12 +79,19 @@ export async function POST(request: Request) {
   }
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 80) || "image";
-  const blob = await put(`products/${Date.now()}-${safeName}`, file, {
-    access: "public",
-    token,
-    addRandomSuffix: true,
-    contentType: type,
-  });
+  const folder = brandLogo ? "brands" : "products";
+  let blob: { url: string };
+  try {
+    blob = await put(`${folder}/${Date.now()}-${safeName}`, file, {
+      access: "public",
+      token,
+      addRandomSuffix: true,
+      contentType: type,
+    });
+  } catch (err) {
+    console.error("blob upload failed", err instanceof Error ? err.name : "error");
+    return NextResponse.json({ error: "Could not store the image. Try again in a moment." }, { status: 502 });
+  }
 
   if (productId) {
     try {

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, PackageCheck } from "lucide-react";
+import { OrganicButton } from "@/components/ui/organic-button";
 import type { Bundle, Product } from "@/lib/types";
-import { productImageMap } from "@/lib/imageMap";
+import { isRemoteImageSrc } from "@/lib/product-image";
 import { formatMWK } from "@/lib/format";
 
 export default function BundleShowcase({ bundles = [], products = [] }: { bundles: Bundle[]; products: Product[] }) {
@@ -11,14 +12,12 @@ export default function BundleShowcase({ bundles = [], products = [] }: { bundle
   return (
     <section className="bg-stone-150">
       <div className="mx-auto max-w-7xl px-6 py-24 lg:px-10">
-        <div className="mb-12 flex items-end justify-between">
-          <div>
+        <div className="mb-12 flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0 max-w-3xl">
             <p className="eyebrow text-gold-600">Smart Bundles</p>
             <h2 className="mt-3 font-display text-3xl text-indigo-950 sm:text-4xl">Furnish a life stage, not just a room</h2>
           </div>
-          <Link href="/bundles" className="hidden items-center gap-1.5 text-sm font-medium text-indigo-950 hover:text-gold-600 sm:flex">
-            All bundles <ArrowRight className="h-4 w-4" />
-          </Link>
+          <OrganicButton href="/bundles" label="All bundles" size="sm" />
         </div>
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -32,12 +31,13 @@ export default function BundleShowcase({ bundles = [], products = [] }: { bundle
                 href={`/bundles`}
                 className="group relative flex flex-col overflow-hidden rounded-3xl bg-indigo-950 transition hover:bg-indigo-900"
               >
-                {productImageMap[b.name] && (
+                {b.imageUrl && (
                   <div className="relative aspect-video w-full overflow-hidden bg-ivory/5">
                     <Image
-                      src={productImageMap[b.name]}
+                      src={b.imageUrl}
                       alt={b.name}
                       fill
+                      unoptimized={isRemoteImageSrc(b.imageUrl)}
                       className="object-cover transition duration-700 group-hover:scale-105"
                     />
                   </div>

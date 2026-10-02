@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ClipboardList, MapPin, ShieldCheck } from "lucide-react";
 import AccountReviews from "@/components/account/AccountReviews";
+import AccountWarranties from "@/components/account/AccountWarranties";
 import BrandLoader from "@/components/ui/BrandLoader";
 import NavySpinner from "@/components/ui/NavySpinner";
 import { useAuth } from "@/context/AuthContext";
@@ -84,6 +85,8 @@ export default function AccountPage() {
           );
         })}
       </div>
+
+      <AccountWarranties />
 
       <AccountReviews />
 

@@ -1,10 +1,15 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { createDb } from "@/lib/db";
-import { orderItems, orders, products, users, warrantyRegistrations } from "@/lib/db/schema";
+import { orderItems, orderStatusEvents, orders, products, users, warrantyRegistrations } from "@/lib/db/schema";
 import { parseOrderKey } from "@/lib/order-number";
-import type { OrderStatus } from "@/lib/order-types";
 import { isUuid } from "@/lib/uuid";
-import { WARRANTY_ELIGIBLE_STATUS, WARRANTY_NOT_READY_MESSAGE } from "@/lib/warranty-policy";
+import {
+  WARRANTY_COLLECTION_DATE_MISSING,
+  WARRANTY_ELIGIBLE_STATUS,
+  WARRANTY_NOT_READY_MESSAGE,
+  calendarDateInZone,
+  warrantyCover,
+} from "@/lib/warranty-policy";
 
 export { WARRANTY_ELIGIBLE_STATUS, WARRANTY_NOT_READY_MESSAGE };
 
@@ -31,8 +36,18 @@ export type WarrantyRegistrationDto = {
 };
 
 export type AdminWarrantyRow = WarrantyRegistrationDto & {
-  orderStatus: OrderStatus;
   customer: { name: string; email: string };
+};
+
+export type AccountWarrantyRow = {
+  id: string;
+  serialNumber: string;
+  orderNumber: string;
+  collectionDate: string;
+  coverEnd: string;
+  daysRemaining: number;
+  expired: boolean;
+  product: { id: string; name: string } | null;
 };
 
 function uniqueViolation(err: unknown): boolean {
@@ -53,35 +68,6 @@ function normalizeSerial(value: unknown): string {
     throw new WarrantyError(`serialNumber must be ${SERIAL_MAX} characters or fewer`, 400);
   }
   return serial;
-}
-
-function parseDeliveryDate(value: unknown): string {
-  if (typeof value !== "string") {
-    throw new WarrantyError("deliveryDate is required (YYYY-MM-DD)", 400);
-  }
-  const trimmed = value.trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-  if (!match) {
-    throw new WarrantyError("deliveryDate must be YYYY-MM-DD", 400);
-  }
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const utc = Date.UTC(year, month - 1, day);
-  const check = new Date(utc);
-  if (
-    check.getUTCFullYear() !== year ||
-    check.getUTCMonth() + 1 !== month ||
-    check.getUTCDate() !== day
-  ) {
-    throw new WarrantyError("deliveryDate is not a valid calendar date", 400);
-  }
-  const now = new Date();
-  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  if (utc > todayUtc) {
-    throw new WarrantyError("deliveryDate cannot be in the future", 400);
-  }
-  return trimmed;
 }
 
 function asDateString(value: string | Date): string {
@@ -126,22 +112,37 @@ async function resolveOwnedOrder(userId: string, orderKey: string) {
   return row;
 }
 
+async function collectionDateForOrder(orderId: string): Promise<string> {
+  const db = createDb();
+  const [event] = await db
+    .select({ occurredAt: orderStatusEvents.occurredAt })
+    .from(orderStatusEvents)
+    .where(
+      and(eq(orderStatusEvents.orderId, orderId), eq(orderStatusEvents.status, WARRANTY_ELIGIBLE_STATUS))
+    )
+    .orderBy(asc(orderStatusEvents.occurredAt))
+    .limit(1);
+  if (!event) {
+    throw new WarrantyError(WARRANTY_COLLECTION_DATE_MISSING, 400);
+  }
+  return calendarDateInZone(event.occurredAt);
+}
+
 export async function registerWarranty(
   userId: string,
   input: {
     orderId?: unknown;
     orderNumber?: unknown;
     serialNumber?: unknown;
-    deliveryDate?: unknown;
     productId?: unknown;
   }
 ): Promise<WarrantyRegistrationDto> {
   const orderKey = orderKeyFrom(input);
   const serialNumber = normalizeSerial(input.serialNumber);
-  const deliveryDate = parseDeliveryDate(input.deliveryDate);
 
   const order = await resolveOwnedOrder(userId, orderKey);
   assertReadyForCollection(order.status);
+  const deliveryDate = await collectionDateForOrder(order.id);
 
   const db = createDb();
   const productId = typeof input.productId === "string" ? input.productId.trim() : "";
@@ -233,17 +234,16 @@ export async function registerWarrantySelection(
   input: {
     orderId?: unknown;
     orderNumber?: unknown;
-    deliveryDate?: unknown;
     wholeOrder?: unknown;
     items?: unknown;
   }
 ): Promise<WarrantyRegistrationDto[]> {
   const orderKey = orderKeyFrom(input);
-  const deliveryDate = parseDeliveryDate(input.deliveryDate);
   const wholeOrder = input.wholeOrder === true;
   const items = parseUnits(input.items);
   const order = await resolveOwnedOrder(userId, orderKey);
   assertReadyForCollection(order.status);
+  const deliveryDate = await collectionDateForOrder(order.id);
 
   const db = createDb();
   const lines = await db
@@ -366,7 +366,6 @@ export async function listWarrantyRegistrations(): Promise<AdminWarrantyRow[]> {
       serialNumber: warrantyRegistrations.serialNumber,
       deliveryDate: warrantyRegistrations.deliveryDate,
       registeredAt: warrantyRegistrations.registeredAt,
-      orderStatus: orders.status,
       customerName: users.name,
       customerEmail: users.email,
     })
@@ -384,7 +383,40 @@ export async function listWarrantyRegistrations(): Promise<AdminWarrantyRow[]> {
     deliveryDate: asDateString(row.deliveryDate),
     registeredAt: row.registeredAt.toISOString(),
     product: row.productId ? { id: row.productId, name: row.productName ?? "Product" } : null,
-    orderStatus: row.orderStatus as OrderStatus,
     customer: { name: row.customerName, email: row.customerEmail },
   }));
+}
+
+export async function listAccountWarranties(userId: string): Promise<AccountWarrantyRow[]> {
+  const db = createDb();
+  const rows = await db
+    .select({
+      id: warrantyRegistrations.id,
+      serialNumber: warrantyRegistrations.serialNumber,
+      deliveryDate: warrantyRegistrations.deliveryDate,
+      orderNumber: orders.orderNumber,
+      productId: warrantyRegistrations.productId,
+      productName: products.name,
+    })
+    .from(warrantyRegistrations)
+    .innerJoin(orders, eq(warrantyRegistrations.orderId, orders.id))
+    .leftJoin(products, eq(warrantyRegistrations.productId, products.id))
+    .where(eq(warrantyRegistrations.userId, userId))
+    .orderBy(desc(warrantyRegistrations.registeredAt));
+
+  const today = calendarDateInZone(new Date());
+  return rows.map((row) => {
+    const collectionDate = asDateString(row.deliveryDate);
+    const cover = warrantyCover(collectionDate, today);
+    return {
+      id: row.id,
+      serialNumber: row.serialNumber,
+      orderNumber: row.orderNumber,
+      collectionDate,
+      coverEnd: cover.coverEnd,
+      daysRemaining: cover.daysRemaining,
+      expired: cover.expired,
+      product: row.productId ? { id: row.productId, name: row.productName ?? "Product" } : null,
+    };
+  });
 }

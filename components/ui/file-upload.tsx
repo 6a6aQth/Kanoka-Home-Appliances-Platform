@@ -26,20 +26,31 @@ const secondaryVariant = {
   },
 };
 
+const RASTER_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
+
+function isUploadImage(file: File, allowSvg: boolean) {
+  if (file.type === "image/svg+xml") return allowSvg;
+  if (file.type.startsWith("image/") && file.type !== "image/svg+xml") return true;
+  return /\.(png|jpe?g|webp|gif)$/i.test(file.name) || (allowSvg && /\.svg$/i.test(file.name));
+}
+
 export const FileUpload = ({
   onChange,
   maxFiles = 1,
+  allowSvg = false,
 }: {
   onChange?: (files: File[]) => void;
   /** Brand logos use 1. Product galleries use 5. */
   maxFiles?: number;
+  /** Brand logos may be SVG. Product photos stay raster. */
+  allowSvg?: boolean;
 }) => {
   const [files, setFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
 
   const handleFileChange = (incoming: File[]) => {
-    const images = incoming.filter((file) => file.type.startsWith("image/"));
+    const images = incoming.filter((file) => isUploadImage(file, allowSvg));
     setFiles((prevFiles) => {
       const room = Math.max(0, maxFiles - prevFiles.length);
       const next = [...prevFiles, ...images.slice(0, room)];
@@ -56,7 +67,9 @@ export const FileUpload = ({
     multiple: maxFiles > 1,
     noClick: true,
     maxFiles,
-    accept: { "image/*": [] },
+    accept: allowSvg
+      ? { "image/*": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"] }
+      : { "image/jpeg": [], "image/png": [], "image/webp": [], "image/gif": [] },
     onDrop: handleFileChange,
     onDropRejected: (error) => {
       console.log(error);
@@ -74,7 +87,7 @@ export const FileUpload = ({
           ref={fileInputRef}
           id={inputId}
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept={allowSvg ? `${RASTER_ACCEPT},image/svg+xml` : RASTER_ACCEPT}
           multiple={maxFiles > 1}
           onChange={(e) => handleFileChange(Array.from(e.target.files || []))}
           className="hidden"

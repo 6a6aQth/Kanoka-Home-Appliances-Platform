@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { MoreVertical } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import { OrganicButton } from "@/components/ui/organic-button";
+import { ConfirmDialog, RowActions } from "@/components/dashboard/RowActions";
 import type { DeliveryStation, District } from "@/lib/types";
 import { DISTRICTS } from "@/lib/districts";
 
@@ -13,6 +15,9 @@ export default function DashboardDepotsPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<DeliveryStation | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/delivery-stations");
@@ -53,6 +58,23 @@ export default function DashboardDepotsPage() {
     await load();
   };
 
+  const removeDepot = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/delivery-stations/${pendingDelete.id}`, { method: "DELETE" });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Could not delete depot");
+      setPendingDelete(null);
+      await load();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete depot");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="px-4 py-8 sm:px-8 sm:py-10">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -63,13 +85,7 @@ export default function DashboardDepotsPage() {
             {loading ? "Loading…" : `${rows.length} depots`} — copy changes without a deploy
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="shrink-0 rounded-full bg-indigo-950 px-4 py-2.5 text-sm font-medium text-ivory"
-        >
-          Add depot
-        </button>
+        <OrganicButton label="Add depot" size="sm" icon={<Plus className="organic-icon" />} onClick={() => setAdding(true)} />
       </div>
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
 
@@ -86,9 +102,27 @@ export default function DashboardDepotsPage() {
                 throw err;
               }
             }}
+            onAskDelete={() => {
+              setDeleteError(null);
+              setPendingDelete(s);
+            }}
           />
         ))}
       </div>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Delete this depot?"
+          body={`${pendingDelete.district} will leave the delivery network. Orders already placed at this station cannot be deleted with it.`}
+          confirmLabel="Delete depot"
+          pending={deleting}
+          error={deleteError}
+          onConfirm={() => void removeDepot()}
+          onClose={() => {
+            if (!deleting) setPendingDelete(null);
+          }}
+        />
+      )}
 
       {adding && (
         <AddDepotModal
@@ -108,17 +142,17 @@ export default function DashboardDepotsPage() {
 function DepotCard({
   station,
   onSave,
+  onAskDelete,
 }: {
   station: DeliveryStation;
   onSave: (s: DeliveryStation) => Promise<void>;
+  onAskDelete: () => void;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [address, setAddress] = useState(station.address);
   const [mapsUrl, setMapsUrl] = useState(station.mapsUrl);
   const [phone, setPhone] = useState(station.phone);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setAddress(station.address);
@@ -126,15 +160,6 @@ function DepotCard({
     setPhone(station.phone);
     setEditing(false);
   }, [station]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDoc = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [menuOpen]);
 
   const cancel = () => {
     setAddress(station.address);
@@ -152,38 +177,7 @@ function DepotCard({
             <p className="mt-1 text-xs text-indigo-950/40">District cannot change (orders already point at this depot).</p>
           )}
         </div>
-        {!editing && (
-          <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              aria-label={`Actions for ${station.district}`}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((open) => !open)}
-              className="rounded-full p-1.5 text-indigo-950/40 hover:bg-indigo-950/5 hover:text-indigo-950"
-            >
-              <MoreVertical className="h-4 w-4" />
-            </button>
-            {menuOpen && (
-              <div
-                role="menu"
-                className="absolute right-0 z-10 mt-1 min-w-[8rem] rounded-xl border border-indigo-950/10 bg-white py-1 shadow-plinth"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="w-full px-3 py-2 text-left text-sm text-indigo-950 hover:bg-indigo-950/5"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setEditing(true);
-                  }}
-                >
-                  Edit
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        {!editing && <RowActions label={station.district} onEdit={() => setEditing(true)} onDelete={onAskDelete} />}
       </div>
 
       {editing ? (

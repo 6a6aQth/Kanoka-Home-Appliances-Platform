@@ -106,6 +106,13 @@
       "when": 1790869460525,
       "tag": "0014_delivery_stations",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1790941200000,
+      "tag": "0015_bundle_image_url",
+      "breakpoints": true
     }
   ]
 }

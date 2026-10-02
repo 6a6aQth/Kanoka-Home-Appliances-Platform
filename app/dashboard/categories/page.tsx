@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom";
 import { FileUpload } from "@/components/ui/file-upload";
 import { GlowingEffect } from "@/components/ui/glowing-effect";
+import { OrganicButton } from "@/components/ui/organic-button";
+import { GooeyInput } from "@/components/ui/gooey-input";
+import { Plus } from "lucide-react";
+import { ConfirmDialog } from "@/components/dashboard/RowActions";
 
 type CategoryRow = { id: string; name: string; slug: string };
 type BrandRow = { id: string; name: string; logoUrl: string | null };
@@ -29,6 +33,9 @@ export default function DashboardCategoriesPage() {
   savingRef.current = saving;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pendingDelete, setPendingDelete] = useState<{ kind: "brand" | "category"; id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/categories");
@@ -87,6 +94,7 @@ export default function DashboardCategoriesPage() {
   const uploadLogo = async (file: File) => {
     const data = new FormData();
     data.set("file", file);
+    data.set("purpose", "brand");
     const res = await fetch("/api/upload", { method: "POST", body: data });
     const body = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
     if (!res.ok || !body?.url) throw new Error(body?.error ?? "Could not upload logo");
@@ -144,25 +152,32 @@ export default function DashboardCategoriesPage() {
   };
 
   const removeBrand = async (id: string) => {
-    setError(null);
     const res = await fetch(`/api/brands/${id}`, { method: "DELETE" });
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    if (!res.ok) {
-      setError(body?.error ?? "Could not delete brand");
-      return;
-    }
+    if (!res.ok) throw new Error(body?.error ?? "Could not delete brand");
     await loadBrands();
   };
 
   const removeCategory = async (id: string) => {
-    setError(null);
     const res = await fetch(`/api/categories/${id}`, { method: "DELETE" });
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    if (!res.ok) {
-      setError(body?.error ?? "Could not delete category");
-      return;
-    }
+    if (!res.ok) throw new Error(body?.error ?? "Could not delete category");
     await load();
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      if (pendingDelete.kind === "brand") await removeBrand(pendingDelete.id);
+      else await removeCategory(pendingDelete.id);
+      setPendingDelete(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const visibleBrands = brands.filter((brand) =>
@@ -178,18 +193,20 @@ export default function DashboardCategoriesPage() {
       {error && !dialog && <p className="mt-6 text-sm text-rust">{error}</p>}
 
       <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
-        <div className="relative flex items-center justify-center border-b border-indigo-950/10 px-6 py-5 sm:px-8">
-          <h2 className="absolute left-6 font-display text-2xl text-indigo-950 sm:left-8">Brands</h2>
-          <input
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-950/10 px-6 py-5 sm:px-8">
+          <h2 className="font-display text-2xl text-indigo-950">Brands</h2>
+          <GooeyInput
+            placeholder="Search..."
             value={brandQuery}
-            onChange={(e) => setBrandQuery(e.target.value)}
-            placeholder="Find a brand"
-            aria-label="Find a brand"
-            className="w-44 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500 sm:w-56"
+            onValueChange={setBrandQuery}
+            tone="light"
           />
-          <div className="absolute right-6 sm:right-8">
-            <PlusButton label="Add brand" onClick={() => openBrandDialog()} />
-          </div>
+          <OrganicButton
+            label="Add brand"
+            size="sm"
+            icon={<Plus className="organic-icon" />}
+            onClick={() => openBrandDialog()}
+          />
         </div>
         <PillGrid
           loading={loading}
@@ -212,7 +229,10 @@ export default function DashboardCategoriesPage() {
               <PillActions
                 label={brand.name}
                 onEdit={() => openBrandDialog(brand)}
-                onDelete={() => void removeBrand(brand.id)}
+                onDelete={() => {
+                  setDeleteError(null);
+                  setPendingDelete({ kind: "brand", id: brand.id, name: brand.name });
+                }}
               />
             </GlowPill>
           ))}
@@ -220,18 +240,20 @@ export default function DashboardCategoriesPage() {
       </section>
 
       <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
-        <div className="relative flex items-center justify-center border-b border-indigo-950/10 px-6 py-5 sm:px-8">
-          <h2 className="absolute left-6 font-display text-2xl text-indigo-950 sm:left-8">Categories</h2>
-          <input
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-950/10 px-6 py-5 sm:px-8">
+          <h2 className="font-display text-2xl text-indigo-950">Categories</h2>
+          <GooeyInput
+            placeholder="Search..."
             value={categoryQuery}
-            onChange={(e) => setCategoryQuery(e.target.value)}
-            placeholder="Find a category"
-            aria-label="Find a category"
-            className="w-44 rounded-full border border-indigo-950/10 bg-ivory px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500 sm:w-56"
+            onValueChange={setCategoryQuery}
+            tone="light"
           />
-          <div className="absolute right-6 sm:right-8">
-            <PlusButton label="Add category" onClick={() => openCategoryDialog()} />
-          </div>
+          <OrganicButton
+            label="Add category"
+            size="sm"
+            icon={<Plus className="organic-icon" />}
+            onClick={() => openCategoryDialog()}
+          />
         </div>
         <PillGrid
           loading={loading}
@@ -249,12 +271,33 @@ export default function DashboardCategoriesPage() {
               <PillActions
                 label={category.name}
                 onEdit={() => openCategoryDialog(category)}
-                onDelete={() => void removeCategory(category.id)}
+                onDelete={() => {
+                  setDeleteError(null);
+                  setPendingDelete({ kind: "category", id: category.id, name: category.name });
+                }}
               />
             </GlowPill>
           ))}
         </PillGrid>
       </section>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title={pendingDelete.kind === "category" ? "Delete this category?" : "Delete this brand?"}
+          body={
+            pendingDelete.kind === "category"
+              ? `${pendingDelete.name} can only be deleted when no products still use it.`
+              : `${pendingDelete.name} can only be deleted when no products still use it.`
+          }
+          confirmLabel={pendingDelete.kind === "category" ? "Delete category" : "Delete brand"}
+          pending={deleting}
+          error={deleteError}
+          onConfirm={() => void confirmDelete()}
+          onClose={() => {
+            if (!deleting) setPendingDelete(null);
+          }}
+        />
+      )}
 
       {dialog && (
         <EditorDialog
@@ -297,7 +340,7 @@ export default function DashboardCategoriesPage() {
                   </div>
                 )}
                 <div className="max-w-xs overflow-hidden rounded-2xl border border-dashed border-indigo-950/15 bg-ivory">
-                  <FileUpload key={`${dialog.mode}-${dialog.mode === "edit" ? dialog.brand.id : "new"}`} maxFiles={1} onChange={setBrandFiles} />
+                  <FileUpload key={`${dialog.mode}-${dialog.mode === "edit" ? dialog.brand.id : "new"}`} maxFiles={1} allowSvg onChange={setBrandFiles} />
                 </div>
               </div>
             )}
@@ -341,21 +384,6 @@ function GlowPill({ children }: { children: ReactNode }) {
         </div>
       </div>
     </li>
-  );
-}
-
-function PlusButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-950 text-ivory"
-    >
-      <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden>
-        <path d="M8 2.5v11M2.5 8h11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
-    </button>
   );
 }
 

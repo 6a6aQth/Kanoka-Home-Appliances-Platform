@@ -1,6 +1,6 @@
 import PromoBanners from "@/components/home/PromoBanners";
 import ProductsBrowser from "@/components/product/ProductsBrowser";
-import { listProducts } from "@/lib/catalogue";
+import { listCategories, listProducts } from "@/lib/catalogue";
 
 export const revalidate = 120;
 
@@ -9,11 +9,11 @@ export default async function ProductsPage({
 }: {
   searchParams: { category?: string };
 }) {
-  const products = await listProducts();
+  const [products, categories] = await Promise.all([listProducts(), listCategories()]);
   return (
     <>
       <PromoBanners variant="showroom" />
-      <ProductsBrowser products={products} initialCategory={searchParams.category} />
+      <ProductsBrowser products={products} categories={categories} initialCategory={searchParams.category} />
     </>
   );
 }

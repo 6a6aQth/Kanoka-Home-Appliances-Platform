@@ -9,13 +9,22 @@ import BrandStrip from "@/components/home/BrandStrip";
 import Partners from "@/components/home/Partners";
 import PromoBanners from "@/components/home/PromoBanners";
 import { listBrands } from "@/lib/brands";
-import { listBundles, listCategories, listDeliveryStations, listProducts } from "@/lib/catalogue";
+import { listBundles, listDeliveryStations, listProducts } from "@/lib/catalogue";
+import { productImageSrc } from "@/lib/product-image";
+import type { Product } from "@/lib/types";
+
+function photoFirst(list: Product[]) {
+  return [...list].sort((a, b) => {
+    const photo = Number(Boolean(productImageSrc(b))) - Number(Boolean(productImageSrc(a)));
+    if (photo !== 0) return photo;
+    return a.name.localeCompare(b.name);
+  });
+}
 
 export const revalidate = 120;
 
 export default async function HomePage() {
-  const [categories, products, bundles, stations, brandRows] = await Promise.all([
-    listCategories(),
+  const [products, bundles, stations, brandRows] = await Promise.all([
     listProducts(),
     listBundles(),
     listDeliveryStations(),
@@ -24,21 +33,21 @@ export default async function HomePage() {
   const partners = brandRows.flatMap((brand) =>
     brand.logoUrl ? [{ id: brand.id, name: brand.name, logoUrl: brand.logoUrl }] : []
   );
-  const featured = products.filter((p) => p.featured);
-  const newArrivals = products.filter((p) => p.newArrival);
+  const featured = photoFirst(products.filter((p) => p.featured));
+  const newArrivals = photoFirst(products.filter((p) => p.newArrival));
 
   return (
     <>
       <Hero />
-      <CategoryGrid categories={categories} />
+      <CategoryGrid />
       <PromoBanners variant="showroom" />
       <FeaturedProducts products={featured} />
+      <Partners brands={partners} />
       <NewArrivals products={newArrivals} />
       <PromoBanners variant="kitchen" />
       <BundleShowcase bundles={bundles} products={products} />
       <DeliveryNetwork stations={stations} />
       <Testimonials />
-      <Partners brands={partners} />
       <BrandStrip />
     </>
   );

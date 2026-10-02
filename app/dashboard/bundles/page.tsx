@@ -2,11 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Bundle, Product } from "@/lib/types";
-import { BUNDLE_ICONS } from "@/lib/catalogue-icons";
 import { formatMWK } from "@/lib/format";
+import { slugify } from "@/lib/slugify";
+import { OrganicButton } from "@/components/ui/organic-button";
+import { Onboarding } from "@/components/ui/onboarding";
+import { Plus } from "lucide-react";
+import { ConfirmDialog, RowActions } from "@/components/dashboard/RowActions";
 
 const fieldClass =
-  "w-full rounded-xl border border-indigo-950/15 bg-white px-3 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500";
+  "mt-1.5 w-full rounded-2xl border border-indigo-950/10 bg-white px-3.5 py-3 text-base text-indigo-950 outline-none transition focus:border-gold-500 focus:ring-2 focus:ring-gold-500/30 sm:py-2.5 sm:text-sm";
+const labelClass = "block text-[0.7rem] font-medium uppercase tracking-[0.14em] text-gold-700";
 
 type BundleRow = Bundle & { bundle_price_mwk?: number };
 
@@ -23,6 +28,9 @@ export default function DashboardBundlesPage() {
   const [editing, setEditing] = useState<Bundle | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pendingDelete, setPendingDelete] = useState<Bundle | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [bRes, pRes] = await Promise.all([fetch("/api/bundles"), fetch("/api/products")]);
@@ -50,6 +58,23 @@ export default function DashboardBundlesPage() {
     };
   }, [load]);
 
+  const removeBundle = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/bundles/${pendingDelete.id}`, { method: "DELETE" });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Could not delete bundle");
+      setPendingDelete(null);
+      await load();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete bundle");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="px-4 py-8 sm:px-8 sm:py-10">
       <div className="flex items-start justify-between gap-4">
@@ -58,8 +83,10 @@ export default function DashboardBundlesPage() {
           <h1 className="mt-3 font-display text-3xl text-indigo-950">Smart Bundles</h1>
           <p className="mt-1 text-sm text-indigo-950/50">{loading ? "Loading…" : `${bundles.length} bundles`}</p>
         </div>
-        <button
-          type="button"
+        <OrganicButton
+          label="New bundle"
+          size="sm"
+          icon={<Plus className="organic-icon" />}
           onClick={() =>
             setEditing({
               id: "",
@@ -72,27 +99,52 @@ export default function DashboardBundlesPage() {
               icon: "family",
             })
           }
-          className="rounded-full bg-indigo-950 px-4 py-2.5 text-sm font-medium text-ivory"
-        >
-          New bundle
-        </button>
+        />
       </div>
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
 
       <div className="mt-8 space-y-4">
         {bundles.map((b) => (
-          <div key={b.id} className="flex items-center justify-between rounded-2xl border border-indigo-950/10 bg-white px-6 py-5">
-            <div>
-              <p className="font-display text-lg text-indigo-950">{b.name}</p>
-              <p className="text-sm text-indigo-950/50">{b.tagline}</p>
-              <p className="mt-1 font-mono text-sm text-indigo-950">{formatMWK(b.bundlePrice)} · {b.productIds.length} SKUs</p>
+          <div key={b.id} className="flex items-center justify-between gap-4 rounded-2xl border border-indigo-950/10 bg-white px-6 py-5">
+            <div className="flex min-w-0 items-center gap-4">
+              {b.imageUrl ? (
+                <img src={b.imageUrl} alt="" className="h-16 w-24 shrink-0 rounded-xl object-cover" />
+              ) : (
+                <div className="h-16 w-24 shrink-0 rounded-xl bg-stone-150" />
+              )}
+              <div className="min-w-0">
+                <p className="font-display text-lg text-indigo-950">{b.name}</p>
+                <p className="text-sm text-indigo-950/50">{b.tagline}</p>
+                <p className="mt-1 font-mono text-sm text-indigo-950">
+                  {formatMWK(b.bundlePrice)} · {b.productIds.length} products
+                </p>
+              </div>
             </div>
-            <button type="button" className="text-sm font-medium text-gold-700" onClick={() => setEditing(b)}>
-              Edit
-            </button>
+            <RowActions
+              label={b.name}
+              onEdit={() => setEditing(b)}
+              onDelete={() => {
+                setDeleteError(null);
+                setPendingDelete(b);
+              }}
+            />
           </div>
         ))}
       </div>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Delete this bundle?"
+          body={`${pendingDelete.name} will leave the bundles page. The products themselves stay in stock.`}
+          confirmLabel="Delete bundle"
+          pending={deleting}
+          error={deleteError}
+          onConfirm={() => void removeBundle()}
+          onClose={() => {
+            if (!deleting) setPendingDelete(null);
+          }}
+        />
+      )}
 
       {editing && (
         <BundleEditor
@@ -121,10 +173,8 @@ function BundleEditor({
   onSaved: () => void;
 }) {
   const [name, setName] = useState(bundle?.name ?? "");
-  const [slug, setSlug] = useState(bundle?.slug ?? "");
   const [tagline, setTagline] = useState(bundle?.tagline ?? "");
   const [audience, setAudience] = useState(bundle?.audience ?? "");
-  const [icon, setIcon] = useState(bundle?.icon ?? "family");
   const [bundlePrice, setBundlePrice] = useState(String(bundle?.bundlePrice ?? ""));
   const [productIds, setProductIds] = useState<string[]>(bundle?.productIds ?? []);
   const [saving, setSaving] = useState(false);
@@ -137,7 +187,15 @@ function BundleEditor({
   const save = async () => {
     setSaving(true);
     setError(null);
-    const payload = { name, slug, tagline, audience, icon, bundlePrice: Number(bundlePrice), productIds };
+    const payload = {
+      name,
+      slug: bundle?.slug || slugify(name),
+      tagline,
+      audience,
+      icon: bundle?.icon ?? "family",
+      bundlePrice: Number(bundlePrice),
+      productIds,
+    };
     try {
       const res = await fetch(bundle ? `/api/bundles/${bundle.id}` : "/api/bundles", {
         method: bundle ? "PATCH" : "POST",
@@ -154,52 +212,117 @@ function BundleEditor({
     }
   };
 
+  const priceReady = bundlePrice.trim() !== "" && !Number.isNaN(Number(bundlePrice));
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-indigo-950/40 p-4 sm:p-8">
-      <div className="w-full max-w-2xl rounded-2xl bg-ivory p-6 shadow-plinth sm:p-8">
-        <div className="flex justify-between">
-          <h2 className="font-display text-2xl text-indigo-950">{bundle ? "Edit bundle" : "New bundle"}</h2>
-          <button type="button" onClick={onClose} className="text-sm text-indigo-950/50">
-            Close
-          </button>
-        </div>
-        {error && <p className="mt-4 text-sm text-rust">{error}</p>}
-        <div className="mt-6 grid gap-4">
-          <input className={fieldClass} placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input className={fieldClass} placeholder="Slug" value={slug} onChange={(e) => setSlug(e.target.value)} />
-          <input className={fieldClass} placeholder="Tagline" value={tagline} onChange={(e) => setTagline(e.target.value)} />
-          <input className={fieldClass} placeholder="Audience" value={audience} onChange={(e) => setAudience(e.target.value)} />
-          <select className={fieldClass} value={icon} onChange={(e) => setIcon(e.target.value as Bundle["icon"])}>
-            {BUNDLE_ICONS.map((i) => (
-              <option key={i} value={i}>
-                {i}
-              </option>
-            ))}
-          </select>
-          <input className={fieldClass} placeholder="Bundle price MWK" value={bundlePrice} onChange={(e) => setBundlePrice(e.target.value)} />
-          <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-indigo-950/10 p-3">
-            {products.map((p) => (
-              <label key={p.id} className="flex items-center gap-2 text-sm text-indigo-950">
-                <input type="checkbox" checked={productIds.includes(p.id)} onChange={() => toggle(p.id)} />
-                {p.name}
-              </label>
-            ))}
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-indigo-950/50 p-0 sm:items-center sm:p-6">
+      <button type="button" aria-label="Close dialog" className="absolute inset-0" onClick={onClose} />
+      <div className="relative w-full max-w-4xl">
+        <Onboarding
+          totalSteps={3}
+          canGoNext={(step) => {
+            if (saving) return false;
+            if (step === 1) return name.trim().length > 0;
+            if (step === 2) return priceReady;
+            return true;
+          }}
+          onComplete={() => void save()}
+          className="shadow-plinth"
+        >
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <Onboarding.StepIndicator />
+            <button type="button" onClick={onClose} className="rounded-full border border-indigo-950/10 px-3 py-1.5 text-xs font-medium text-indigo-950/60 hover:text-indigo-950">
+              Close
+            </button>
           </div>
-        </div>
-        <div className="mt-6 flex justify-end gap-3">
-          <button type="button" onClick={onClose} className="text-sm text-indigo-950/50">
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void save()}
-            className="rounded-full bg-indigo-950 px-5 py-2 text-sm font-medium text-ivory disabled:opacity-60"
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
-        </div>
+          {error && <p className="mb-4 text-sm text-rust">{error}</p>}
+          <div className="min-h-0 flex-1 overflow-y-auto sm:min-h-[220px]">
+            <Onboarding.Step step={1}>
+              <Onboarding.Header
+                title={bundle ? "Edit the bundle" : "Add a bundle"}
+                description="The name customers see, and who it is for."
+              />
+              <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-start">
+              <div className="order-2 grid min-w-0 flex-1 gap-4 md:order-1">
+                <label className={labelClass}>
+                  Name
+                  <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} />
+                </label>
+                <label className={labelClass}>
+                  Tagline
+                  <input className={fieldClass} value={tagline} onChange={(e) => setTagline(e.target.value)} />
+                </label>
+                <label className={labelClass}>
+                  Audience
+                  <input className={fieldClass} value={audience} onChange={(e) => setAudience(e.target.value)} />
+                </label>
+              </div>
+              <BundlePreview name={name} tagline={tagline} audience={audience} price={bundlePrice} count={productIds.length} focus="story" />
+              </div>
+            </Onboarding.Step>
+            <Onboarding.Step step={2}>
+              <Onboarding.Header title="Bundle price" description="The price for the set, in MWK." />
+              <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-start">
+              <label className={`order-2 min-w-0 flex-1 md:order-1 ${labelClass}`}>
+                Price (MWK)
+                <input className={`${fieldClass} font-mono`} inputMode="numeric" value={bundlePrice} onChange={(e) => setBundlePrice(e.target.value)} />
+              </label>
+              <BundlePreview name={name} tagline={tagline} audience={audience} price={bundlePrice} count={productIds.length} focus="price" />
+              </div>
+            </Onboarding.Step>
+            <Onboarding.Step step={3}>
+              <Onboarding.Header title="Products in the set" description="Choose what belongs in this bundle." />
+              <div className="mt-5 max-h-64 space-y-2 overflow-y-auto pr-1">
+                {products.map((p) => {
+                  const on = productIds.includes(p.id);
+                  return (
+                    <label
+                      key={p.id}
+                      className={`flex min-h-11 items-center gap-2 rounded-2xl border px-3 py-2 text-sm text-indigo-950 ${on ? "border-gold-500 bg-gold-50" : "border-indigo-950/10 bg-white"}`}
+                    >
+                      <input type="checkbox" checked={on} onChange={() => toggle(p.id)} />
+                      {p.name}
+                    </label>
+                  );
+                })}
+              </div>
+            </Onboarding.Step>
+          </div>
+          <Onboarding.Navigation className="mt-4 border-t border-gold-500/20 pt-4" completeLabel={saving ? "Saving…" : "Save"} />
+        </Onboarding>
       </div>
     </div>
+  );
+}
+
+function BundlePreview({
+  name,
+  tagline,
+  audience,
+  price,
+  count,
+  focus,
+}: {
+  name: string;
+  tagline: string;
+  audience: string;
+  price: string;
+  count: number;
+  focus: "story" | "price";
+}) {
+  const amount = Number(price);
+  return (
+    <aside className="order-1 w-full shrink-0 md:order-2 md:w-72">
+      <div className="rounded-2xl border border-gold-500/30 bg-indigo-950 p-5 text-ivory">
+        <p className="text-[0.65rem] font-medium uppercase tracking-[0.16em] text-gold-400">On the bundles page</p>
+        <p className="mt-2 font-display text-2xl">{name || "Bundle name"}</p>
+        <p className="mt-2 text-sm text-ivory/75">{tagline || "Tagline"}</p>
+        <p className="mt-3 text-xs uppercase tracking-[0.14em] text-gold-300">{audience || "Audience"}</p>
+        {focus === "price" && (
+          <p className="mt-4 font-mono text-2xl text-gold-300">{price.trim() === "" || Number.isNaN(amount) ? "MWK —" : formatMWK(amount)}</p>
+        )}
+        <p className="mt-3 text-sm text-ivory/60">{count} products in the set</p>
+      </div>
+    </aside>
   );
 }

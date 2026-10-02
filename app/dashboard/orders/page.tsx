@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatK } from "@/lib/format";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import OrderTimeline from "@/components/order/OrderTimeline";
+import { GooeyInput } from "@/components/ui/gooey-input";
 
 export default function DashboardOrdersPage() {
   const [orders, setOrders] = useState<OrderSummary[]>([]);
@@ -22,6 +23,7 @@ export default function DashboardOrdersPage() {
   const [stageTarget, setStageTarget] = useState<OrderSummary | null>(null);
   const [needsPhoto, setNeedsPhoto] = useState(false);
   const [needsArrivalWindow, setNeedsArrivalWindow] = useState(false);
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     setError(null);
@@ -147,10 +149,39 @@ export default function DashboardOrdersPage() {
     }
   };
 
+  const visibleOrders = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return orders;
+    return orders.filter((order) => {
+      const hay = [
+        order.orderNumber,
+        order.district,
+        order.customer?.name,
+        order.customer?.email,
+        ORDER_STATUS_LABEL[order.status],
+        ...(order.previews ?? []).map((line) => line.name),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [orders, query]);
+
   return (
     <div className="px-4 py-8 sm:px-8 sm:py-10">
-      <p className="eyebrow text-gold-600">Fulfilment</p>
-      <h1 className="mt-3 font-display text-3xl text-indigo-950">Orders</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow text-gold-600">Fulfilment</p>
+          <h1 className="mt-3 font-display text-3xl text-indigo-950">Orders</h1>
+        </div>
+        <GooeyInput
+          placeholder="Search..."
+          value={query}
+          onValueChange={setQuery}
+          expandedWidth={168}
+        />
+      </div>
       <p className="mt-1 max-w-2xl text-sm text-indigo-950/50">
         {loading ? "Loading…" : `${orders.length} orders across all districts.`} Stock moves only when a verified
         deposit charge succeeds. Setting a stage here does not change stock.
@@ -163,7 +194,12 @@ export default function DashboardOrdersPage() {
             No orders yet. They appear here after checkout.
           </p>
         )}
-        {orders.map((o) => (
+        {!loading && orders.length > 0 && visibleOrders.length === 0 && (
+          <p className="rounded-2xl border border-indigo-950/10 bg-white px-4 py-12 text-center text-sm text-indigo-950/50">
+            No orders match that search.
+          </p>
+        )}
+        {visibleOrders.map((o) => (
           <article key={o.id} className="rounded-3xl border border-indigo-950/10 bg-white">
             <div className="px-5 py-5">
               <div className="flex items-start justify-between gap-3">
@@ -214,7 +250,14 @@ export default function DashboardOrdersPage() {
                 </td>
               </tr>
             )}
-            {orders.map((o) => (
+            {!loading && orders.length > 0 && visibleOrders.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-6 py-12 text-center text-indigo-950/50">
+                  No orders match that search.
+                </td>
+              </tr>
+            )}
+            {visibleOrders.map((o) => (
               <tr key={o.id} className="border-b border-indigo-950/5 align-top last:border-0">
                 <td className="px-6 py-4">
                   <p className="font-mono text-xs text-indigo-950">{o.orderNumber}</p>

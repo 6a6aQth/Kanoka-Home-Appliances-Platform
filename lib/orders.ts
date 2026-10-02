@@ -11,7 +11,6 @@ import {
   users,
 } from "@/lib/db/schema";
 import { parseOrderKey } from "@/lib/order-number";
-import { productImageMap } from "@/lib/imageMap";
 import {
   isCanonicalStage,
   showsArrivalEstimate,
@@ -99,7 +98,7 @@ async function previewsByOrderId(orderIds: string[]): Promise<Map<string, OrderL
     list.push({
       name: row.name,
       quantity: row.quantity,
-      imageUrl: row.imageUrl ?? productImageMap[row.name] ?? null,
+      imageUrl: row.imageUrl,
     });
     map.set(row.orderId, list);
   }

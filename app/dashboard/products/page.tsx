@@ -1,11 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { MoreVertical, Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
+import { OrganicButton } from "@/components/ui/organic-button";
+import { GooeyInput } from "@/components/ui/gooey-input";
 import type { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
+import { productImageSrc } from "@/lib/product-image";
 import StockBadge from "@/components/ui/StockBadge";
 import ProductEditor from "@/components/dashboard/ProductEditor";
+import { ConfirmDialog, RowActions } from "@/components/dashboard/RowActions";
 
 type CategoryRow = { id: string; name: string; slug: string };
 
@@ -18,6 +22,9 @@ export default function DashboardProductsPage() {
   const [error, setError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [editor, setEditor] = useState<Product | null | "new">(null);
+  const [pendingDelete, setPendingDelete] = useState<Product | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [productRes, categoryRes] = await Promise.all([fetch("/api/products"), fetch("/api/categories")]);
@@ -93,6 +100,23 @@ export default function DashboardProductsPage() {
     }
   };
 
+  const removeProduct = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/products/${pendingDelete.id}`, { method: "DELETE" });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Could not delete product");
+      setPendingDelete(null);
+      await load();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete product");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="px-4 py-8 sm:px-8 sm:py-10">
       <div>
@@ -104,14 +128,12 @@ export default function DashboardProductsPage() {
               {loading ? "Loading…" : `${filtered.length} of ${products.length} SKUs shown`}
             </p>
           </div>
-          <button
-            type="button"
-            aria-label="New product"
+          <OrganicButton
+            label="Add stock"
+            size="sm"
+            icon={<Plus className="organic-icon" />}
             onClick={() => setEditor("new")}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-950 text-ivory"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
+          />
         </div>
         <div className="mt-5 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
           <label className="sr-only" htmlFor="stock-category">
@@ -130,16 +152,12 @@ export default function DashboardProductsPage() {
               </option>
             ))}
           </select>
-          <div className="relative w-full max-w-[16rem]">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-950/30" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search products"
-              aria-label="Search products"
-              className="w-full rounded-full border border-indigo-950/15 bg-white py-2 pl-10 pr-4 text-sm text-indigo-950 outline-none focus:border-gold-500"
-            />
-          </div>
+          <GooeyInput
+            placeholder="Search..."
+            value={query}
+            onValueChange={setQuery}
+            tone="light"
+          />
         </div>
       </div>
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
@@ -167,6 +185,16 @@ export default function DashboardProductsPage() {
             {filtered.map((p) => (
               <tr key={p.id} className="border-b border-indigo-950/5 last:border-0">
                 <td className="max-w-xs px-6 py-4">
+                  <div className="flex items-center gap-3">
+                    <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-indigo-950/5">
+                      {productImageSrc(p) ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={productImageSrc(p)} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="flex h-full items-center justify-center font-display text-gold-700">{p.name.slice(0, 1)}</span>
+                      )}
+                    </span>
+                    <div className="min-w-0">
                   <p className="truncate text-indigo-950">{p.name}</p>
                   <p className="text-xs text-indigo-950/40">
                     {p.brand}
@@ -174,6 +202,8 @@ export default function DashboardProductsPage() {
                     {p.featured ? " · Featured" : ""}
                     {p.newArrival ? " · New" : ""}
                   </p>
+                    </div>
+                  </div>
                 </td>
                 <td className="whitespace-nowrap px-6 py-4 text-sm text-indigo-950">{formatMWK(p.price)}</td>
                 <td className="px-6 py-4 font-mono text-indigo-950">{p.stockCount}</td>
@@ -190,14 +220,14 @@ export default function DashboardProductsPage() {
                   <StockBadge status={p.stockStatus} />
                 </td>
                 <td className="px-6 py-4 text-right">
-                  <button
-                    type="button"
-                    onClick={() => setEditor(p)}
-                    className="inline-flex h-8 w-8 items-center justify-center text-indigo-950"
-                    aria-label={`Edit ${p.name}`}
-                  >
-                    <MoreVertical className="h-5 w-5" strokeWidth={2.25} />
-                  </button>
+                  <RowActions
+                    label={p.name}
+                    onEdit={() => setEditor(p)}
+                    onDelete={() => {
+                      setDeleteError(null);
+                      setPendingDelete(p);
+                    }}
+                  />
                 </td>
               </tr>
             ))}
@@ -207,6 +237,20 @@ export default function DashboardProductsPage() {
       <p className="mt-4 text-xs text-indigo-950/30">
         Stock and merchandising writes go to Neon. A pre-order SKU at 0 stays Pre-Order, not Out of Stock.
       </p>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Delete this product?"
+          body={`${pendingDelete.name} will leave the showroom. This cannot be undone.`}
+          confirmLabel="Delete product"
+          pending={deleting}
+          error={deleteError}
+          onConfirm={() => void removeProduct()}
+          onClose={() => {
+            if (!deleting) setPendingDelete(null);
+          }}
+        />
+      )}
 
       {editor !== null && (
         <ProductEditor

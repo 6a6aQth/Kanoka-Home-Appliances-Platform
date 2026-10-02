@@ -22,11 +22,33 @@ body {
   color: #0A0630;
 }
 
+.partners-marquee {
+  animation: partners-marquee 42s linear infinite;
+}
+
+.partners-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes partners-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+
+  .partners-marquee {
+    animation: none !important;
+    transform: none;
   }
 }
 

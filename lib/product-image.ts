@@ -1,9 +1,10 @@
-import { productImageMap } from "@/lib/imageMap";
-
-export function productImageSrc(product: { name: string; imageUrl?: string | null }): string | undefined {
-  const uploaded = product.imageUrl?.trim();
-  if (uploaded) return uploaded;
-  return productImageMap[product.name];
+export function productImageSrc(product: {
+  name: string;
+  imageUrl?: string | null;
+  imageUrls?: string[] | null;
+}): string | undefined {
+  const uploaded = product.imageUrl?.trim() || product.imageUrls?.find((url) => url?.trim())?.trim();
+  return uploaded || undefined;
 }
 
 export function isRemoteImageSrc(src: string): boolean {

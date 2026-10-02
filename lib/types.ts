@@ -44,7 +44,7 @@ export interface Product {
   reviews: Review[];
   featured?: boolean;
   newArrival?: boolean;
-  /** Admin-uploaded Vercel Blob URL, or unset to use the static name map. First of imageUrls. */
+  /** Cover photo on Vercel Blob. First of imageUrls. */
   imageUrl?: string;
   /** Up to five Blob URLs. The first is the cover. */
   imageUrls?: string[];
@@ -60,6 +60,8 @@ export interface Bundle {
   productIds: string[];
   bundlePrice: number;
   icon: "bachelor" | "student" | "family" | "newlywed";
+  /** Bundle photo on Vercel Blob. */
+  imageUrl?: string;
 }
 
 export interface DeliveryStation {

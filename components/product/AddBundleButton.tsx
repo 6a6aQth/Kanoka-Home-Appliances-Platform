@@ -15,7 +15,7 @@ export default function AddBundleButton({ bundleId }: { bundleId: string }) {
   const justAdded = !adding && lastAdded === bundleId;
 
   return (
-    <div className="mt-8">
+    <div className="mt-6">
       <button
         type="button"
         disabled={adding}
@@ -26,7 +26,7 @@ export default function AddBundleButton({ bundleId }: { bundleId: string }) {
           }
           void addBundle(bundleId);
         }}
-        className="inline-flex items-center gap-2 rounded-full bg-indigo-950 px-7 py-3.5 text-sm font-medium text-ivory transition hover:bg-indigo-900 disabled:opacity-60"
+        className="inline-flex items-center gap-2 rounded-full bg-gold-400 px-7 py-3.5 text-sm font-medium text-indigo-950 transition hover:bg-gold-300 disabled:opacity-60"
       >
         {adding ? (
           "Adding"
@@ -40,7 +40,7 @@ export default function AddBundleButton({ bundleId }: { bundleId: string }) {
           </>
         )}
       </button>
-      {error && <p className="mt-2 text-sm text-rust">{error}</p>}
+      {error && <p className="mt-2 text-sm text-gold-200">{error}</p>}
     </div>
   );
 }

@@ -2,10 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
-import { Product, Category } from "@/lib/types";
+import { Product } from "@/lib/types";
 import ProductCard from "./ProductCard";
 
-const categories: Category[] = ["Washing Machines", "Televisions", "Microwaves", "Refrigerators", "Cookers"];
 const stockOptions = ["In Stock", "Low Stock", "Pre-Order"] as const;
 const sortOptions = [
   { value: "featured", label: "Featured" },
@@ -16,12 +15,21 @@ const sortOptions = [
 
 export default function ProductsBrowser({
   products,
+  categories,
   initialCategory,
 }: {
   products: Product[];
+  categories: { name: string; slug: string }[];
   initialCategory?: string;
 }) {
-  const [category, setCategory] = useState<string>(initialCategory && categories.includes(initialCategory as Category) ? initialCategory : "All");
+  const categoryNames = useMemo(() => {
+    const names = new Set(categories.map((category) => category.name));
+    for (const product of products) names.add(product.category);
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [categories, products]);
+  const [category, setCategory] = useState<string>(
+    initialCategory && categoryNames.includes(initialCategory) ? initialCategory : "All"
+  );
   const [brand, setBrand] = useState<string>("All");
   const [stock, setStock] = useState<string[]>([]);
   const [maxPrice, setMaxPrice] = useState<number>(11000000);
@@ -63,7 +71,7 @@ export default function ProductsBrowser({
       <div>
         <p className="mb-3 eyebrow text-indigo-950/40">Category</p>
         <div className="space-y-1">
-          {["All", ...categories].map((c) => (
+          {["All", ...categoryNames].map((c) => (
             <button
               key={c}
               onClick={() => setCategory(c)}

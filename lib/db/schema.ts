@@ -104,7 +104,7 @@ export const products = pgTable(
     icon: text("icon").notNull(),
     featured: boolean("featured").notNull().default(false),
     newArrival: boolean("new_arrival").notNull().default(false),
-    /** Not in SDD ERD; required to attach Vercel Blob URLs (F2 / A.5 `/api/upload`). Cover is the first entry. */
+    /** Cover photo on Vercel Blob. First entry of imageUrls. */
     imageUrl: text("image_url"),
     imageUrls: text("image_urls").array().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -119,6 +119,8 @@ export const bundles = pgTable("bundle", {
   icon: text("icon").notNull(),
   bundlePriceMwk: integer("bundle_price_mwk").notNull(),
   audience: text("audience").notNull(),
+  /** Bundle photo on Vercel Blob. */
+  imageUrl: text("image_url"),
 });
 
 export const bundleItems = pgTable(

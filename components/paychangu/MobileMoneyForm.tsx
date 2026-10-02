@@ -18,6 +18,7 @@ export function MobileMoneyForm({
   resumeChargeId,
   disabled = false,
   disabledReason,
+  tone = "light",
 }: {
   payLabel: string;
   fieldId: string;
@@ -29,6 +30,8 @@ export function MobileMoneyForm({
   resumeChargeId?: string | null;
   disabled?: boolean;
   disabledReason?: string;
+  /** Navy sits on the cart summary. Light is the default for order pages. */
+  tone?: "light" | "navy";
 }) {
   const [mobile, setMobile] = useState("");
   const [state, setState] = useState<ChargeState>(resumeChargeId ? "pending" : "form");
@@ -39,6 +42,7 @@ export function MobileMoneyForm({
   onSuccessRef.current = onSuccess;
   startChargeRef.current = startCharge;
 
+  const navy = tone === "navy";
   const parsed = parseMalawiMobileMoney(mobile);
   const digits = mobile.replace(/\D/g, "");
   const invalid = digits.length >= 9 && !parsed;
@@ -108,7 +112,7 @@ export function MobileMoneyForm({
   return (
     <div className="mt-6">
       {reassurance && state !== "success" && (
-        <p className="font-display text-lg text-indigo-950">{reassurance}</p>
+        <p className={`font-display text-lg ${navy ? "text-gold-300" : "text-indigo-950"}`}>{reassurance}</p>
       )}
       {state === "pending" && !chargeId && (
         <BrandLoader compact label="Starting payment" />
@@ -129,7 +133,7 @@ export function MobileMoneyForm({
 
       {state === "form" && (
         <div className={reassurance ? "mt-4" : undefined}>
-          <label className="block text-xs text-indigo-950/50" htmlFor={fieldId}>
+          <label className={`block text-xs ${navy ? "text-ivory/60" : "text-indigo-950/50"}`} htmlFor={fieldId}>
             Mobile Money Number
           </label>
           <input
@@ -150,7 +154,9 @@ export function MobileMoneyForm({
           {disabled && disabledReason && <p className="mt-3 text-center text-xs text-rust">{disabledReason}</p>}
           <button
             type="button"
-            className="mt-4 w-full rounded-full bg-indigo-950 py-4 text-sm font-medium tracking-wide text-ivory hover:bg-indigo-900 disabled:opacity-50"
+            className={`mt-4 w-full rounded-full py-4 text-sm font-medium tracking-wide disabled:opacity-50 ${
+              navy ? "bg-gold-400 text-indigo-950 hover:bg-gold-300" : "bg-indigo-950 text-ivory hover:bg-indigo-900"
+            }`}
             disabled={disabled || !parsed}
             onClick={() => void handlePay()}
           >
@@ -162,7 +168,7 @@ export function MobileMoneyForm({
       {onCancel && state === "pending" && (
         <button
           type="button"
-          className="mt-3 w-full py-2 text-center text-sm text-indigo-950/60 hover:text-indigo-950"
+          className={`mt-3 w-full py-2 text-center text-sm ${navy ? "text-ivory/60 hover:text-ivory" : "text-indigo-950/60 hover:text-indigo-950"}`}
           onClick={onCancel}
         >
           Cancel payment
