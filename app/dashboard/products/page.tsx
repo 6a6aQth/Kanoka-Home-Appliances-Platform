@@ -108,10 +108,10 @@ export default function DashboardProductsPage() {
       const res = await fetch(`/api/products/${pendingDelete.id}`, { method: "DELETE" });
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "Could not delete product");
-      setPendingDelete(null);
       await load();
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Could not delete product");
+      throw err;
     } finally {
       setDeleting(false);
     }
@@ -241,11 +241,11 @@ export default function DashboardProductsPage() {
       {pendingDelete && (
         <ConfirmDialog
           title="Delete this product?"
-          body={`${pendingDelete.name} will leave the showroom. This cannot be undone.`}
+          body={`${pendingDelete.name} will leave the catalogue, including any cart or bundle. It stays if a customer order or a warranty still uses it.`}
           confirmLabel="Delete product"
           pending={deleting}
           error={deleteError}
-          onConfirm={() => void removeProduct()}
+          onConfirm={() => removeProduct()}
           onClose={() => {
             if (!deleting) setPendingDelete(null);
           }}

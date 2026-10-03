@@ -4,9 +4,12 @@ import {
   brands,
   bundleItems,
   bundles,
+  cartItems,
   categories,
   deliveryStations,
+  orderItems,
   products,
+  warrantyRegistrations,
   type SpecEntry,
 } from "@/lib/db/schema";
 import { getProductById, listBundles } from "@/lib/catalogue";
@@ -317,11 +320,30 @@ export async function patchProduct(id: string, body: unknown): Promise<Product> 
 export async function deleteProduct(id: string): Promise<void> {
   await requireProduct(id);
   const db = createDb();
+
+  const [ordered] = await db.select({ id: orderItems.productId }).from(orderItems).where(eq(orderItems.productId, id)).limit(1);
+  if (ordered) {
+    throw new CatalogueError("This product is on a customer order, so it stays in the catalogue.", 409);
+  }
+
+  const [warranted] = await db
+    .select({ id: warrantyRegistrations.id })
+    .from(warrantyRegistrations)
+    .where(eq(warrantyRegistrations.productId, id))
+    .limit(1);
+  if (warranted) {
+    throw new CatalogueError("This product has a warranty registration, so it stays in the catalogue.", 409);
+  }
+
+  // Carts and bundles are merchandising. Take the product out of them, then delete it.
+  await db.delete(bundleItems).where(eq(bundleItems.productId, id));
+  await db.delete(cartItems).where(eq(cartItems.productId, id));
+
   try {
     await db.delete(products).where(eq(products.id, id));
   } catch (err) {
     if (isForeignKeyViolation(err)) {
-      throw new CatalogueError("Cannot delete a product that is in an order, cart, or bundle", 409);
+      throw new CatalogueError("This product is on an order or has a warranty, so it stays in the catalogue.", 409);
     }
     throw err;
   }

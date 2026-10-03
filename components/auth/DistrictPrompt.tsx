@@ -4,40 +4,34 @@ import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { DISTRICTS } from "@/lib/districts";
 import { useAuth } from "@/context/AuthContext";
+import { Button as StatefulButton } from "@/components/ui/stateful-button";
 
 export default function DistrictPrompt() {
   const pathname = usePathname();
   const { user, isPending, profileReady, refreshProfile } = useAuth();
   const [district, setDistrict] = useState(DISTRICTS[0]);
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
 
   if (pathname?.startsWith("/dashboard") || isPending || !profileReady || !user || user.district) return null;
 
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPending(true);
+  const save = async () => {
     setError(null);
-    try {
-      const res = await fetch("/api/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ district }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setError(data.error ?? "Could not save district");
-        return;
-      }
-      await refreshProfile();
-    } finally {
-      setPending(false);
+    const res = await fetch("/api/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ district }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      const message = data.error ?? "Could not save district";
+      setError(message);
+      throw new Error(message);
     }
   };
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-indigo-950/50 px-6">
-      <form onSubmit={save} className="w-full max-w-md rounded-3xl bg-ivory p-8 shadow-xl">
+      <form onSubmit={(e) => e.preventDefault()} className="w-full max-w-md rounded-3xl bg-ivory p-8 shadow-xl">
         <h2 className="font-display text-2xl text-indigo-950">Choose your collection district</h2>
         <p className="mt-2 text-sm text-indigo-950/50">
           Needed so we know which station you collect from. You can only do this once from here.
@@ -54,13 +48,18 @@ export default function DistrictPrompt() {
           ))}
         </select>
         {error && <p className="mt-3 text-sm text-rust">{error}</p>}
-        <button
+        <StatefulButton
           type="submit"
-          disabled={pending}
-          className="mt-6 w-full rounded-full bg-indigo-950 py-4 text-sm font-medium text-ivory hover:bg-indigo-900 disabled:opacity-60"
+          className="mt-6 w-full bg-indigo-950 py-4 text-sm font-medium text-ivory hover:bg-indigo-900"
+          onClick={() => save()}
+          onComplete={() => {
+            window.setTimeout(() => {
+              void refreshProfile();
+            }, 600);
+          }}
         >
-          {pending ? "Saving" : "Save district"}
-        </button>
+          Save district
+        </StatefulButton>
       </form>
     </div>
   );

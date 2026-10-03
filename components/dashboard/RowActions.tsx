@@ -3,8 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MoreVertical } from "lucide-react";
+import { Button as StatefulButton } from "@/components/ui/stateful-button";
 
-export function RowActions({ label, onEdit, onDelete }: { label: string; onEdit: () => void; onDelete: () => void }) {
+export function RowActions({
+  label,
+  onEdit,
+  onDelete,
+  editLabel = "Edit",
+}: {
+  label: string;
+  onEdit: () => void;
+  onDelete: () => void;
+  editLabel?: string;
+}) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -80,7 +91,7 @@ export function RowActions({ label, onEdit, onDelete }: { label: string; onEdit:
                 onEdit();
               }}
             >
-              Edit
+              {editLabel}
             </button>
             <button
               role="menuitem"
@@ -114,7 +125,7 @@ export function ConfirmDialog({
   confirmLabel: string;
   pending?: boolean;
   error?: string | null;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -148,14 +159,16 @@ export function ConfirmDialog({
           >
             Cancel
           </button>
-          <button
+          <StatefulButton
             type="button"
-            disabled={pending}
-            onClick={onConfirm}
-            className="rounded-full bg-rust px-4 py-2 text-sm font-medium text-ivory disabled:opacity-50"
+            onClick={() => onConfirm()}
+            onComplete={() => {
+              window.setTimeout(onClose, 600);
+            }}
+            className="bg-rust px-4 py-2 text-ivory hover:bg-rust/90"
           >
-            {pending ? "Deleting…" : confirmLabel}
-          </button>
+            {confirmLabel}
+          </StatefulButton>
         </div>
       </div>
     </div>,

@@ -7,12 +7,14 @@ import {
   CANONICAL_STAGES,
   ORDER_STATUS_LABEL,
   showsArrivalEstimate,
+  stageIndex,
   type CanonicalStage,
   type OrderDetail,
   type OrderSummary,
 } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import OrderTimeline from "@/components/order/OrderTimeline";
+import { ConfirmDialog, RowActions } from "@/components/dashboard/RowActions";
 import { GooeyInput } from "@/components/ui/gooey-input";
 
 export default function DashboardOrdersPage() {
@@ -21,9 +23,13 @@ export default function DashboardOrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [stageTarget, setStageTarget] = useState<OrderSummary | null>(null);
+  const [viewTarget, setViewTarget] = useState<OrderSummary | null>(null);
   const [needsPhoto, setNeedsPhoto] = useState(false);
   const [needsArrivalWindow, setNeedsArrivalWindow] = useState(false);
   const [query, setQuery] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<OrderSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -105,7 +111,34 @@ export default function DashboardOrdersPage() {
     setError(null);
     setNeedsPhoto(false);
     setNeedsArrivalWindow(false);
+    setViewTarget(null);
     setStageTarget(order);
+  };
+
+  const openTimestamps = (order: OrderSummary) => {
+    setStageTarget(null);
+    setNeedsPhoto(false);
+    setNeedsArrivalWindow(false);
+    setViewTarget(order);
+  };
+
+  const removeOrder = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/orders/${pendingDelete.id}`, { method: "DELETE" });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Could not delete order");
+      if (stageTarget?.id === pendingDelete.id) setStageTarget(null);
+      if (viewTarget?.id === pendingDelete.id) setViewTarget(null);
+      await load();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete order");
+      throw err;
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const closeStage = () => {
@@ -207,7 +240,18 @@ export default function DashboardOrdersPage() {
                   <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{o.orderNumber}</p>
                   <p className="mt-1 text-xs text-indigo-950/45">{o.district}</p>
                 </div>
-                <StatusButton order={o} onOpen={openStage} />
+                <div className="flex items-center gap-1">
+                  <StatusButton order={o} onOpen={openTimestamps} />
+                  <RowActions
+                    label={o.orderNumber}
+                    editLabel="Update"
+                    onEdit={() => openStage(o)}
+                    onDelete={() => {
+                      setDeleteError(null);
+                      setPendingDelete(o);
+                    }}
+                  />
+                </div>
               </div>
               <h2 className="mt-3 font-display text-xl tracking-tight text-indigo-950">{o.customer?.name ?? "—"}</h2>
               <p className="mt-1 text-xs text-indigo-950/40">{o.customer?.email}</p>
@@ -240,19 +284,20 @@ export default function DashboardOrdersPage() {
               <th className="px-6 py-4 font-medium">Deposit</th>
               <th className="px-6 py-4 font-medium">Balance</th>
               <th className="px-6 py-4 font-medium">Status</th>
+              <th className="px-6 py-4 font-medium"></th>
             </tr>
           </thead>
           <tbody>
             {!loading && orders.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-12 text-center text-indigo-950/50">
+                <td colSpan={6} className="px-6 py-12 text-center text-indigo-950/50">
                   No orders yet. They appear here after checkout.
                 </td>
               </tr>
             )}
             {!loading && orders.length > 0 && visibleOrders.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-12 text-center text-indigo-950/50">
+                <td colSpan={6} className="px-6 py-12 text-center text-indigo-950/50">
                   No orders match that search.
                 </td>
               </tr>
@@ -270,18 +315,45 @@ export default function DashboardOrdersPage() {
                 <td className="px-6 py-4 text-sm text-indigo-950">{formatK(o.depositMwk)}</td>
                 <td className="px-6 py-4 text-sm text-indigo-950">{formatK(o.balanceMwk)}</td>
                 <td className="px-6 py-4">
-                  <StatusButton order={o} onOpen={openStage} />
+                  <StatusButton order={o} onOpen={openTimestamps} />
                   {showsArrivalEstimate(o.status) && o.estimatedReadyAt && (
                     <p className="mt-2 text-xs text-indigo-950/50">
                       Ready {new Date(o.estimatedReadyAt).toLocaleDateString("en-GB")}
                     </p>
                   )}
                 </td>
+                <td className="px-6 py-4 text-right">
+                  <RowActions
+                    label={o.orderNumber}
+                    editLabel="Update"
+                    onEdit={() => openStage(o)}
+                    onDelete={() => {
+                      setDeleteError(null);
+                      setPendingDelete(o);
+                    }}
+                  />
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {viewTarget && <TimestampsDialog order={viewTarget} onClose={() => setViewTarget(null)} />}
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Delete this order?"
+          body={`${pendingDelete.orderNumber} will be removed, including its payments and warranty registrations.`}
+          confirmLabel="Delete order"
+          pending={deleting}
+          error={deleteError}
+          onConfirm={() => removeOrder()}
+          onClose={() => {
+            if (!deleting) setPendingDelete(null);
+          }}
+        />
+      )}
 
       {stageTarget && (
         <StageDialog
@@ -313,27 +385,7 @@ function StatusButton({ order, onOpen }: { order: OrderSummary; onOpen: (order: 
   );
 }
 
-function StageDialog({
-  order,
-  saving,
-  needsPhoto,
-  needsArrivalWindow,
-  error,
-  onClose,
-  onPick,
-  onArrivalWindow,
-  onPhoto,
-}: {
-  order: OrderSummary;
-  saving: boolean;
-  needsPhoto: boolean;
-  needsArrivalWindow: boolean;
-  error: string | null;
-  onClose: () => void;
-  onPick: (stage: CanonicalStage) => void;
-  onArrivalWindow: (days: 3 | 4) => void;
-  onPhoto: (file: File) => void;
-}) {
+function TimestampsDialog({ order, onClose }: { order: OrderSummary; onClose: () => void }) {
   const [detail, setDetail] = useState<OrderDetail | null>(null);
 
   useEffect(() => {
@@ -368,38 +420,88 @@ function StageDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Change status"
+        aria-label="Stage timestamps"
         className="relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl border border-indigo-950/10 bg-white p-6 shadow-xl"
       >
         <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{order.orderNumber}</p>
-        <h3 className="mt-2 font-display text-2xl text-indigo-950">Change status</h3>
+        <h3 className="mt-2 font-display text-2xl text-indigo-950">Stage timestamps</h3>
+        <p className="mt-1 text-sm text-indigo-950/45">{order.customer?.name ?? "Order"}</p>
+        <div className="mt-5 rounded-2xl border border-indigo-950/10 bg-stone-150/60 p-4">
+          <OrderTimeline events={detail?.events ?? []} />
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function StageDialog({
+  order,
+  saving,
+  needsPhoto,
+  needsArrivalWindow,
+  error,
+  onClose,
+  onPick,
+  onArrivalWindow,
+  onPhoto,
+}: {
+  order: OrderSummary;
+  saving: boolean;
+  needsPhoto: boolean;
+  needsArrivalWindow: boolean;
+  error: string | null;
+  onClose: () => void;
+  onPick: (stage: CanonicalStage) => void;
+  onArrivalWindow: (days: 3 | 4) => void;
+  onPhoto: (file: File) => void;
+}) {
+  const upcoming = CANONICAL_STAGES.filter((stage) => stageIndex(stage) > stageIndex(order.status));
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+      <button type="button" aria-label="Close dialog" className="absolute inset-0 bg-indigo-950/40" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Update status"
+        className="relative max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl border border-indigo-950/10 bg-white p-6 shadow-xl"
+      >
+        <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{order.orderNumber}</p>
+        <h3 className="mt-2 font-display text-2xl text-indigo-950">Update status</h3>
         <p className="mt-1 text-sm text-indigo-950/45">{order.customer?.name ?? "Order"}</p>
         {error && <p className="mt-4 text-sm text-rust">{error}</p>}
-        <div className="mt-5 rounded-2xl border border-indigo-950/10 bg-stone-150/60 p-4">
-          <p className="text-[0.65rem] uppercase tracking-[0.14em] text-indigo-950/40">Stage timestamps</p>
-          <div className="mt-3">
-            <OrderTimeline events={detail?.events ?? []} />
-          </div>
-        </div>
-        <ul className="mt-5 space-y-2">
-          {CANONICAL_STAGES.map((stage) => {
-            const current = stage === order.status;
-            return (
+        {upcoming.length === 0 ? (
+          <p className="mt-5 text-sm text-indigo-950/50">This order is already at the last stage.</p>
+        ) : (
+          <ul className="mt-5 space-y-2">
+            {upcoming.map((stage) => (
               <li key={stage}>
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => onPick(stage)}
-                  className={`w-full rounded-2xl px-4 py-3 text-left text-sm transition disabled:opacity-50 ${
-                    current ? "bg-indigo-950 text-ivory" : "border border-indigo-950/10 text-indigo-950 hover:border-gold-500"
-                  }`}
+                  className="w-full rounded-2xl border border-indigo-950/10 px-4 py-3 text-left text-sm text-indigo-950 transition hover:border-gold-500 disabled:opacity-50"
                 >
                   {ORDER_STATUS_LABEL[stage]}
                 </button>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        )}
         {needsArrivalWindow && (
           <div className="mt-5 space-y-2">
             <p className="text-sm text-indigo-950/60">Ready date is 3 or 4 days after ship (default 4).</p>

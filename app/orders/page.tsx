@@ -58,6 +58,23 @@ export default function OrdersPage() {
     };
   }, [ready, user]);
 
+  const visibleOrders = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return orders;
+    return orders.filter((order) => {
+      const hay = [
+        order.orderNumber,
+        order.district,
+        ORDER_STATUS_LABEL[order.status],
+        ...(order.previews ?? []).map((line) => line.name),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [orders, query]);
+
   if (!ready || isPending || !user || loading) {
     return <BrandLoader label="Loading orders" />;
   }
@@ -84,23 +101,6 @@ export default function OrdersPage() {
       </div>
     );
   }
-
-  const visibleOrders = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return orders;
-    return orders.filter((order) => {
-      const hay = [
-        order.orderNumber,
-        order.district,
-        ORDER_STATUS_LABEL[order.status],
-        ...(order.previews ?? []).map((line) => line.name),
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [orders, query]);
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-14 lg:px-10">

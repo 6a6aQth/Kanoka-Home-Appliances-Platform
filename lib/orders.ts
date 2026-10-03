@@ -8,7 +8,9 @@ import {
   orders,
   payments,
   products,
+  reviews,
   users,
+  warrantyRegistrations,
 } from "@/lib/db/schema";
 import { parseOrderKey } from "@/lib/order-number";
 import {
@@ -378,4 +380,14 @@ export async function patchOrderStage(key: string, input: StagePatch): Promise<O
   const { userId, ...detail } = updated;
   void userId;
   return detail;
+}
+
+export async function deleteOrder(raw: string): Promise<void> {
+  const current = await getOrderRowByKey(raw);
+  if (!current) throw new OrderError("Order not found", 404);
+  const db = createDb();
+  await db.delete(warrantyRegistrations).where(eq(warrantyRegistrations.orderId, current.id));
+  await db.update(reviews).set({ orderId: null }).where(eq(reviews.orderId, current.id));
+  await db.delete(payments).where(eq(payments.orderId, current.id));
+  await db.delete(orders).where(eq(orders.id, current.id));
 }

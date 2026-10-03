@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Heart, Minus, Plus, ShieldCheck, Check } from "lucide-react";
+import { Heart, Minus, Plus, ShieldCheck } from "lucide-react";
 import NavySpinner from "@/components/ui/NavySpinner";
+import { Button as StatefulButton } from "@/components/ui/stateful-button";
 import { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
@@ -18,11 +19,9 @@ export default function PurchasePanel({ product }: { product: Product }) {
   const router = useRouter();
   const { user } = useAuth();
   const [qty, setQty] = useState(1);
-  const { addToCart, lastAdded, addingKey, error } = useCart();
+  const { addToCart, error } = useCart();
   const { toggleWishlist, isWishlisted, pendingId } = useWishlist();
   const wishlisted = isWishlisted(product.id);
-  const adding = addingKey === product.id;
-  const justAdded = !adding && lastAdded === product.id;
   const savingWish = pendingId === product.id;
   const outOfStock = product.stockStatus === "Out of Stock";
   const signIn = loginHref(pathname);
@@ -55,25 +54,20 @@ export default function PurchasePanel({ product }: { product: Product }) {
           </button>
         </div>
 
-        <button
-          onClick={() => {
+        <StatefulButton
+          onClick={async () => {
             if (!user) {
               router.push(signIn);
-              return;
+              throw new Error("Sign in required");
             }
-            void addToCart(product, qty);
+            const added = await addToCart(product, qty);
+            if (!added) throw new Error("Could not add to cart");
           }}
-          disabled={outOfStock || adding}
-          className={`flex-1 rounded-full bg-indigo-950 py-3.5 text-sm font-medium tracking-wide text-ivory transition hover:bg-indigo-900 disabled:cursor-not-allowed ${
-            outOfStock ? "opacity-40" : ""
-          }`}
+          disabled={outOfStock}
+          className="flex-1 bg-indigo-950 py-3.5 tracking-wide text-ivory hover:bg-indigo-900"
         >
-          {outOfStock ? "Out of stock" : adding ? "Adding" : justAdded ? (
-            <span className="inline-flex items-center justify-center gap-2"><Check className="h-4 w-4" /> Added</span>
-          ) : (
-            "Add to cart"
-          )}
-        </button>
+          {outOfStock ? "Out of stock" : "Add to cart"}
+        </StatefulButton>
 
         <button
           onClick={() => {

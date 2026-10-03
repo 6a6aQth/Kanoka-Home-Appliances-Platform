@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getOptionalCustomer } from "@/lib/auth/customer";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
-import { getOrderDetail, OrderError, parseArrivalWindowDays, patchOrderStage } from "@/lib/orders";
+import { deleteOrder, getOrderDetail, OrderError, parseArrivalWindowDays, patchOrderStage } from "@/lib/orders";
 import { parseOrderKey } from "@/lib/order-number";
 import { isCanonicalStage } from "@/lib/order-types";
 
@@ -73,6 +73,25 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
       collectionImageUrl: body.collectionImageUrl,
     });
     return NextResponse.json(detail);
+  } catch (err) {
+    if (err instanceof OrderError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    throw err;
+  }
+}
+
+export async function DELETE(_request: Request, { params }: RouteCtx) {
+  const admin = await requireAdmin();
+  if (!isAdminGuard(admin)) return admin;
+
+  if (!parseOrderKey(params.id)) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  try {
+    await deleteOrder(params.id);
+    return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof OrderError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

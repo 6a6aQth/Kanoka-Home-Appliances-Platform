@@ -24,36 +24,27 @@ export default function PromoBanners({ variant }: { variant: "showroom" | "kitch
   }
 
   return (
-    <section className="relative overflow-hidden bg-indigo-950">
-      <div className="pointer-events-none absolute inset-0 lg:hidden" aria-hidden>
-        <Image
-          src="/Banner-Image.png"
-          alt=""
-          fill
-          className="object-cover object-center"
-          sizes="100vw"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-indigo-950/50 via-indigo-950/40 to-indigo-950/65" />
-      </div>
-      <div className="relative z-10 grid items-center gap-6 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_max-content_360px] lg:gap-10 lg:py-2 lg:pl-4 lg:pr-12">
-        <div className="hidden lg:block">
+    <section className="overflow-hidden bg-indigo-950">
+      <div className="grid items-center lg:grid-cols-[minmax(0,1.15fr)_minmax(0,24rem)_minmax(16rem,20rem)]">
+        <div className="relative mx-auto aspect-[738/338] w-full max-w-3xl">
           <Image
             src="/Banner-Image.png"
             alt="Washers, fridges, and kitchen appliances"
-            width={738}
-            height={338}
-            className="h-auto w-full"
-            sizes="(min-width: 1280px) 720px, 50vw"
+            fill
+            className="object-contain object-center"
+            sizes="(min-width: 1024px) 46vw, 100vw"
           />
         </div>
-        <div className="min-w-0 text-left lg:pr-2">
+        <div className="flex min-w-0 flex-col justify-center px-6 py-8 text-left lg:px-8 lg:py-10">
           <p className="eyebrow text-gold-400">Showroom</p>
           <h2 className="mt-2 font-display text-3xl leading-tight text-ivory sm:text-4xl">Add more to the house.</h2>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-ivory/80 lg:text-base">
             Washing machines, televisions, fridges and cookers, ready to collect from four stations.
           </p>
         </div>
-        <KanokaIsland />
+        <div className="flex min-w-0 items-center px-6 pb-8 lg:px-6 lg:py-8">
+          <KanokaIsland />
+        </div>
       </div>
     </section>
   );

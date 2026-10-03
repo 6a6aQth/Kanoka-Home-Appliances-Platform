@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { DISTRICTS } from "@/lib/districts";
 import BrandLoader from "@/components/ui/BrandLoader";
+import { Button as StatefulButton } from "@/components/ui/stateful-button";
 
 export default function AccountAddressPage() {
   const router = useRouter();
@@ -16,7 +17,6 @@ export default function AccountAddressPage() {
   const [district, setDistrict] = useState<(typeof DISTRICTS)[number]>(DISTRICTS[0]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [pending, setPending] = useState(false);
 
   useEffect(() => {
     if (isPending || user) return;
@@ -29,27 +29,22 @@ export default function AccountAddressPage() {
     }
   }, [user?.district]);
 
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPending(true);
+  const save = async () => {
     setError(null);
     setSaved(false);
-    try {
-      const res = await fetch("/api/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ district }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setError(data.error ?? "Could not save district");
-        return;
-      }
-      await refreshProfile();
-      setSaved(true);
-    } finally {
-      setPending(false);
+    const res = await fetch("/api/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ district }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      const message = data.error ?? "Could not save district";
+      setError(message);
+      throw new Error(message);
     }
+    await refreshProfile();
+    setSaved(true);
   };
 
   if (isPending || !user || !profileReady) {
@@ -67,7 +62,7 @@ export default function AccountAddressPage() {
         Choose the station you collect from. Kanoka does not store a street address. Collection at that station has no delivery fee.
       </p>
 
-      <form onSubmit={(e) => void save(e)} className="mt-8 rounded-2xl border border-indigo-950/10 bg-white p-6">
+      <form onSubmit={(e) => e.preventDefault()} className="mt-8 rounded-2xl border border-indigo-950/10 bg-white p-6">
         <label htmlFor="account-district" className="block text-xs text-indigo-950/50">
           Delivery district
         </label>
@@ -93,13 +88,13 @@ export default function AccountAddressPage() {
         )}
         {error && <p className="mt-3 text-sm text-rust">{error}</p>}
         {saved && <p className="mt-3 text-sm text-moss">District saved.</p>}
-        <button
+        <StatefulButton
           type="submit"
-          disabled={pending}
-          className="mt-6 rounded-full bg-indigo-950 px-6 py-3 text-sm font-medium text-ivory hover:bg-indigo-900 disabled:opacity-60"
+          className="mt-6 bg-indigo-950 px-6 py-3 text-sm font-medium text-ivory hover:bg-indigo-900"
+          onClick={() => save()}
         >
-          {pending ? "Saving…" : "Save district"}
-        </button>
+          Save district
+        </StatefulButton>
       </form>
     </div>
   );

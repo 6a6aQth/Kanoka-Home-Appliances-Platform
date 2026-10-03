@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Heart, ShoppingBag, User, Menu, X } from "lucide-react";
 import NavySpinner from "@/components/ui/NavySpinner";
+import { Button as StatefulButton } from "@/components/ui/stateful-button";
 import CatalogueSearch from "./CatalogueSearch";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -19,8 +20,29 @@ const links = [
   { href: "/warranty", label: "Warranty" },
 ];
 
+function openSignIn(router: ReturnType<typeof useRouter>, href: string) {
+  const target = href.split("?")[0] || "/login";
+  router.push(href);
+  return new Promise<void>((resolve, reject) => {
+    const start = Date.now();
+    const tick = () => {
+      if (window.location.pathname === target) {
+        resolve();
+        return;
+      }
+      if (Date.now() - start > 8000) {
+        reject(new Error("Could not open sign in"));
+        return;
+      }
+      window.setTimeout(tick, 50);
+    };
+    tick();
+  });
+}
+
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { itemCount } = useCart();
   const { items } = useWishlist();
   const { user, signOut } = useAuth();
@@ -79,12 +101,13 @@ export default function Navbar() {
               <span className="sr-only">Signed in as {user.name}</span>
             </Link>
           ) : (
-            <Link
-              href={loginHref(pathname)}
-              className="rounded-full bg-indigo-950 px-5 py-2.5 text-sm font-medium text-ivory transition hover:bg-indigo-900"
+            <StatefulButton
+              type="button"
+              className="bg-indigo-950 px-5 py-2.5 text-sm font-medium text-ivory hover:bg-indigo-900"
+              onClick={() => openSignIn(router, loginHref(pathname))}
             >
               Sign In
-            </Link>
+            </StatefulButton>
           )}
           {user && (
             <>

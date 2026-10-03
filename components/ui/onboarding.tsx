@@ -15,6 +15,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Button as StatefulButton } from "@/components/ui/stateful-button"
 
 const stepIndicatorVariants = cva("flex items-center justify-center gap-2", {
   variants: {
@@ -127,9 +128,11 @@ export interface OnboardingContextValue {
   /** Navigate to next step or advance sub-step */
   handleNext: () => void
   /** Complete onboarding */
-  handleComplete: () => void
+  handleComplete: () => void | Promise<void>
   /** Callback when onboarding is completed */
-  onComplete?: () => void
+  onComplete?: () => void | Promise<void>
+  /** Runs after the save check is shown, so the dialog can close. */
+  afterComplete?: () => void
 }
 
 // ============================================================================
@@ -170,7 +173,9 @@ export interface OnboardingRootProps
   /** Max sub-step value for step 1 (e.g. feature count - 1). Default 0 = no sub-steps */
   maxStepValue?: number
   /** Callback when onboarding is completed */
-  onComplete?: () => void
+  onComplete?: () => void | Promise<void>
+  /** Runs after the save check is shown. */
+  afterComplete?: () => void
   /** Custom logic for whether user can proceed. Receives (step, stepValue). Default: true */
   canGoNext?: (step: number, stepValue: number) => boolean
 }
@@ -185,6 +190,7 @@ function OnboardingRoot({
   totalSteps,
   maxStepValue: controlledMaxStepValue = 0,
   onComplete,
+  afterComplete,
   canGoNext: canGoNextFn,
   children,
   className,
@@ -236,7 +242,7 @@ function OnboardingRoot({
   }, [currentStep, stepValue, maxStepValue, setStepValueState, setCurrentStep])
 
   const handleComplete = useCallback(() => {
-    onComplete?.()
+    return onComplete?.()
   }, [onComplete])
 
   const contextValue = useMemo<OnboardingContextValue>(
@@ -253,6 +259,7 @@ function OnboardingRoot({
       handleNext,
       handleComplete,
       onComplete,
+      afterComplete,
     }),
     [
       currentStep,
@@ -267,6 +274,7 @@ function OnboardingRoot({
       handleNext,
       handleComplete,
       onComplete,
+      afterComplete,
     ]
   )
 
@@ -428,6 +436,7 @@ function OnboardingNavigation({
     handleBack,
     handleNext,
     handleComplete,
+    afterComplete,
   } = useOnboarding()
 
   const canGoNext = canGoNextOverride ?? contextCanGoNext
@@ -464,14 +473,19 @@ function OnboardingNavigation({
         {backLabel}
       </Button>
       {isLastStep ? (
-        <Button
+        <StatefulButton
           aria-label={completeLabel}
           className="rounded-full bg-gold-500 px-5 py-2 text-indigo-950 hover:bg-gold-400"
           data-slot="onboarding-complete"
-          onClick={handleComplete}
+          onClick={async () => {
+            await handleComplete()
+          }}
+          onComplete={() => {
+            window.setTimeout(() => afterComplete?.(), 600)
+          }}
         >
           {completeLabel}
-        </Button>
+        </StatefulButton>
       ) : (
         <Button
           aria-label={nextLabel}

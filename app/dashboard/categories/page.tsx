@@ -6,6 +6,7 @@ import { FileUpload } from "@/components/ui/file-upload";
 import { GlowingEffect } from "@/components/ui/glowing-effect";
 import { OrganicButton } from "@/components/ui/organic-button";
 import { GooeyInput } from "@/components/ui/gooey-input";
+import { Button as StatefulButton } from "@/components/ui/stateful-button";
 import { Plus } from "lucide-react";
 import { ConfirmDialog } from "@/components/dashboard/RowActions";
 
@@ -101,8 +102,10 @@ export default function DashboardCategoriesPage() {
     return body.url;
   };
 
+  const savedKind = useRef<"brand" | "category" | null>(null);
+
   const saveBrand = async () => {
-    if (!dialog || dialog.kind !== "brand") return;
+    if (!dialog || dialog.kind !== "brand") throw new Error("Could not save brand");
     setSaving(true);
     setError(null);
     try {
@@ -115,40 +118,38 @@ export default function DashboardCategoriesPage() {
         body: JSON.stringify(payload),
       });
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (!res.ok) {
-        setError(body?.error ?? "Could not save brand");
-        return;
-      }
-      setDialog(null);
-      setDraftName("");
-      setBrandFiles([]);
-      await loadBrands();
+      if (!res.ok) throw new Error(body?.error ?? "Could not save brand");
+      savedKind.current = "brand";
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save brand");
+      const message = err instanceof Error ? err.message : "Could not save brand";
+      setError(message);
+      throw err instanceof Error ? err : new Error(message);
     } finally {
       setSaving(false);
     }
   };
 
   const saveCategory = async () => {
-    if (!dialog || dialog.kind !== "category") return;
+    if (!dialog || dialog.kind !== "category") throw new Error("Could not save category");
     setSaving(true);
     setError(null);
-    const editing = dialog.mode === "edit";
-    const res = await fetch(editing ? `/api/categories/${dialog.category.id}` : "/api/categories", {
-      method: editing ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: draftName }),
-    });
-    const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    setSaving(false);
-    if (!res.ok) {
-      setError(body?.error ?? "Could not save category");
-      return;
+    try {
+      const editing = dialog.mode === "edit";
+      const res = await fetch(editing ? `/api/categories/${dialog.category.id}` : "/api/categories", {
+        method: editing ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: draftName }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Could not save category");
+      savedKind.current = "category";
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not save category";
+      setError(message);
+      throw err instanceof Error ? err : new Error(message);
+    } finally {
+      setSaving(false);
     }
-    setDialog(null);
-    setDraftName("");
-    await load();
   };
 
   const removeBrand = async (id: string) => {
@@ -172,9 +173,9 @@ export default function DashboardCategoriesPage() {
     try {
       if (pendingDelete.kind === "brand") await removeBrand(pendingDelete.id);
       else await removeCategory(pendingDelete.id);
-      setPendingDelete(null);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Could not delete");
+      throw err;
     } finally {
       setDeleting(false);
     }
@@ -292,7 +293,7 @@ export default function DashboardCategoriesPage() {
           confirmLabel={pendingDelete.kind === "category" ? "Delete category" : "Delete brand"}
           pending={deleting}
           error={deleteError}
-          onConfirm={() => void confirmDelete()}
+          onConfirm={() => confirmDelete()}
           onClose={() => {
             if (!deleting) setPendingDelete(null);
           }}
@@ -316,8 +317,6 @@ export default function DashboardCategoriesPage() {
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (dialog.kind === "brand") void saveBrand();
-              else void saveCategory();
             }}
           >
             <input
@@ -346,13 +345,26 @@ export default function DashboardCategoriesPage() {
             )}
             {error && <p className="text-sm text-rust">{error}</p>}
             <div className="flex items-center justify-center gap-4 pt-1">
-              <button
+              <StatefulButton
                 type="submit"
-                disabled={saving}
-                className="rounded-full bg-indigo-950 px-5 py-2.5 text-sm tracking-wide text-ivory disabled:opacity-50"
+                className="bg-indigo-950 px-5 py-2.5 text-sm tracking-wide text-ivory hover:bg-indigo-900"
+                onClick={async () => {
+                  if (dialog.kind === "brand") await saveBrand();
+                  else await saveCategory();
+                }}
+                onComplete={() => {
+                  window.setTimeout(() => {
+                    const kind = savedKind.current;
+                    setDialog(null);
+                    setDraftName("");
+                    setBrandFiles([]);
+                    if (kind === "brand") void loadBrands();
+                    else void load();
+                  }, 600);
+                }}
               >
-                {saving ? "Saving…" : "Save"}
-              </button>
+                Save
+              </StatefulButton>
               <button type="button" onClick={closeDialog} className="text-sm text-indigo-950/45" disabled={saving}>
                 Cancel
               </button>

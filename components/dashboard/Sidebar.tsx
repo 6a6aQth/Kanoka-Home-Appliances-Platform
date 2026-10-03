@@ -29,7 +29,15 @@ const groups = [
   },
 ];
 
-export default function DashboardSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function DashboardSidebar({
+  open,
+  onClose,
+  onNavigate,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onNavigate?: (href: string) => void;
+}) {
   const pathname = usePathname();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -68,7 +76,10 @@ export default function DashboardSidebar({ open, onClose }: { open: boolean; onC
                   <Link
                     key={l.href}
                     href={l.href}
-                    onClick={onClose}
+                    onClick={() => {
+                      onClose();
+                      if (!active) onNavigate?.(l.href);
+                    }}
                     className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${
                       active ? "bg-gold-500/15 text-gold-300" : "text-ivory/60 hover:bg-ivory/5 hover:text-ivory"
                     }`}

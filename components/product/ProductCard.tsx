@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Heart, Plus, Check } from "lucide-react";
+import { Heart } from "lucide-react";
 import NavySpinner from "@/components/ui/NavySpinner";
+import { Button as StatefulButton } from "@/components/ui/stateful-button";
 import { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
 import CatalogueImage from "./CatalogueImage";
@@ -20,11 +21,9 @@ export default function ProductCard({ product }: { product: Product }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useAuth();
-  const { addToCart, lastAdded, addingKey } = useCart();
+  const { addToCart } = useCart();
   const { toggleWishlist, isWishlisted, pendingId } = useWishlist();
   const wishlisted = isWishlisted(product.id);
-  const adding = addingKey === product.id;
-  const justAdded = !adding && lastAdded === product.id;
   const savingWish = pendingId === product.id;
   const imageSrc = productImageSrc(product);
   const signIn = loginHref(pathname);
@@ -82,31 +81,20 @@ export default function ProductCard({ product }: { product: Product }) {
             <p className="font-display text-base leading-none text-indigo-950">{formatMWK(product.price)}</p>
             <StockBadge status={product.stockStatus} />
           </div>
-        <button
-          onClick={() => {
+        <StatefulButton
+          onClick={async () => {
             if (!user) {
               router.push(signIn);
-              return;
+              throw new Error("Sign in required");
             }
-            void addToCart(product);
+            const added = await addToCart(product);
+            if (!added) throw new Error("Could not add to cart");
           }}
-          disabled={product.stockStatus === "Out of Stock" || adding}
-          className={`mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-indigo-950 py-2.5 text-sm font-medium tracking-wide text-indigo-950 transition hover:bg-indigo-950 hover:text-ivory disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-indigo-950 ${
-            product.stockStatus === "Out of Stock" ? "opacity-40" : ""
-          }`}
+          disabled={product.stockStatus === "Out of Stock"}
+          className="mt-3 w-full border border-indigo-950 bg-transparent py-2.5 tracking-wide text-indigo-950 hover:bg-indigo-950 hover:text-ivory"
         >
-          {adding ? (
-            "Adding"
-          ) : justAdded ? (
-            <>
-              <Check className="h-4 w-4" /> Added
-            </>
-          ) : (
-            <>
-              <Plus className="h-4 w-4" /> Add to cart
-            </>
-          )}
-        </button>
+          Add to cart
+        </StatefulButton>
         </div>
       </div>
     </div>

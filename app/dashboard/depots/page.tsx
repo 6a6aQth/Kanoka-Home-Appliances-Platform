@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { OrganicButton } from "@/components/ui/organic-button";
+import { Button as StatefulButton } from "@/components/ui/stateful-button";
 import { ConfirmDialog, RowActions } from "@/components/dashboard/RowActions";
 import type { DeliveryStation, District } from "@/lib/types";
 import { DISTRICTS } from "@/lib/districts";
@@ -66,10 +67,10 @@ export default function DashboardDepotsPage() {
       const res = await fetch(`/api/delivery-stations/${pendingDelete.id}`, { method: "DELETE" });
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "Could not delete depot");
-      setPendingDelete(null);
       await load();
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Could not delete depot");
+      throw err;
     } finally {
       setDeleting(false);
     }
@@ -117,7 +118,7 @@ export default function DashboardDepotsPage() {
           confirmLabel="Delete depot"
           pending={deleting}
           error={deleteError}
-          onConfirm={() => void removeDepot()}
+          onConfirm={() => removeDepot()}
           onClose={() => {
             if (!deleting) setPendingDelete(null);
           }}
@@ -149,7 +150,6 @@ function DepotCard({
   onAskDelete: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [address, setAddress] = useState(station.address);
   const [mapsUrl, setMapsUrl] = useState(station.mapsUrl);
   const [phone, setPhone] = useState(station.phone);
@@ -198,22 +198,16 @@ function DepotCard({
             <button type="button" onClick={cancel} className="text-sm text-indigo-950/50">
               Cancel
             </button>
-            <button
+            <StatefulButton
               type="button"
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                try {
-                  await onSave({ ...station, address, mapsUrl, phone });
-                  setEditing(false);
-                } finally {
-                  setSaving(false);
-                }
+              className="bg-indigo-950 px-4 py-2 text-sm font-medium text-ivory hover:bg-indigo-900"
+              onClick={() => onSave({ ...station, address, mapsUrl, phone })}
+              onComplete={() => {
+                window.setTimeout(() => setEditing(false), 600);
               }}
-              className="rounded-full bg-indigo-950 px-4 py-2 text-sm font-medium text-ivory disabled:opacity-60"
             >
-              {saving ? "Saving…" : "Save"}
-            </button>
+              Save
+            </StatefulButton>
           </div>
         </div>
       ) : (
@@ -257,11 +251,9 @@ function AddDepotModal({
   const [address, setAddress] = useState("");
   const [mapsUrl, setMapsUrl] = useState("");
   const [phone, setPhone] = useState("");
-  const [saving, setSaving] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const create = async () => {
-    setSaving(true);
     setLocalError(null);
     onError(null);
     try {
@@ -272,13 +264,11 @@ function AddDepotModal({
       });
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "Could not create depot");
-      await onCreated();
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not create depot";
       setLocalError(message);
       onError(message);
-    } finally {
-      setSaving(false);
+      throw err instanceof Error ? err : new Error(message);
     }
   };
 
@@ -310,14 +300,18 @@ function AddDepotModal({
               <button type="button" onClick={onClose} className="text-sm text-indigo-950/50">
                 Cancel
               </button>
-              <button
+              <StatefulButton
                 type="button"
-                disabled={saving}
-                onClick={() => void create()}
-                className="rounded-full bg-indigo-950 px-5 py-2 text-sm font-medium text-ivory disabled:opacity-60"
+                className="bg-indigo-950 px-5 py-2 text-sm font-medium text-ivory hover:bg-indigo-900"
+                onClick={() => create()}
+                onComplete={() => {
+                  window.setTimeout(() => {
+                    void onCreated();
+                  }, 600);
+                }}
               >
-                {saving ? "Creating…" : "Create"}
-              </button>
+                Create
+              </StatefulButton>
             </div>
           </div>
         )}

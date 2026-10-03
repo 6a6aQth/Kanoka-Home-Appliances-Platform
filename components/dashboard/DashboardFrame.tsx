@@ -4,13 +4,16 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import DashboardSidebar from "@/components/dashboard/Sidebar";
+import BrandLoader from "@/components/ui/BrandLoader";
 
 export default function DashboardFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [pendingPath, setPendingPath] = useState<string | null>(null);
 
   useEffect(() => {
     setOpen(false);
+    setPendingPath(null);
   }, [pathname]);
 
   return (
@@ -35,8 +38,21 @@ export default function DashboardFrame({ children }: { children: React.ReactNode
           onClick={() => setOpen(false)}
         />
       ) : null}
-      <DashboardSidebar open={open} onClose={() => setOpen(false)} />
-      <div className="min-w-0 flex-1">{children}</div>
+      <DashboardSidebar
+        open={open}
+        onClose={() => setOpen(false)}
+        onNavigate={(href) => setPendingPath(href)}
+      />
+      <div className="min-w-0 flex-1">
+        {pendingPath ? (
+          <BrandLoader
+            label="Loading"
+            className="flex min-h-[calc(100dvh-4rem)] items-center justify-center px-6 lg:min-h-screen"
+          />
+        ) : (
+          children
+        )}
+      </div>
     </div>
   );
 }

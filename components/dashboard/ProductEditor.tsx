@@ -69,6 +69,7 @@ export default function ProductEditor({
   const uploadedKeys = useRef(new Set<string>());
   const imageUrlsRef = useRef(form.imageUrls);
   imageUrlsRef.current = form.imageUrls;
+  const savedProduct = useRef<Product | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -155,7 +156,7 @@ export default function ProductEditor({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
       setSaving(false);
-      return;
+      throw err instanceof Error ? err : new Error("Upload failed");
     }
     const payload = {
       name: form.name,
@@ -182,9 +183,10 @@ export default function ProductEditor({
       });
       const body = (await res.json().catch(() => null)) as Product & { error?: string };
       if (!res.ok) throw new Error(body?.error ?? "Could not save product");
-      onSaved(body);
+      savedProduct.current = body;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save product");
+      throw err instanceof Error ? err : new Error("Could not save product");
     } finally {
       setSaving(false);
     }
@@ -206,7 +208,11 @@ export default function ProductEditor({
             if (step === 2) return readyForDetails;
             return true;
           }}
-          onComplete={() => void save()}
+          onComplete={save}
+          afterComplete={() => {
+            const saved = savedProduct.current;
+            if (saved) onSaved(saved);
+          }}
           className="shadow-plinth"
         >
           <div className="mb-5 flex items-center justify-between gap-3">
@@ -382,7 +388,7 @@ export default function ProductEditor({
               </div>
             </Onboarding.Step>
           </div>
-          <Onboarding.Navigation className="mt-4 border-t border-gold-500/20 pt-4" completeLabel={saving ? "Saving…" : "Save"} />
+          <Onboarding.Navigation className="mt-4 border-t border-gold-500/20 pt-4" completeLabel="Save" />
         </Onboarding>
       </div>
     </div>

@@ -66,10 +66,10 @@ export default function DashboardBundlesPage() {
       const res = await fetch(`/api/bundles/${pendingDelete.id}`, { method: "DELETE" });
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "Could not delete bundle");
-      setPendingDelete(null);
       await load();
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Could not delete bundle");
+      throw err;
     } finally {
       setDeleting(false);
     }
@@ -139,7 +139,7 @@ export default function DashboardBundlesPage() {
           confirmLabel="Delete bundle"
           pending={deleting}
           error={deleteError}
-          onConfirm={() => void removeBundle()}
+          onConfirm={() => removeBundle()}
           onClose={() => {
             if (!deleting) setPendingDelete(null);
           }}
@@ -204,9 +204,9 @@ function BundleEditor({
       });
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "Could not save bundle");
-      onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save bundle");
+      throw err instanceof Error ? err : new Error("Could not save bundle");
     } finally {
       setSaving(false);
     }
@@ -226,7 +226,8 @@ function BundleEditor({
             if (step === 2) return priceReady;
             return true;
           }}
-          onComplete={() => void save()}
+          onComplete={save}
+          afterComplete={onSaved}
           className="shadow-plinth"
         >
           <div className="mb-5 flex items-center justify-between gap-3">
@@ -288,7 +289,7 @@ function BundleEditor({
               </div>
             </Onboarding.Step>
           </div>
-          <Onboarding.Navigation className="mt-4 border-t border-gold-500/20 pt-4" completeLabel={saving ? "Saving…" : "Save"} />
+          <Onboarding.Navigation className="mt-4 border-t border-gold-500/20 pt-4" completeLabel="Save" />
         </Onboarding>
       </div>
     </div>

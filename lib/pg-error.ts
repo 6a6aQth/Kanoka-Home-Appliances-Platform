@@ -14,5 +14,8 @@ export function isUniqueViolation(err: unknown): boolean {
 }
 
 export function isForeignKeyViolation(err: unknown): boolean {
-  return pgErrorCode(err) === "23503";
+  const code = pgErrorCode(err);
+  // 23503 is a foreign-key violation. 23001 is the same refusal when the
+  // constraint is ON DELETE RESTRICT, which is what the catalogue uses.
+  return code === "23503" || code === "23001";
 }
