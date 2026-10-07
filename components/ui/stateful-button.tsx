@@ -23,7 +23,11 @@ export const Button = ({ className, children, ...props }: ButtonProps) => {
     };
   }, []);
 
-  const safeAnimate: typeof animate = async (target, values, options) => {
+  const safeAnimate = async (
+    target: string,
+    values: { width: string; scale: number; display: string },
+    options?: { duration?: number; delay?: number },
+  ) => {
     if (!mounted.current || !scope.current) return;
     try {
       await animate(target, values, options);
