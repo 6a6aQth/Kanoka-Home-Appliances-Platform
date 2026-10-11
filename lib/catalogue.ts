@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { createDb } from "@/lib/db";
-import { brands, bundleItems, bundles, categories, deliveryStations, products, reviews } from "@/lib/db/schema";
+import { brands, bundleItems, bundles, catalogueTypes, categories, deliveryStations, products, reviews } from "@/lib/db/schema";
 import type { SpecEntry } from "@/lib/db/schema";
 import { isDistrict } from "@/lib/districts";
 import { deriveStockStatus } from "@/lib/stock";
@@ -17,8 +17,19 @@ const CATALOGUE_CACHE = { revalidate: 120, tags: ["catalogue"] };
 export type ProductListFilters = {
   category?: string;
   brand?: string;
+  /** Catalogue-type slug. Omitted means every type. */
+  type?: string;
   featured?: boolean;
   newArrival?: boolean;
+};
+
+export type CategoryRow = {
+  id: string;
+  name: Category;
+  slug: string;
+  typeId: string;
+  typeSlug: string;
+  typeName: string;
 };
 
 export function parseBoolQuery(value: string | null): boolean | undefined {
@@ -44,6 +55,8 @@ function mapProduct(
   row: typeof products.$inferSelect,
   categoryName: string,
   brandName: string,
+  typeName: string,
+  typeSlug: string,
   stats: { rating: number; reviewCount: number },
   nestedReviews: Review[] = []
 ): Product {
@@ -54,6 +67,9 @@ function mapProduct(
     name: row.name,
     brand: brandName,
     brandId: row.brandId,
+    type: typeName,
+    typeId: row.typeId,
+    typeSlug,
     category: asCategory(categoryName),
     price: row.priceMwk,
     currency: "MWK",
@@ -93,7 +109,7 @@ async function reviewStatsByProduct(
       rating: sql<number>`coalesce(avg(${reviews.rating}), 0)`,
     })
     .from(reviews)
-    .where(inArray(reviews.productId, productIds))
+    .where(and(inArray(reviews.productId, productIds), eq(reviews.blocked, false)))
     .groupBy(reviews.productId);
 
   for (const row of rows) {
@@ -105,10 +121,28 @@ async function reviewStatsByProduct(
   return map;
 }
 
-async function listCategoriesQuery(): Promise<{ id: string; name: Category; slug: string }[]> {
+async function listCategoriesQuery(): Promise<CategoryRow[]> {
   const db = createDb();
-  const rows = await db.select().from(categories).orderBy(categories.name);
-  return rows.map((c) => ({ id: c.id, name: asCategory(c.name), slug: c.slug }));
+  const rows = await db
+    .select({
+      id: categories.id,
+      name: categories.name,
+      slug: categories.slug,
+      typeId: categories.typeId,
+      typeSlug: catalogueTypes.slug,
+      typeName: catalogueTypes.name,
+    })
+    .from(categories)
+    .innerJoin(catalogueTypes, eq(categories.typeId, catalogueTypes.id))
+    .orderBy(categories.name);
+  return rows.map((c) => ({
+    id: c.id,
+    name: asCategory(c.name),
+    slug: c.slug,
+    typeId: c.typeId,
+    typeSlug: c.typeSlug,
+    typeName: c.typeName,
+  }));
 }
 
 export const listCategories = unstable_cache(listCategoriesQuery, ["catalogue-categories"], CATALOGUE_CACHE);
@@ -130,20 +164,30 @@ async function listProductsQuery(filterKey: string): Promise<Product[]> {
   if (filters.category) {
     conditions.push(or(eq(categories.name, filters.category), eq(categories.slug, filters.category))!);
   }
+  if (filters.type) {
+    conditions.push(eq(catalogueTypes.slug, filters.type));
+  }
 
   const query = db
-    .select({ product: products, categoryName: categories.name, brandName: brands.name })
+    .select({
+      product: products,
+      categoryName: categories.name,
+      brandName: brands.name,
+      typeName: catalogueTypes.name,
+      typeSlug: catalogueTypes.slug,
+    })
     .from(products)
     .innerJoin(categories, eq(products.categoryId, categories.id))
-    .innerJoin(brands, eq(products.brandId, brands.id));
+    .innerJoin(brands, eq(products.brandId, brands.id))
+    .innerJoin(catalogueTypes, eq(products.typeId, catalogueTypes.id));
 
   const rows = conditions.length > 0 ? await query.where(and(...conditions)) : await query;
 
   const ids = rows.map((r) => r.product.id);
   const stats = await reviewStatsByProduct(db, ids);
 
-  return rows.map(({ product, categoryName, brandName }) =>
-    mapProduct(product, categoryName, brandName, stats.get(product.id) ?? { rating: 0, reviewCount: 0 })
+  return rows.map(({ product, categoryName, brandName, typeName, typeSlug }) =>
+    mapProduct(product, categoryName, brandName, typeName, typeSlug, stats.get(product.id) ?? { rating: 0, reviewCount: 0 })
   );
 }
 
@@ -152,6 +196,7 @@ export function listProducts(filters: ProductListFilters = {}): Promise<Product[
     JSON.stringify({
       category: filters.category ?? "",
       brand: filters.brand ?? "",
+      type: filters.type ?? "",
       featured: filters.featured ?? null,
       newArrival: filters.newArrival ?? null,
     })
@@ -165,10 +210,17 @@ async function getProductsByIdsQuery(key: string): Promise<Product[]> {
   if (ids.length === 0) return [];
   const db = createDb();
   const rows = await db
-    .select({ product: products, categoryName: categories.name, brandName: brands.name })
+    .select({
+      product: products,
+      categoryName: categories.name,
+      brandName: brands.name,
+      typeName: catalogueTypes.name,
+      typeSlug: catalogueTypes.slug,
+    })
     .from(products)
     .innerJoin(categories, eq(products.categoryId, categories.id))
     .innerJoin(brands, eq(products.brandId, brands.id))
+    .innerJoin(catalogueTypes, eq(products.typeId, catalogueTypes.id))
     .where(inArray(products.id, ids));
 
   const stats = await reviewStatsByProduct(
@@ -176,8 +228,15 @@ async function getProductsByIdsQuery(key: string): Promise<Product[]> {
     rows.map((r) => r.product.id)
   );
 
-  const mapped = rows.map(({ product, categoryName, brandName }) =>
-    mapProduct(product, categoryName, brandName, stats.get(product.id) ?? { rating: 0, reviewCount: 0 })
+  const mapped = rows.map(({ product, categoryName, brandName, typeName, typeSlug }) =>
+    mapProduct(
+      product,
+      categoryName,
+      brandName,
+      typeName,
+      typeSlug,
+      stats.get(product.id) ?? { rating: 0, reviewCount: 0 }
+    )
   );
   const byId = new Map(mapped.map((p) => [p.id, p]));
   return ids.flatMap((id) => {
@@ -196,10 +255,17 @@ export function getProductsByIds(ids: string[]): Promise<Product[]> {
 async function loadProductWhere(where: SQL): Promise<Product | null> {
   const db = createDb();
   const [row] = await db
-    .select({ product: products, categoryName: categories.name, brandName: brands.name })
+    .select({
+      product: products,
+      categoryName: categories.name,
+      brandName: brands.name,
+      typeName: catalogueTypes.name,
+      typeSlug: catalogueTypes.slug,
+    })
     .from(products)
     .innerJoin(categories, eq(products.categoryId, categories.id))
     .innerJoin(brands, eq(products.brandId, brands.id))
+    .innerJoin(catalogueTypes, eq(products.typeId, catalogueTypes.id))
     .where(where)
     .limit(1);
 
@@ -211,6 +277,8 @@ async function loadProductWhere(where: SQL): Promise<Product | null> {
     row.product,
     row.categoryName,
     row.brandName,
+    row.typeName,
+    row.typeSlug,
     stats.get(row.product.id) ?? { rating: 0, reviewCount: 0 },
     nested
   );

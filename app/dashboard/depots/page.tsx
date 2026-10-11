@@ -7,6 +7,8 @@ import { Button as StatefulButton } from "@/components/ui/stateful-button";
 import { ConfirmDialog, RowActions } from "@/components/dashboard/RowActions";
 import type { DeliveryStation, District } from "@/lib/types";
 import { DISTRICTS } from "@/lib/districts";
+import BrandLoader from "@/components/ui/BrandLoader";
+import { DialogClose } from "@/components/dashboard/DialogClose";
 
 const fieldClass =
   "w-full rounded-xl border border-indigo-950/15 bg-white px-3 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500";
@@ -76,15 +78,17 @@ export default function DashboardDepotsPage() {
     }
   };
 
+  if (loading) {
+    return <BrandLoader label="Loading depots" className="flex min-h-[calc(100dvh-4rem)] items-center justify-center px-6" />;
+  }
+
   return (
     <div className="px-4 py-8 sm:px-8 sm:py-10">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="eyebrow text-gold-600">Fulfilment</p>
           <h1 className="mt-3 font-display text-3xl text-indigo-950">Delivery stations</h1>
-          <p className="mt-1 text-sm text-indigo-950/50">
-            {loading ? "Loading…" : `${rows.length} depots`} — copy changes without a deploy
-          </p>
+          <p className="mt-1 text-sm text-indigo-950/50">{rows.length} depots</p>
         </div>
         <OrganicButton label="Add depot" size="sm" icon={<Plus className="organic-icon" />} onClick={() => setAdding(true)} />
       </div>
@@ -277,9 +281,7 @@ function AddDepotModal({
       <div className="w-full max-w-md rounded-2xl bg-ivory p-6 shadow-plinth sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <h2 className="font-display text-2xl text-indigo-950">Add depot</h2>
-          <button type="button" onClick={onClose} className="text-sm text-indigo-950/50 hover:text-indigo-950">
-            Close
-          </button>
+          <DialogClose onClick={onClose} />
         </div>
         {available.length === 0 ? (
           <p className="mt-4 text-sm text-indigo-950/60">All four collection districts already have a station.</p>

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getOptionalCustomer } from "@/lib/auth/customer";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
-import { deleteOrder, getOrderDetail, OrderError, parseArrivalWindowDays, patchOrderStage } from "@/lib/orders";
+import { deleteOrder, getOrderDetail, OrderError, parseArrivalWindowDays, patchOrderStage, type StageIntent } from "@/lib/orders";
 import { parseOrderKey } from "@/lib/order-number";
 import { isCanonicalStage } from "@/lib/order-types";
 
@@ -45,7 +45,9 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
   }
 
   let body: {
+    intent?: string;
     status?: string;
+    message?: string | null;
     estimatedReadyAt?: string | null;
     arrivalWindowDays?: unknown;
     collectionImageUrl?: string;
@@ -56,18 +58,27 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
+  if (body.intent !== "update" && body.intent !== "edit") {
+    return NextResponse.json({ error: "intent must be update or edit" }, { status: 400 });
+  }
+  const intent: StageIntent = body.intent;
   if (body.status && !isCanonicalStage(body.status)) {
-    return NextResponse.json({ error: "status must be one of the eight import stages" }, { status: 400 });
+    return NextResponse.json({ error: "status must be one of the fulfilment stages" }, { status: 400 });
   }
   const status = body.status && isCanonicalStage(body.status) ? body.status : undefined;
   const arrivalWindowDays = parseArrivalWindowDays(body.arrivalWindowDays);
   if (body.arrivalWindowDays != null && arrivalWindowDays == null) {
     return NextResponse.json({ error: "arrivalWindowDays must be 3 or 4" }, { status: 400 });
   }
+  if (body.message != null && typeof body.message !== "string") {
+    return NextResponse.json({ error: "message must be a string" }, { status: 400 });
+  }
 
   try {
     const detail = await patchOrderStage(params.id, {
+      intent,
       status,
+      message: body.message,
       estimatedReadyAt: body.estimatedReadyAt,
       arrivalWindowDays,
       collectionImageUrl: body.collectionImageUrl,

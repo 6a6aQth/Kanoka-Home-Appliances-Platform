@@ -6,6 +6,7 @@ import { isUuid } from "@/lib/uuid";
 import {
   WARRANTY_COLLECTION_DATE_MISSING,
   WARRANTY_ELIGIBLE_STATUS,
+  isCoverOpenStatus,
   WARRANTY_NOT_READY_MESSAGE,
   calendarDateInZone,
   warrantyCover,
@@ -76,7 +77,7 @@ function asDateString(value: string | Date): string {
 }
 
 function assertReadyForCollection(status: string) {
-  if (status !== WARRANTY_ELIGIBLE_STATUS) {
+  if (!isCoverOpenStatus(status)) {
     throw new WarrantyError(WARRANTY_NOT_READY_MESSAGE, 400);
   }
 }

@@ -38,7 +38,8 @@ function clientStatusFor(status: string): FulfillResult["clientStatus"] {
 }
 
 /**
- * Verify a charge with Paychangu, then apply deposit/balance stage rules.
+ * Verify a charge with Paychangu, then apply deposit stage rules.
+ * A legacy `kind = balance` row is recorded only. It does not move the order or approve a proof.
  * The order is loaded from the PAYMENT row. The charge id is not decoded.
  * The initialize response must not be passed here.
  */

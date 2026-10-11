@@ -102,7 +102,7 @@ export default function OrderConfirmationPage() {
           <p className="mt-3 text-sm text-indigo-950/60">
             {pending && "The deposit is still open. Pay it on the order with mobile money. This page updates when the deposit is confirmed."}
             {paid &&
-              `The balance of ${formatMWK(order.balanceMwk)} is due later, before collection.`}
+              `The balance of ${formatMWK(order.balanceMwk)} is due later. When the order is awaiting that balance, upload a proof of payment on the order.`}
             {failed && "The deposit did not complete. Stock was not reserved. You can send a new prompt from the order."}
           </p>
         </div>

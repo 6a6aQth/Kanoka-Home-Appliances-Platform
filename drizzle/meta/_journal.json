@@ -113,6 +113,34 @@
       "when": 1790941200000,
       "tag": "0015_bundle_image_url",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1791528629641,
+      "tag": "0016_balance_proof",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1791529602124,
+      "tag": "0017_catalogue_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1791530568210,
+      "tag": "0018_review_blocked",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1791542015385,
+      "tag": "0019_collected_stage",
+      "breakpoints": true
     }
   ]
 }

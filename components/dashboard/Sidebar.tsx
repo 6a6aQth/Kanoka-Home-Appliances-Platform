@@ -1,10 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { LayoutGrid, Boxes, ClipboardList, ShieldCheck, Loader2, Package, Tags, MapPin } from "lucide-react";
-import { WovenMarkGlyph } from "@/components/brand/WovenMark";
+import { LayoutGrid, Boxes, ClipboardList, ShieldCheck, Loader2, Package, Tags, MapPin, Users } from "lucide-react";
 
 const groups = [
   {
@@ -15,7 +15,7 @@ const groups = [
     label: "Catalogue",
     links: [
       { href: "/dashboard/products", label: "Stock & Products", icon: Boxes },
-      { href: "/dashboard/categories", label: "Categories", icon: Tags },
+      { href: "/dashboard/categories", label: "Organisation", icon: Tags },
       { href: "/dashboard/bundles", label: "Bundles", icon: Package },
     ],
   },
@@ -25,6 +25,7 @@ const groups = [
       { href: "/dashboard/depots", label: "Depots", icon: MapPin },
       { href: "/dashboard/orders", label: "Orders", icon: ClipboardList },
       { href: "/dashboard/warranty", label: "Warranty", icon: ShieldCheck },
+      { href: "/dashboard/customers", label: "Customers", icon: Users },
     ],
   },
 ];
@@ -52,7 +53,13 @@ export default function DashboardSidebar({
         aria-label="Back to storefront"
         className="flex items-center gap-3 px-2 text-ivory transition hover:text-gold-300"
       >
-        <WovenMarkGlyph className="h-8 w-8" />
+        <Image
+          src="/Icon Logo.png"
+          alt=""
+          width={543}
+          height={460}
+          className="h-14 w-auto shrink-0 object-contain"
+        />
         <div className="leading-none">
           <p className="font-display text-sm">KANOKA</p>
           <p className="eyebrow text-ivory/40">Admin</p>

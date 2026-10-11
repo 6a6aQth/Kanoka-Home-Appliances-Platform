@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { config } from "dotenv";
 import { eq } from "drizzle-orm";
 import { CATALOGUE_BRANDS } from "../catalogue-brands";
-import { brands, bundleItems, bundles, categories, deliveryStations, products } from "./schema";
+import { brands, bundleItems, bundles, catalogueTypes, categories, deliveryStations, products } from "./schema";
 import { categories as categorySeed, bundles as bundleSeed, deliveryStations as stationSeed, products as productSeed } from "../data";
 import { deriveStockStatus } from "../stock";
 import { createScriptClient } from "./script-client";
@@ -37,10 +37,23 @@ async function seed() {
 
   try {
 
+  await db
+    .insert(catalogueTypes)
+    .values([
+      { id: seedUuid("catalogue-type", "home_appliance"), name: "Home Appliances", slug: "home_appliance" },
+      { id: seedUuid("catalogue-type", "office"), name: "Office", slug: "office" },
+    ])
+    .onConflictDoNothing({ target: catalogueTypes.slug });
+
+  const typeRows = await db.select({ id: catalogueTypes.id, slug: catalogueTypes.slug }).from(catalogueTypes);
+  const homeTypeId = typeRows.find((row) => row.slug === "home_appliance")?.id;
+  if (!homeTypeId) throw new Error("Seed requires the home_appliance catalogue type");
+
   const categoryRows = categorySeed.map((c) => ({
     id: seedUuid("category", c.name),
     name: c.name,
     slug: slugify(c.name),
+    typeId: homeTypeId,
   }));
 
   for (const row of categoryRows) {
@@ -53,7 +66,7 @@ async function seed() {
   const categoryIdByName = new Map(categoryRows.map((c) => [c.name, c.id]));
 
   for (const name of CATALOGUE_BRANDS) {
-    await db.insert(brands).values({ name }).onConflictDoNothing({ target: brands.name });
+    await db.insert(brands).values({ name, typeId: homeTypeId }).onConflictDoNothing({ target: brands.name });
   }
 
   const brandRows = await db.select({ id: brands.id, name: brands.name }).from(brands);
@@ -74,6 +87,7 @@ async function seed() {
       sku: skuFromDummyId(p.id),
       slug: p.slug,
       name: p.name,
+      typeId: homeTypeId,
       brandId,
       categoryId,
       priceMwk: p.price,
@@ -95,6 +109,7 @@ async function seed() {
       set: {
         sku: row.sku,
         name: row.name,
+        typeId: row.typeId,
         brandId: row.brandId,
         categoryId: row.categoryId,
         priceMwk: row.priceMwk,

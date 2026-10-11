@@ -33,8 +33,9 @@ export default async function HomePage() {
   const partners = brandRows.flatMap((brand) =>
     brand.logoUrl ? [{ id: brand.id, name: brand.name, logoUrl: brand.logoUrl }] : []
   );
-  const featured = photoFirst(products.filter((p) => p.featured));
-  const newArrivals = photoFirst(products.filter((p) => p.newArrival));
+  const homeAppliances = products.filter((p) => p.typeSlug === "home_appliance");
+  const featured = photoFirst(homeAppliances.filter((p) => p.featured));
+  const newArrivals = photoFirst(homeAppliances.filter((p) => p.newArrival));
 
   return (
     <>

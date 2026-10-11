@@ -25,12 +25,15 @@ export const orderStatusEnum = pgEnum("order_status", [
   "customs_clearance",
   "awaiting_balance",
   "ready_for_collection",
+  "collected",
   "payment_failed",
 ]);
 
 export const paymentKindEnum = pgEnum("payment_kind", ["deposit", "balance"]);
 
-export const orderStatusEventSourceEnum = pgEnum("order_status_event_source", ["system", "admin", "payment"]);
+export const orderStatusEventSourceEnum = pgEnum("order_status_event_source", ["system", "admin", "payment", "customer"]);
+
+export const balanceProofStatusEnum = pgEnum("balance_proof_status", ["pending", "approved", "declined"]);
 
 export const stockStatusEnum = pgEnum("stock_status", ["In Stock", "Low Stock", "Pre-Order", "Out of Stock"]);
 
@@ -60,10 +63,21 @@ export const users = pgTable(
   ]
 );
 
+/** Open-ended showroom grouping. Seeded with Home Appliances and Office; admin can add more. */
+export const catalogueTypes = pgTable("catalogue_type", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const categories = pgTable("category", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
+  typeId: uuid("type_id")
+    .notNull()
+    .references(() => catalogueTypes.id),
 });
 
 /** Catalogue brands. Products reference this row; the name is not copied onto the product. */
@@ -71,6 +85,9 @@ export const brands = pgTable("brand", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull().unique(),
   logoUrl: text("logo_url"),
+  typeId: uuid("type_id")
+    .notNull()
+    .references(() => catalogueTypes.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -88,6 +105,9 @@ export const products = pgTable(
       .default(sql`'KNK' || lpad(nextval('product_sku_seq')::text, 5, '0')`),
     slug: text("slug").notNull().unique(),
     name: text("name").notNull(),
+    typeId: uuid("type_id")
+      .notNull()
+      .references(() => catalogueTypes.id),
     brandId: uuid("brand_id")
       .notNull()
       .references(() => brands.id),
@@ -187,8 +207,22 @@ export const orderStatusEvents = pgTable("order_status_event", {
     .notNull()
     .references(() => orders.id, { onDelete: "cascade" }),
   status: orderStatusEnum("status").notNull(),
+  message: text("message"),
   occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
   source: orderStatusEventSourceEnum("source").notNull(),
+});
+
+/** Customer proof that `balance_mwk` was paid. Latest row is the one admin reviews. */
+export const balanceProofs = pgTable("balance_proof", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id")
+    .notNull()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  imageUrl: text("image_url").notNull(),
+  status: balanceProofStatusEnum("status").notNull().default("pending"),
+  note: text("note"),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const orderItems = pgTable(
@@ -277,6 +311,7 @@ export const reviews = pgTable(
     body: text("body").notNull(),
     district: text("district").notNull(),
     verifiedPurchase: boolean("verified_purchase").notNull().default(false),
+    blocked: boolean("blocked").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [uniqueIndex("review_user_product").on(table.userId, table.productId)]
@@ -308,15 +343,24 @@ export const usersRelations = relations(users, ({ many }) => ({
   warrantyRegistrations: many(warrantyRegistrations),
 }));
 
-export const categoriesRelations = relations(categories, ({ many }) => ({
+export const catalogueTypesRelations = relations(catalogueTypes, ({ many }) => ({
+  categories: many(categories),
+  brands: many(brands),
   products: many(products),
 }));
 
-export const brandsRelations = relations(brands, ({ many }) => ({
+export const categoriesRelations = relations(categories, ({ one, many }) => ({
+  type: one(catalogueTypes, { fields: [categories.typeId], references: [catalogueTypes.id] }),
+  products: many(products),
+}));
+
+export const brandsRelations = relations(brands, ({ one, many }) => ({
+  type: one(catalogueTypes, { fields: [brands.typeId], references: [catalogueTypes.id] }),
   products: many(products),
 }));
 
 export const productsRelations = relations(products, ({ one, many }) => ({
+  type: one(catalogueTypes, { fields: [products.typeId], references: [catalogueTypes.id] }),
   brand: one(brands, { fields: [products.brandId], references: [brands.id] }),
   category: one(categories, { fields: [products.categoryId], references: [categories.id] }),
   orderItems: many(orderItems),
@@ -349,6 +393,7 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
   items: many(orderItems),
   payments: many(payments),
   statusEvents: many(orderStatusEvents),
+  balanceProofs: many(balanceProofs),
   warrantyRegistrations: many(warrantyRegistrations),
 }));
 
@@ -363,6 +408,10 @@ export const orderItemsRelations = relations(orderItems, ({ one }) => ({
 
 export const paymentsRelations = relations(payments, ({ one }) => ({
   order: one(orders, { fields: [payments.orderId], references: [orders.id] }),
+}));
+
+export const balanceProofsRelations = relations(balanceProofs, ({ one }) => ({
+  order: one(orders, { fields: [balanceProofs.orderId], references: [orders.id] }),
 }));
 
 export const wishlistItemsRelations = relations(wishlistItems, ({ one }) => ({

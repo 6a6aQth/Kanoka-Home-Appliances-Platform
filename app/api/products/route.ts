@@ -20,6 +20,7 @@ export async function GET(request: Request) {
     const products = await listProducts({
       category: url.searchParams.get("category") ?? undefined,
       brand: url.searchParams.get("brand") ?? undefined,
+      type: url.searchParams.get("type") ?? undefined,
       featured: parseBoolQuery(url.searchParams.get("featured")),
       newArrival: parseBoolQuery(url.searchParams.get("newArrival")),
     });

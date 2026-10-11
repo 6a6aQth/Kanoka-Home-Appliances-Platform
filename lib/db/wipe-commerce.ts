@@ -21,6 +21,7 @@ async function main() {
 
   const { client, db } = await createScriptClient();
   try {
+    await client`DELETE FROM balance_proof`;
     await client`DELETE FROM payment`;
     await client`DELETE FROM order_status_event`;
     await client`DELETE FROM review`;

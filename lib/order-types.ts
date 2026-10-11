@@ -7,6 +7,7 @@ export const CANONICAL_STAGES = [
   "customs_clearance",
   "awaiting_balance",
   "ready_for_collection",
+  "collected",
 ] as const;
 
 export type CanonicalStage = (typeof CANONICAL_STAGES)[number];
@@ -20,8 +21,9 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   warehouse_awaiting_shipping: "International warehouse awaiting shipping",
   estimated_arrival: "Estimated arrival",
   customs_clearance: "Customs clearance processing",
-  awaiting_balance: "Awaiting payment, ready for collection",
+  awaiting_balance: "Awaiting Payment",
   ready_for_collection: "Ready for collection",
+  collected: "Collected",
   payment_failed: "Payment failed",
 };
 
@@ -50,6 +52,12 @@ export function nextFulfilmentStatus(status: OrderStatus): CanonicalStage | null
   return CANONICAL_STAGES[index + 1] ?? null;
 }
 
+/** Customer-facing label. A pending proof replaces the stage name until admin reviews it. */
+export function customerStatusLabel(status: OrderStatus, proofStatus?: BalanceProofStatus | null): string {
+  if (status === "awaiting_balance" && proofStatus === "pending") return "Awaiting POP Review";
+  return ORDER_STATUS_LABEL[status];
+}
+
 export function showsArrivalEstimate(status: OrderStatus): boolean {
   return stageIndex(status) >= stageIndex("estimated_arrival");
 }
@@ -62,12 +70,24 @@ export type OrderLine = {
   unitPriceMwk: number;
 };
 
-export type OrderStatusEventSource = "system" | "admin" | "payment";
+export type OrderStatusEventSource = "system" | "admin" | "payment" | "customer";
 
 export type OrderStatusEvent = {
   status: OrderStatus;
+  message: string | null;
   occurredAt: string;
   source: OrderStatusEventSource;
+};
+
+export type BalanceProofStatus = "pending" | "approved" | "declined";
+
+export type BalanceProof = {
+  id: string;
+  imageUrl: string;
+  status: BalanceProofStatus;
+  note: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
 };
 
 export type OrderPayment = {
@@ -108,6 +128,7 @@ export type OrderSummary = {
   createdAt: string;
   estimatedReadyAt: string | null;
   collectionImageUrl: string | null;
+  latestProofStatus: BalanceProofStatus | null;
   previews: OrderLinePreview[];
   customer?: OrderCustomer;
 };
@@ -118,6 +139,7 @@ export type OrderDetail = OrderSummary & {
   shippedAt: string | null;
   balancePaid: boolean;
   pendingChargeId: string | null;
+  latestProof: BalanceProof | null;
   payments: OrderPayment[];
   events: OrderStatusEvent[];
 };

@@ -1,10 +1,12 @@
 import { eq } from "drizzle-orm";
 import { createDb } from "@/lib/db";
+import { catalogueTypeExists } from "@/lib/catalogue-types";
 import {
   brands,
   bundleItems,
   bundles,
   cartItems,
+  catalogueTypes,
   categories,
   deliveryStations,
   orderItems,
@@ -86,6 +88,28 @@ function rejectRetiredProductFields(body: Record<string, unknown>) {
     const value = body[key];
     if (value == null || value === "") continue;
     throw new CatalogueError(message, 400);
+  }
+}
+
+async function requireTypeId(id: string): Promise<string> {
+  if (!isUuid(id)) throw new CatalogueError("typeId must be a UUID", 400);
+  if (!(await catalogueTypeExists(id))) throw new CatalogueError("Choose a catalogue type", 400);
+  return id;
+}
+
+async function assertProductType(typeId: string, categoryId: string, brandId: string) {
+  const db = createDb();
+  const [category] = await db.select({ typeId: categories.typeId }).from(categories).where(eq(categories.id, categoryId)).limit(1);
+  if (!category) throw new CatalogueError("Category not found", 400);
+  const [brand] = await db.select({ typeId: brands.typeId }).from(brands).where(eq(brands.id, brandId)).limit(1);
+  if (!brand) {
+    throw new CatalogueError("Choose a brand from the list. Add a new brand on the Categories page first.", 400);
+  }
+  if (category.typeId !== typeId) {
+    throw new CatalogueError("That category belongs to a different catalogue type", 400);
+  }
+  if (brand.typeId !== typeId) {
+    throw new CatalogueError("That brand belongs to a different catalogue type", 400);
   }
 }
 
@@ -194,6 +218,7 @@ export async function createProduct(body: unknown): Promise<Product> {
   const name = requireStr(rec, "name");
   const slug = str(rec, "slug") ?? slugify(name);
   if (!slug) throw new CatalogueError("slug is required", 400);
+  const typeId = await requireTypeId(requireStr(rec, "typeId", "type_id"));
   const brandId = await requireBrandId(requireStr(rec, "brandId", "brand_id"));
   const categoryId = requireStr(rec, "categoryId", "category_id");
   if (!isUuid(categoryId)) throw new CatalogueError("categoryId must be a UUID", 400);
@@ -211,16 +236,16 @@ export async function createProduct(body: unknown): Promise<Product> {
   const specs = parseSpecs(rec.specs);
   const highlights = parseHighlights(rec.highlights);
 
-  const db = createDb();
-  const [category] = await db.select().from(categories).where(eq(categories.id, categoryId)).limit(1);
-  if (!category) throw new CatalogueError("Category not found", 400);
+  await assertProductType(typeId, categoryId, brandId);
 
+  const db = createDb();
   try {
     const [inserted] = await db
       .insert(products)
       .values({
         slug,
         name,
+        typeId,
         brandId,
         categoryId,
         priceMwk: price,
@@ -256,6 +281,10 @@ export async function patchProduct(id: string, body: unknown): Promise<Product> 
 
   const name = str(rec, "name") ?? existing.name;
   const slug = str(rec, "slug") ?? existing.slug;
+  const typeId =
+    "typeId" in rec || "type_id" in rec
+      ? await requireTypeId(requireStr(rec, "typeId", "type_id"))
+      : existing.typeId;
   const brandId =
     "brandId" in rec || "brand_id" in rec
       ? await requireBrandId(requireStr(rec, "brandId", "brand_id"))
@@ -280,16 +309,16 @@ export async function patchProduct(id: string, body: unknown): Promise<Product> 
   const specs = "specs" in rec ? parseSpecs(rec.specs) : existing.specs;
   const highlights = "highlights" in rec ? parseHighlights(rec.highlights) : existing.highlights;
 
-  const db = createDb();
-  const [category] = await db.select().from(categories).where(eq(categories.id, categoryId)).limit(1);
-  if (!category) throw new CatalogueError("Category not found", 400);
+  await assertProductType(typeId, categoryId, brandId);
 
+  const db = createDb();
   try {
     await db
       .update(products)
       .set({
         slug,
         name,
+        typeId,
         brandId,
         categoryId,
         priceMwk: price,
@@ -490,21 +519,52 @@ function categorySlugFromName(name: string): string {
   return slug;
 }
 
-export async function createCategory(body: unknown): Promise<{ id: string; name: string; slug: string }> {
+type CategoryRecord = {
+  id: string;
+  name: string;
+  slug: string;
+  typeId: string;
+  typeSlug: string;
+  typeName: string;
+};
+
+async function loadCategory(id: string): Promise<CategoryRecord | null> {
+  const db = createDb();
+  const [row] = await db
+    .select({
+      id: categories.id,
+      name: categories.name,
+      slug: categories.slug,
+      typeId: categories.typeId,
+      typeSlug: catalogueTypes.slug,
+      typeName: catalogueTypes.name,
+    })
+    .from(categories)
+    .innerJoin(catalogueTypes, eq(categories.typeId, catalogueTypes.id))
+    .where(eq(categories.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function createCategory(body: unknown): Promise<CategoryRecord> {
   const rec = asRecord(body);
   const name = requireStr(rec, "name");
   const slug = categorySlugFromName(name);
+  const typeId = await requireTypeId(requireStr(rec, "typeId", "type_id"));
   const db = createDb();
   try {
-    const [row] = await db.insert(categories).values({ name, slug }).returning();
-    return { id: row.id, name: row.name, slug: row.slug };
+    const [row] = await db.insert(categories).values({ name, slug, typeId }).returning({ id: categories.id });
+    const created = await loadCategory(row.id);
+    if (!created) throw new CatalogueError("Category create failed", 500);
+    return created;
   } catch (err) {
+    if (err instanceof CatalogueError) throw err;
     if (isUniqueViolation(err)) throw new CatalogueError("A category with that name already exists", 409);
     throw err;
   }
 }
 
-export async function patchCategory(id: string, body: unknown): Promise<{ id: string; name: string; slug: string }> {
+export async function patchCategory(id: string, body: unknown): Promise<CategoryRecord> {
   if (!isUuid(id)) throw new CatalogueError("Category not found", 404);
   const db = createDb();
   const [existing] = await db.select().from(categories).where(eq(categories.id, id)).limit(1);
@@ -512,10 +572,19 @@ export async function patchCategory(id: string, body: unknown): Promise<{ id: st
   const rec = asRecord(body);
   const name = str(rec, "name") ?? existing.name;
   const slug = categorySlugFromName(name);
+  const typeId =
+    "typeId" in rec || "type_id" in rec ? await requireTypeId(requireStr(rec, "typeId", "type_id")) : existing.typeId;
+  if (typeId !== existing.typeId) {
+    const [used] = await db.select({ id: products.id }).from(products).where(eq(products.categoryId, id)).limit(1);
+    if (used) throw new CatalogueError("This category still has products, so its type stays as it is", 409);
+  }
   try {
-    const [row] = await db.update(categories).set({ name, slug }).where(eq(categories.id, id)).returning();
-    return { id: row.id, name: row.name, slug: row.slug };
+    await db.update(categories).set({ name, slug, typeId }).where(eq(categories.id, id));
+    const updated = await loadCategory(id);
+    if (!updated) throw new CatalogueError("Category not found", 404);
+    return updated;
   } catch (err) {
+    if (err instanceof CatalogueError) throw err;
     if (isUniqueViolation(err)) throw new CatalogueError("A category with that name already exists", 409);
     throw err;
   }

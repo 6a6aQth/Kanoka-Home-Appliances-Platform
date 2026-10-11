@@ -1,5 +1,10 @@
 export const WARRANTY_ELIGIBLE_STATUS = "ready_for_collection" as const;
 
+/** Cover stays open after the customer or admin marks the order collected. */
+export function isCoverOpenStatus(status: string): boolean {
+  return status === "ready_for_collection" || status === "collected";
+}
+
 export const WARRANTY_NOT_READY_MESSAGE =
   "Register a serial once the order is ready for collection.";
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { TableLoadingRow } from "@/components/ui/BrandLoader";
 type AdminWarrantyRow = {
   id: string;
   orderId: string;
@@ -46,9 +47,11 @@ export default function DashboardWarrantyPage() {
     <div className="px-4 py-8 sm:px-8 sm:py-10">
       <p className="eyebrow text-gold-600">After-sales</p>
       <h1 className="mt-3 font-display text-3xl text-indigo-950">Warranty registrations</h1>
-      <p className="mt-1 text-sm text-indigo-950/50">
-        {loading ? "Loading…" : `${rows.length} registration${rows.length === 1 ? "" : "s"}`}
-      </p>
+      {!loading && (
+        <p className="mt-1 text-sm text-indigo-950/50">
+          {rows.length} registration{rows.length === 1 ? "" : "s"}
+        </p>
+      )}
       {error && <p className="mt-4 text-sm text-rust">{error}</p>}
 
       <div className="mt-8 overflow-x-auto rounded-2xl border border-indigo-950/10 bg-white">
@@ -64,6 +67,7 @@ export default function DashboardWarrantyPage() {
             </tr>
           </thead>
           <tbody>
+            {loading && <TableLoadingRow colSpan={6} />}
             {!loading && rows.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-6 py-12 text-center text-indigo-950/50">
@@ -71,7 +75,7 @@ export default function DashboardWarrantyPage() {
                 </td>
               </tr>
             )}
-            {rows.map((row) => (
+            {!loading && rows.map((row) => (
               <tr key={row.id} className="border-b border-indigo-950/5 last:border-0">
                 <td className="px-6 py-4 text-indigo-950/50">
                   {new Date(row.registeredAt).toLocaleDateString("en-GB")}

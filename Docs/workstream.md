@@ -5,6 +5,10 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 ## Recent Activity Index
 
+- 9 October 2026 — 24.0 Admin sidebar logo. Tests deferred. See capsule log.
+- 9 October 2026 — 23.0 Admin customers and review blocking. Tests deferred. Migration applied. See capsule log.
+- 9 October 2026 — 22.0 Catalogue types. Tests deferred. Migration applied. See capsule log.
+- 9 October 2026 — 21.0 Order stage edit and balance proof of payment. Tests deferred. Migration applied. See capsule log.
 - 2 October 2026 — 20.0 Account warranties and system collection date. Tests deferred. See capsule log.
 - 1 October 2026 — 19.0 Warranty policy copy and collection-only registration. Tests deferred. See capsule log.
 - 1 October 2026 — 18.0 Delivery stations, maps, and fees. Tests deferred. Migration applied. See capsule log.
@@ -167,8 +171,8 @@ Checkout currently charges the full merchandise total and admin can only step `p
 - [x] 13.1 Extend the Drizzle schema and migrate: order `status` becomes `submitted | deposit_paid | awaiting_preparation | warehouse_awaiting_shipping | estimated_arrival | customs_clearance | awaiting_balance | ready_for_collection | payment_failed`; add `deposit_mwk`, `balance_mwk`, `shipped_at`, `estimated_ready_at`, `collection_image_url`; add `PAYMENT.kind` (`deposit | balance`). Map existing rows to the nearest new stage and record the mapping in the capsule log.
 - [x] 13.2 `POST /api/checkout` creates the order as `submitted` and opens Paychangu for `deposit_mwk` only (`round(total × 0.20)`, balance is the remainder). Cart and confirmation copy show deposit due now and balance due later. [SUPERSEDED BY 14.0]
 - [x] 13.3 Deposit webhook: signature check, idempotent on `paychangu_ref`, `kind = deposit`. Success from `submitted` or `payment_failed` sets `deposit_paid` and decrements stock in one transaction. Failure sets `payment_failed`. A late success does not move an order already past `deposit_paid` backward. [SUPERSEDED BY 14.0]
-- [x] 13.4 `POST /api/orders/[id]/balance` for the owning customer, only at `awaiting_balance` with no confirmed balance payment. Webhook records `kind = balance`. A failed balance payment stays on `awaiting_balance`. [SUPERSEDED BY 14.0]
-- [x] 13.5 Admin order screen: show the fixed next stage, and a control that can set any canonical stage (overwrite). Entering `estimated_arrival` sets `shipped_at` when empty and `estimated_ready_at = shipped_at + 3 days`; admin can edit that date. `ready_for_collection` requires a Blob pickup photo. [SUPERSEDED BY 15.0]
+- [x] 13.4 `POST /api/orders/[id]/balance` for the owning customer, only at `awaiting_balance` with no confirmed balance payment. Webhook records `kind = balance`. A failed balance payment stays on `awaiting_balance`. [SUPERSEDED BY 14.0] [SUPERSEDED BY 21.0]
+- [x] 13.5 Admin order screen: show the fixed next stage, and a control that can set any canonical stage (overwrite). Entering `estimated_arrival` sets `shipped_at` when empty and `estimated_ready_at = shipped_at + 3 days`; admin can edit that date. `ready_for_collection` requires a Blob pickup photo. [SUPERSEDED BY 15.0] [SUPERSEDED BY 21.0]
 - [x] 13.6 Customer order list and detail use the new labels, show the estimate date from stage 5 onward, and show the pickup photo at `ready_for_collection`. [SUPERSEDED BY 15.0]
 - [x] 13.7 Warranty and verified-purchase reviews accept `deposit_paid` and every later canonical stage, and reject `submitted` and `payment_failed`. [SUPERSEDED BY 17.0] [SUPERSEDED BY 19.0]
 - [x] 13.8 Update Terms of Sale and Privacy Policy so they describe the deposit, the balance, and collection — not a single charge for the full total.
@@ -179,11 +183,11 @@ Standard Checkout (redirect, checkout URL, card + mobile money) is removed. Depo
 
 - [x] 14.1 Replace the Standard Checkout client with `lib/paychangu-direct.ts`: list operators, initialize a mobile-money charge (`amount` as a string, fresh charge id per attempt), and verify by charge id. Keep the existing retry/backoff wrapper. Remove `/payment` session creation, checkout URLs, return/callback URLs, and any use of `PAYCHANGU_PUBLIC_KEY`.
 - [x] 14.2 `POST /api/checkout` still creates the order as `submitted` with `deposit_mwk = round(total × 0.20)` and `balance_mwk` as the remainder, snapshots line prices, district, and delivery station, and clears the cart. It does not call Paychangu and does not return `checkoutUrl`. Cart copy still shows deposit due now and balance due later.
-- [x] 14.3 `GET /api/paychangu/operators` for a signed-in customer. `POST /api/orders/[id]/deposit` and `POST /api/orders/[id]/balance` take `mobile` and the operator ref, generate a new charge id, insert `PAYMENT` as `pending` (`confirmed_at` null), and call initialize. Deposit is allowed only from `submitted` or `payment_failed` with no completed deposit. Balance is allowed only at `awaiting_balance` with no completed balance. Rate-limit both, plus the operators route.
+- [x] 14.3 `GET /api/paychangu/operators` for a signed-in customer. `POST /api/orders/[id]/deposit` and `POST /api/orders/[id]/balance` take `mobile` and the operator ref, generate a new charge id, insert `PAYMENT` as `pending` (`confirmed_at` null), and call initialize. Deposit is allowed only from `submitted` or `payment_failed` with no completed deposit. Balance is allowed only at `awaiting_balance` with no completed balance. Rate-limit both, plus the operators route. [SUPERSEDED BY 21.0 for the balance Direct Charge only; deposit Direct Charge stays]
 - [x] 14.4 `GET /api/payments/[chargeId]/status` for the owning customer. Call Paychangu verify. Leave `pending` as `pending` and do not move the order. Map Paychangu `success` to stored `completed`, and any other terminal status to `failed`. Refuse a success whose currency is not MWK or whose amount is not exactly `deposit_mwk` or `balance_mwk`. On a real terminal result, apply the v1.2 stage rules: deposit success from `submitted` or `payment_failed` sets `deposit_paid` and decrements stock in one transaction; a late success does not move an order already past `deposit_paid` backward; deposit failure sets `payment_failed` and does not decrement stock; balance success records `kind = balance` and does not attach the photo or skip admin; balance failure stays on `awaiting_balance`. A later failure does not undo a completed payment. Idempotent on `paychangu_ref`. Do not treat the initialize response as final. Poll about every 4 seconds.
 - [x] 14.5 `POST /api/webhooks/paychangu` stays the backup. Verify the `Signature` header (not `x-paychangu-signature`); reject a missing secret or a bad signature; re-verify the charge; then call the same fulfillment as 14.4. Do not trust the body status. Keep the rate limit.
 - [x] 14.6 `GET /api/cron/reconcile-payments`, protected by `CRON_SECRET`, re-verifies `PAYMENT` rows still `pending` for more than a few minutes and runs the same fulfillment, so a charge completed after the tab closed is still recorded. Register it as a Vercel cron.
-- [x] 14.7 Storefront uses the guide’s Direct Charge screen for the deposit after checkout and again for the balance on the order: operator, mobile number, “check your phone”, success, and retry (retry starts a new charge id). Remove the redirect to Paychangu and the redirect-back error state on `/cart`. Success continues to the existing order confirmation.
+- [x] 14.7 Storefront uses the guide’s Direct Charge screen for the deposit after checkout and again for the balance on the order: operator, mobile number, “check your phone”, success, and retry (retry starts a new charge id). Remove the redirect to Paychangu and the redirect-back error state on `/cart`. Success continues to the existing order confirmation. [SUPERSEDED BY 21.0 for the balance screen only; the deposit screen stays]
 - [x] 14.8 Update `/privacy` and `/terms` to describe Direct Charge (mobile number and operator on this site, PIN only on the phone prompt, no card collection, deposit then balance). Update `.env.example` to `PAYCHANGU_SECRET_KEY`, `PAYCHANGU_WEBHOOK_SECRET`, and `CRON_SECRET`, and drop `PAYCHANGU_PUBLIC_KEY` as a payment requirement.
 
 ### 15.0 Order numbers, status timestamps, and customer order UX (generated against SDD v1.4)
@@ -240,6 +244,39 @@ Registration already lists only `ready_for_collection` orders (19.2). The custom
 - [x] 20.3 `GET /api/account/warranties` for the signed-in customer: each of their registrations with product, serial, order number, collection date, cover end (three calendar months from the collection date), and whole days remaining. After the end date, mark the row expired.
 - [x] 20.4 Account page: list those warranties with the countdown (for example “48 days remaining”, “Expires today”, or “Expired”). Keep a Register warranty control that opens `/warranty`. Empty state when the customer has none.
 - [x] 20.5 Admin `/dashboard/warranty`: remove the Order status column. That view does not need the order’s current stage.
+
+### 21.0 Order stage edit and balance proof of payment (generated against SDD v1.5)
+
+The orders menu is Update and Delete, and Update can move to any later stage with no proof check. v1.5 splits Edit from Update, stores a customer-visible message on the current stage, and replaces the balance Direct Charge with an uploaded proof that admin approves or declines. Deposit Direct Charge stays.
+
+- [x] 21.1 Schema: nullable `message` on `ORDER_STATUS_EVENT`. New `BALANCE_PROOF` (`order_id`, Blob `image_url`, `status` `pending | approved | declined`, nullable `note`, nullable `reviewed_at`, `created_at`). Migrate.
+- [x] 21.2 At `awaiting_balance`, the owning customer can upload one proof image (`POST /api/orders/[id]/balance-proof`). Rate-limit it. A new upload after `declined` becomes the latest proof and is `pending`. Deposit charge routes stay as they are.
+- [x] 21.3 While the latest proof is `pending`, the admin status control reads **Review POP**. Opening it shows the stage timestamps, the proof image, **Approve**, and **Decline**, each with an optional note. Store the outcome. The customer order shows approved or declined, including the note when one was saved.
+- [x] 21.4 Order menu is **Edit**, **Update**, and **Delete**. Update lists only later stages. **Ready for collection** is visible and disabled until the latest proof is `approved`; the server rejects that Update otherwise. Other later stages stay selectable. Stage 8 still requires the pickup photo. Arrival window behaviour is unchanged.
+- [x] 21.5 Edit can change the message on the current stage event, and can set any canonical stage, including a skip from the first stage to the last and a step backward. Edit to `ready_for_collection` does not mark the proof approved. The customer sees Ready for collection and does not see an approved message. The timeline shows the proof was not approved (pending, declined, or never submitted) and shows the stage message when one exists.
+- [x] 21.6 Remove the balance Direct Charge screen and stop using `POST /api/orders/[id]/balance` as the way to unlock collection. Update `/privacy` and `/terms` so the balance is a reviewed proof of payment, not a second mobile-money charge.
+
+### 22.0 Catalogue types (generated against SDD v1.5)
+
+Products, categories, and brands have no type. The showroom filters by category and brand only. v1.5 adds an open-ended type, seeds Home Appliances and Office, and makes type the showroom’s first filter.
+
+- [x] 22.1 Add `CATALOGUE_TYPE` (`name`, unique `slug`). Seed `home_appliance` / Home Appliances and `office` / Office. Required `type_id` on category, brand, and product. Backfill every existing row to `home_appliance`. Migrate.
+- [x] 22.2 Admin can add a type. Creating or editing a category, brand, or product requires a type. A product’s type must match its category and its brand; the server rejects a mismatch. Category and brand pickers on the product form list only rows of the selected type.
+- [x] 22.3 Showroom (`/products`): type is the top filter, default Home Appliances. Category chips and the brand list are limited to that type. Changing type clears category and brand. `GET /api/products` accepts `?type=` (slug). Omitting `type` still returns every type for admin stock.
+- [x] 22.4 Homepage Featured and New Arrival rails list `home_appliance` products only. Bundles stay untyped.
+
+### 23.0 Admin customers and review blocking (generated against SDD v1.5)
+
+There is no customer directory. Reviews are always public once submitted.
+
+- [x] 23.1 Add `REVIEW.blocked`, default false. Public review reads and the product page omit blocked rows. Migrate.
+- [x] 23.2 Admin **Customers** page lists customer accounts. Opening one shows that person’s orders, warranty registrations, and reviews. Admin can block or unblock a review from that list. Blocking hides it; it does not delete it.
+
+### 24.0 Admin sidebar logo (generated against SDD v1.5)
+
+The dashboard sidebar uses the woven mark.
+
+- [x] 24.1 Replace that glyph with `public/Icon Logo.png` in the admin sidebar. Leave the storefront logo as it is.
 
 ---
 

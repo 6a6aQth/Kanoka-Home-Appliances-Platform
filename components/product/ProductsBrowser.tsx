@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import { Product } from "@/lib/types";
 import ProductCard from "./ProductCard";
+import { PillSelect } from "@/components/ui/PillSelect";
 
 const stockOptions = ["In Stock", "Low Stock", "Pre-Order"] as const;
 const sortOptions = [
@@ -13,33 +14,68 @@ const sortOptions = [
   { value: "rating", label: "Highest Rated" },
 ] as const;
 
+const HOME_APPLIANCE = "home_appliance";
+
 export default function ProductsBrowser({
   products,
   categories,
+  types,
+  brands,
   initialCategory,
 }: {
   products: Product[];
-  categories: { name: string; slug: string }[];
+  categories: { name: string; slug: string; typeSlug: string }[];
+  types: { id: string; name: string; slug: string }[];
+  brands: { name: string; typeSlug: string }[];
   initialCategory?: string;
 }) {
-  const categoryNames = useMemo(() => {
-    const names = new Set(categories.map((category) => category.name));
-    for (const product of products) names.add(product.category);
-    return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [categories, products]);
-  const [category, setCategory] = useState<string>(
-    initialCategory && categoryNames.includes(initialCategory) ? initialCategory : "All"
-  );
+  const startingType = useMemo(() => {
+    const fromCategory = categories.find(
+      (category) => category.name === initialCategory || category.slug === initialCategory
+    )?.typeSlug;
+    const preferred = fromCategory ?? HOME_APPLIANCE;
+    if (types.some((type) => type.slug === preferred)) return preferred;
+    return types[0]?.slug ?? HOME_APPLIANCE;
+  }, [categories, initialCategory, types]);
+
+  const [typeSlug, setTypeSlug] = useState(startingType);
+  const [category, setCategory] = useState<string>(() => {
+    const match = categories.find((row) => row.name === initialCategory || row.slug === initialCategory);
+    return match?.name ?? "All";
+  });
   const [brand, setBrand] = useState<string>("All");
   const [stock, setStock] = useState<string[]>([]);
   const [maxPrice, setMaxPrice] = useState<number>(11000000);
   const [sort, setSort] = useState<(typeof sortOptions)[number]["value"]>("featured");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  const brands = useMemo(() => Array.from(new Set(products.map((p) => p.brand))).sort(), [products]);
+  const categoryNames = useMemo(() => {
+    const names = new Set(
+      categories.filter((row) => row.typeSlug === typeSlug).map((row) => row.name)
+    );
+    for (const product of products) {
+      if (product.typeSlug === typeSlug) names.add(product.category);
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [categories, products, typeSlug]);
+
+  const brandNames = useMemo(() => {
+    const names = new Set(brands.filter((row) => row.typeSlug === typeSlug).map((row) => row.name));
+    for (const product of products) {
+      if (product.typeSlug === typeSlug) names.add(product.brand);
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [brands, products, typeSlug]);
+
+  const selectType = (slug: string) => {
+    setTypeSlug(slug);
+    setCategory("All");
+    setBrand("All");
+  };
 
   const filtered = useMemo(() => {
     let list = products.filter((p) => {
+      if (p.typeSlug !== typeSlug) return false;
       if (category !== "All" && p.category !== category) return false;
       if (brand !== "All" && p.brand !== brand) return false;
       if (stock.length > 0 && !stock.includes(p.stockStatus)) return false;
@@ -60,11 +96,31 @@ export default function ProductsBrowser({
         list = [...list].sort((a, b) => Number(b.featured) - Number(a.featured));
     }
     return list;
-  }, [products, category, brand, stock, maxPrice, sort]);
+  }, [products, typeSlug, category, brand, stock, maxPrice, sort]);
 
   const toggleStock = (s: string) => {
     setStock((prev) => (prev.includes(s) ? prev.filter((v) => v !== s) : [...prev, s]));
   };
+
+  const TypePicker = (
+    <div>
+      <p className="mb-3 eyebrow text-indigo-950/40">Type</p>
+      <div className="flex flex-wrap gap-2">
+        {types.map((type) => (
+          <button
+            key={type.id}
+            type="button"
+            onClick={() => selectType(type.slug)}
+            className={`rounded-full px-4 py-2 text-sm transition ${
+              typeSlug === type.slug ? "bg-indigo-950 text-ivory" : "border border-indigo-950/15 text-indigo-950/70 hover:bg-indigo-950/5"
+            }`}
+          >
+            {type.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   const FiltersPanel = (
     <div className="space-y-8">
@@ -93,7 +149,7 @@ export default function ProductsBrowser({
           className="w-full rounded-lg border border-indigo-950/15 bg-ivory px-3 py-2.5 text-sm text-indigo-950 outline-none focus:border-gold-500"
         >
           <option value="All">All Brands</option>
-          {brands.map((b) => (
+          {brandNames.map((b) => (
             <option key={b} value={b}>{b}</option>
           ))}
         </select>
@@ -140,7 +196,8 @@ export default function ProductsBrowser({
         <div>
           <p className="eyebrow text-gold-600">The Showroom</p>
           <h1 className="mt-3 font-display text-4xl text-indigo-950">Full Catalogue</h1>
-          <p className="mt-2 text-sm text-indigo-950/50">{filtered.length} products available</p>
+          <div className="mt-5">{TypePicker}</div>
+          <p className="mt-4 text-sm text-indigo-950/50">{filtered.length} products available</p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -149,15 +206,12 @@ export default function ProductsBrowser({
           >
             <SlidersHorizontal className="h-4 w-4" /> Filters
           </button>
-          <select
+          <PillSelect
+            ariaLabel="Sort products"
             value={sort}
-            onChange={(e) => setSort(e.target.value as typeof sort)}
-            className="rounded-full border border-indigo-950/15 bg-ivory px-4 py-2.5 text-sm text-indigo-950 outline-none focus:border-gold-500"
-          >
-            {sortOptions.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
+            onChange={(value) => setSort(value as typeof sort)}
+            options={sortOptions.map((option) => ({ value: option.value, label: option.label }))}
+          />
         </div>
       </div>
 

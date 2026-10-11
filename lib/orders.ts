@@ -1,7 +1,8 @@
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { addDays } from "@/lib/deposit";
 import { createDb } from "@/lib/db";
 import {
+  balanceProofs,
   deliveryStations,
   orderItems,
   orderStatusEvents,
@@ -16,6 +17,9 @@ import { parseOrderKey } from "@/lib/order-number";
 import {
   isCanonicalStage,
   showsArrivalEstimate,
+  stageIndex,
+  type BalanceProof,
+  type BalanceProofStatus,
   type CanonicalStage,
   type OrderDetail,
   type OrderLinePreview,
@@ -56,10 +60,42 @@ function asStatus(value: string): OrderStatus {
   return value as OrderStatus;
 }
 
+function toProof(row: typeof balanceProofs.$inferSelect): BalanceProof {
+  return {
+    id: row.id,
+    imageUrl: row.imageUrl,
+    status: row.status,
+    note: row.note,
+    reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+async function latestProofByOrderId(orderIds: string[]): Promise<Map<string, BalanceProof>> {
+  const map = new Map<string, BalanceProof>();
+  if (orderIds.length === 0) return map;
+  const db = createDb();
+  const rows = await db
+    .select()
+    .from(balanceProofs)
+    .where(inArray(balanceProofs.orderId, orderIds))
+    .orderBy(desc(balanceProofs.createdAt));
+  for (const row of rows) {
+    if (!map.has(row.orderId)) map.set(row.orderId, toProof(row));
+  }
+  return map;
+}
+
+export async function latestProofForOrder(orderId: string): Promise<BalanceProof | null> {
+  const map = await latestProofByOrderId([orderId]);
+  return map.get(orderId) ?? null;
+}
+
 function toSummary(
   order: typeof orders.$inferSelect,
   itemCount: number,
   previews: OrderLinePreview[] = [],
+  latestProofStatus: BalanceProofStatus | null = null,
   customer?: { name: string; email: string }
 ): OrderSummary {
   const status = asStatus(order.status);
@@ -76,6 +112,7 @@ function toSummary(
     estimatedReadyAt:
       showsArrivalEstimate(status) && order.estimatedReadyAt ? order.estimatedReadyAt.toISOString() : null,
     collectionImageUrl: order.collectionImageUrl,
+    latestProofStatus,
     previews,
     customer,
   };
@@ -110,10 +147,16 @@ async function previewsByOrderId(orderIds: string[]): Promise<Map<string, OrderL
 export async function recordOrderStatusEvent(
   orderId: string,
   status: OrderStatus,
-  source: OrderStatusEventSource
+  source: OrderStatusEventSource,
+  message?: string | null
 ): Promise<void> {
   const db = createDb();
-  await db.insert(orderStatusEvents).values({ orderId, status, source });
+  await db.insert(orderStatusEvents).values({
+    orderId,
+    status,
+    source,
+    ...(message !== undefined ? { message } : {}),
+  });
 }
 
 export async function getOrderRowByKey(raw: string): Promise<typeof orders.$inferSelect | null> {
@@ -140,9 +183,13 @@ export async function listOrdersForUser(userId: string): Promise<OrderSummary[]>
     .where(eq(orders.userId, userId))
     .orderBy(desc(orders.createdAt));
   const ids = rows.map((r) => r.order.id);
-  const [counts, previews] = await Promise.all([itemCountsByOrderId(ids), previewsByOrderId(ids)]);
+  const [counts, previews, proofs] = await Promise.all([
+    itemCountsByOrderId(ids),
+    previewsByOrderId(ids),
+    latestProofByOrderId(ids),
+  ]);
   return rows.map((r) =>
-    toSummary(r.order, counts.get(r.order.id) ?? 0, previews.get(r.order.id) ?? [], {
+    toSummary(r.order, counts.get(r.order.id) ?? 0, previews.get(r.order.id) ?? [], proofs.get(r.order.id)?.status ?? null, {
       name: r.customerName,
       email: r.customerEmail,
     })
@@ -161,9 +208,13 @@ export async function listAllOrders(): Promise<OrderSummary[]> {
     .innerJoin(users, eq(orders.userId, users.id))
     .orderBy(desc(orders.createdAt));
   const ids = rows.map((r) => r.order.id);
-  const [counts, previews] = await Promise.all([itemCountsByOrderId(ids), previewsByOrderId(ids)]);
+  const [counts, previews, proofs] = await Promise.all([
+    itemCountsByOrderId(ids),
+    previewsByOrderId(ids),
+    latestProofByOrderId(ids),
+  ]);
   return rows.map((r) =>
-    toSummary(r.order, counts.get(r.order.id) ?? 0, previews.get(r.order.id) ?? [], {
+    toSummary(r.order, counts.get(r.order.id) ?? 0, previews.get(r.order.id) ?? [], proofs.get(r.order.id)?.status ?? null, {
       name: r.customerName,
       email: r.customerEmail,
     })
@@ -208,17 +259,19 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
     .from(payments)
     .where(eq(payments.orderId, id));
   const balancePaid = payRows.some((pay) => pay.kind === "balance" && pay.status === "completed");
-  const payableKind =
-    row.status === "awaiting_balance" ? "balance" : row.status === "submitted" || row.status === "payment_failed" ? "deposit" : null;
+  const payableKind = row.status === "submitted" || row.status === "payment_failed" ? "deposit" : null;
   const pendingChargeId = payableKind
     ? (payRows
         .filter((pay) => pay.kind === payableKind && pay.status === "pending")
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.paychanguRef ?? null)
     : null;
 
+  const latestProof = await latestProofForOrder(id);
+
   const eventRows = await db
     .select({
       status: orderStatusEvents.status,
+      message: orderStatusEvents.message,
       occurredAt: orderStatusEvents.occurredAt,
       source: orderStatusEvents.source,
     })
@@ -228,10 +281,17 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
 
   return {
     userId: row.userId,
-    ...toSummary(row, itemCount, [], customer ? { name: customer.name, email: customer.email } : undefined),
+    ...toSummary(
+      row,
+      itemCount,
+      [],
+      latestProof?.status ?? null,
+      customer ? { name: customer.name, email: customer.email } : undefined
+    ),
     shippedAt: row.shippedAt ? row.shippedAt.toISOString() : null,
     balancePaid,
     pendingChargeId,
+    latestProof,
     payments: payRows.map((pay) => ({
       kind: pay.kind,
       status: pay.status,
@@ -240,6 +300,7 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
     })),
     events: eventRows.map((event) => ({
       status: asStatus(event.status),
+      message: event.message,
       occurredAt: event.occurredAt.toISOString(),
       source: event.source,
     })),
@@ -260,12 +321,26 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
   };
 }
 
+export type StageIntent = "update" | "edit";
+
 export type StagePatch = {
+  intent: StageIntent;
   status?: CanonicalStage;
+  message?: string | null;
   estimatedReadyAt?: string | null;
   arrivalWindowDays?: 3 | 4;
   collectionImageUrl?: string;
 };
+
+function parseStageMessage(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const trimmed = value.trim();
+  if (trimmed.length > 1000) {
+    throw new OrderError("Stage message must be 1000 characters or fewer", 400);
+  }
+  return trimmed.length > 0 ? trimmed : null;
+}
 
 function parseReadyAt(value: string): Date {
   const date = new Date(value);
@@ -299,18 +374,59 @@ function parseArrivalWindowDays(value: unknown): 3 | 4 | undefined {
 
 export { parseArrivalWindowDays };
 
+async function writeCurrentStageMessage(orderId: string, status: OrderStatus, message: string | null): Promise<void> {
+  const db = createDb();
+  const [event] = await db
+    .select()
+    .from(orderStatusEvents)
+    .where(and(eq(orderStatusEvents.orderId, orderId), eq(orderStatusEvents.status, status)))
+    .orderBy(desc(orderStatusEvents.occurredAt))
+    .limit(1);
+  if (event) {
+    await db.update(orderStatusEvents).set({ message }).where(eq(orderStatusEvents.id, event.id));
+    return;
+  }
+  await db.insert(orderStatusEvents).values({ orderId, status, source: "admin", message });
+}
+
 export async function patchOrderStage(key: string, input: StagePatch): Promise<OrderDetail> {
   const current = await getOrderDetail(key);
   if (!current) {
     throw new OrderError("Order not found", 404);
   }
+  if (input.intent !== "update" && input.intent !== "edit") {
+    throw new OrderError("intent must be update or edit", 400);
+  }
+
+  const message = parseStageMessage(input.message);
+  if (input.intent === "update" && message !== undefined) {
+    throw new OrderError("A stage message is set with Edit", 400);
+  }
 
   const nextStatus = input.status ?? current.status;
   if (!isCanonicalStage(nextStatus)) {
-    throw new OrderError("Choose one of the eight import stages", 400);
+    throw new OrderError("Choose one of the fulfilment stages", 400);
   }
-  if (!input.status && input.estimatedReadyAt == null && input.arrivalWindowDays == null && input.collectionImageUrl == null) {
+  if (input.intent === "update" && input.status && stageIndex(input.status) <= stageIndex(current.status)) {
+    throw new OrderError("Update can only move to a later stage", 400);
+  }
+  if (
+    !input.status &&
+    message === undefined &&
+    input.estimatedReadyAt == null &&
+    input.arrivalWindowDays == null &&
+    input.collectionImageUrl == null
+  ) {
     throw new OrderError("Nothing to update", 400);
+  }
+  if (input.intent === "update" && input.status === "ready_for_collection") {
+    const proof = await latestProofForOrder(current.id);
+    if (proof?.status !== "approved") {
+      throw new OrderError("Ready for collection needs an approved proof of payment", 409);
+    }
+  }
+  if (input.intent === "update" && input.status === "collected" && current.status !== "ready_for_collection") {
+    throw new OrderError("Collected follows ready for collection", 409);
   }
 
   const image = input.collectionImageUrl?.trim();
@@ -318,7 +434,7 @@ export async function patchOrderStage(key: string, input: StagePatch): Promise<O
     throw new OrderError("Pickup photo must be an https URL", 400);
   }
   const collectionImageUrl = image || current.collectionImageUrl;
-  if (nextStatus === "ready_for_collection" && !collectionImageUrl) {
+  if ((nextStatus === "ready_for_collection" || nextStatus === "collected") && !collectionImageUrl) {
     throw new OrderError("Ready for collection needs a pickup photo", 409);
   }
 
@@ -369,8 +485,11 @@ export async function patchOrderStage(key: string, input: StagePatch): Promise<O
     })
     .where(eq(orders.id, current.id));
 
-  if (input.status && input.status !== current.status) {
-    await recordOrderStatusEvent(current.id, nextStatus, "admin");
+  const statusChanging = Boolean(input.status && input.status !== current.status);
+  if (statusChanging) {
+    await recordOrderStatusEvent(current.id, nextStatus, "admin", input.intent === "edit" ? (message ?? null) : null);
+  } else if (input.intent === "edit" && message !== undefined) {
+    await writeCurrentStageMessage(current.id, asStatus(current.status), message);
   }
 
   const updated = await getOrderDetail(current.id);
@@ -389,5 +508,82 @@ export async function deleteOrder(raw: string): Promise<void> {
   await db.delete(warrantyRegistrations).where(eq(warrantyRegistrations.orderId, current.id));
   await db.update(reviews).set({ orderId: null }).where(eq(reviews.orderId, current.id));
   await db.delete(payments).where(eq(payments.orderId, current.id));
+  await db.delete(balanceProofs).where(eq(balanceProofs.orderId, current.id));
   await db.delete(orders).where(eq(orders.id, current.id));
+}
+
+export async function submitBalanceProof(userId: string, key: string, imageUrl: string): Promise<BalanceProof> {
+  const order = await getOrderRowByKey(key);
+  if (!order || order.userId !== userId) {
+    throw new OrderError("Order not found", 404);
+  }
+  if (order.status !== "awaiting_balance") {
+    throw new OrderError("Upload a proof of payment once the order is awaiting the balance.", 409);
+  }
+  if (!isHttpsUrl(imageUrl)) {
+    throw new OrderError("Proof image must be an https URL", 400);
+  }
+  const latest = await latestProofForOrder(order.id);
+  if (latest?.status === "pending") {
+    throw new OrderError("A proof of payment is already waiting for review.", 409);
+  }
+  if (latest?.status === "approved") {
+    throw new OrderError("This order already has an approved proof of payment.", 409);
+  }
+  const db = createDb();
+  const [row] = await db
+    .insert(balanceProofs)
+    .values({ orderId: order.id, imageUrl, status: "pending" })
+    .returning();
+  if (!row) {
+    throw new OrderError("Could not store the proof of payment", 500);
+  }
+  return toProof(row);
+}
+
+export async function reviewBalanceProof(
+  key: string,
+  status: "approved" | "declined",
+  note: string | null
+): Promise<BalanceProof> {
+  const order = await getOrderRowByKey(key);
+  if (!order) throw new OrderError("Order not found", 404);
+  const latest = await latestProofForOrder(order.id);
+  if (!latest) {
+    throw new OrderError("This order has no proof of payment to review.", 409);
+  }
+  if (latest.status !== "pending") {
+    throw new OrderError("This proof has already been reviewed.", 409);
+  }
+  if (note && note.length > 1000) {
+    throw new OrderError("Note must be 1000 characters or fewer", 400);
+  }
+  const db = createDb();
+  const [row] = await db
+    .update(balanceProofs)
+    .set({ status, note, reviewedAt: new Date() })
+    .where(eq(balanceProofs.id, latest.id))
+    .returning();
+  if (!row) {
+    throw new OrderError("This order has no proof of payment to review.", 409);
+  }
+  return toProof(row);
+}
+
+export async function markOrderCollected(userId: string, key: string): Promise<OrderDetail> {
+  const order = await getOrderRowByKey(key);
+  if (!order || order.userId !== userId) {
+    throw new OrderError("Order not found", 404);
+  }
+  if (order.status !== "ready_for_collection") {
+    throw new OrderError("You can mark this order collected once it is ready for collection.", 409);
+  }
+  const db = createDb();
+  await db.update(orders).set({ status: "collected" }).where(eq(orders.id, order.id));
+  await recordOrderStatusEvent(order.id, "collected", "customer");
+  const updated = await getOrderDetail(order.id);
+  if (!updated) throw new OrderError("Order not found", 404);
+  const { userId: _owner, ...detail } = updated;
+  void _owner;
+  return detail;
 }

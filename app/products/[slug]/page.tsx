@@ -13,7 +13,7 @@ export const revalidate = 120;
 export default async function ProductDetailPage({ params }: { params: { slug: string } }) {
   const product = await getProductBySlug(params.slug);
   if (!product) notFound();
-  const related = (await listProducts({ category: product.category })).filter((p) => p.id !== product.id);
+  const related = (await listProducts({ category: product.category, type: product.typeSlug })).filter((p) => p.id !== product.id);
   const images = product.imageUrls?.length ? product.imageUrls : product.imageUrl ? [product.imageUrl] : [];
 
   return (

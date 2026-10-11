@@ -8,7 +8,7 @@ import { loginHref } from "@/lib/auth/safe-next";
 import { ORDER_STATUS_LABEL, type OrderDetail, type OrderSummary } from "@/lib/order-types";
 import {
   WARRANTY_COLLECTION_DATE_MISSING,
-  WARRANTY_ELIGIBLE_STATUS,
+  isCoverOpenStatus,
   earliestCollectionDate,
   formatCalendarDate,
 } from "@/lib/warranty-policy";
@@ -88,7 +88,7 @@ export default function WarrantyPage() {
     };
   }, [ready, user]);
 
-  const eligible = orders.filter((o) => o.status === WARRANTY_ELIGIBLE_STATUS);
+  const eligible = orders.filter((o) => isCoverOpenStatus(o.status));
 
   const onOrderChange = async (nextNumber: string) => {
     setOrderNumber(nextNumber);

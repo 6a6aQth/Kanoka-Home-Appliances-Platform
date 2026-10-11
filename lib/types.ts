@@ -28,6 +28,11 @@ export interface Product {
   /** Display name from `BRAND`. Writes use `brandId`. */
   brand: string;
   brandId?: string;
+  /** Display name from `CATALOGUE_TYPE`. Writes use `typeId`. */
+  type?: string;
+  typeId?: string;
+  /** Catalogue-type slug, e.g. `home_appliance`. */
+  typeSlug?: string;
   category: Category;
   price: number;
   currency: "MWK";

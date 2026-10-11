@@ -9,10 +9,13 @@ import { GooeyInput } from "@/components/ui/gooey-input";
 import { Button as StatefulButton } from "@/components/ui/stateful-button";
 import { Plus } from "lucide-react";
 import { ConfirmDialog } from "@/components/dashboard/RowActions";
+import BrandLoader from "@/components/ui/BrandLoader";
 
-type CategoryRow = { id: string; name: string; slug: string };
-type BrandRow = { id: string; name: string; logoUrl: string | null };
+type CatalogueTypeRow = { id: string; name: string; slug: string };
+type CategoryRow = { id: string; name: string; slug: string; typeId: string; typeName: string };
+type BrandRow = { id: string; name: string; logoUrl: string | null; typeId: string; typeName: string };
 type DialogState =
+  | { kind: "type"; mode: "create" }
   | { kind: "brand"; mode: "create" }
   | { kind: "brand"; mode: "edit"; brand: BrandRow }
   | { kind: "category"; mode: "create" }
@@ -24,16 +27,22 @@ const fieldClass =
 export default function DashboardCategoriesPage() {
   const [rows, setRows] = useState<CategoryRow[]>([]);
   const [brands, setBrands] = useState<BrandRow[]>([]);
+  const [types, setTypes] = useState<CatalogueTypeRow[]>([]);
   const [brandQuery, setBrandQuery] = useState("");
   const [categoryQuery, setCategoryQuery] = useState("");
+  const [typeQuery, setTypeQuery] = useState("");
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [draftName, setDraftName] = useState("");
+  const [draftSlug, setDraftSlug] = useState("");
+  const [draftTypeId, setDraftTypeId] = useState("");
   const [brandFiles, setBrandFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   savingRef.current = saving;
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [typesLoading, setTypesLoading] = useState(true);
+  const [brandsLoading, setBrandsLoading] = useState(true);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [pendingDelete, setPendingDelete] = useState<{ kind: "brand" | "category"; id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -47,6 +56,20 @@ export default function DashboardCategoriesPage() {
     setRows(body);
   }, []);
 
+  const loadTypes = useCallback(async () => {
+    const res = await fetch("/api/catalogue-types");
+    const body = (await res.json().catch(() => null)) as CatalogueTypeRow[] | { error?: string } | null;
+    if (!res.ok || !Array.isArray(body)) {
+      throw new Error(!Array.isArray(body) ? body?.error ?? "Could not load types" : "Could not load types");
+    }
+    setTypes(body);
+  }, []);
+
+  const defaultTypeId = useCallback(
+    (current?: string) => current || types.find((type) => type.slug === "home_appliance")?.id || types[0]?.id || "",
+    [types]
+  );
+
   const loadBrands = useCallback(async () => {
     const res = await fetch("/api/brands");
     const body = (await res.json().catch(() => null)) as BrandRow[] | { error?: string } | null;
@@ -58,23 +81,34 @@ export default function DashboardCategoriesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        await Promise.all([load(), loadBrands()]);
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load categories");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
+    const run = (task: () => Promise<void>, done: () => void) => {
+      task()
+        .catch((err: unknown) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : "Could not load organisation");
+        })
+        .finally(() => {
+          if (!cancelled) done();
+        });
+    };
+    run(loadTypes, () => setTypesLoading(false));
+    run(loadBrands, () => setBrandsLoading(false));
+    run(load, () => setCategoriesLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [load, loadBrands]);
+  }, [load, loadBrands, loadTypes]);
+
+  const openTypeDialog = () => {
+    setError(null);
+    setDraftName("");
+    setDraftSlug("");
+    setDialog({ kind: "type", mode: "create" });
+  };
 
   const openBrandDialog = (brand?: BrandRow) => {
     setError(null);
     setDraftName(brand?.name ?? "");
+    setDraftTypeId(defaultTypeId(brand?.typeId));
     setBrandFiles([]);
     setDialog(brand ? { kind: "brand", mode: "edit", brand } : { kind: "brand", mode: "create" });
   };
@@ -82,6 +116,7 @@ export default function DashboardCategoriesPage() {
   const openCategoryDialog = (category?: CategoryRow) => {
     setError(null);
     setDraftName(category?.name ?? "");
+    setDraftTypeId(defaultTypeId(category?.typeId));
     setDialog(category ? { kind: "category", mode: "edit", category } : { kind: "category", mode: "create" });
   };
 
@@ -89,6 +124,8 @@ export default function DashboardCategoriesPage() {
     if (savingRef.current) return;
     setDialog(null);
     setDraftName("");
+    setDraftSlug("");
+    setDraftTypeId("");
     setBrandFiles([]);
   }, []);
 
@@ -102,14 +139,36 @@ export default function DashboardCategoriesPage() {
     return body.url;
   };
 
-  const savedKind = useRef<"brand" | "category" | null>(null);
+  const savedKind = useRef<"brand" | "category" | "type" | null>(null);
+
+  const saveType = async () => {
+    if (!dialog || dialog.kind !== "type") throw new Error("Could not save type");
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/catalogue-types", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: draftName, slug: draftSlug }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Could not save type");
+      savedKind.current = "type";
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not save type";
+      setError(message);
+      throw err instanceof Error ? err : new Error(message);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const saveBrand = async () => {
     if (!dialog || dialog.kind !== "brand") throw new Error("Could not save brand");
     setSaving(true);
     setError(null);
     try {
-      const payload: { name: string; logoUrl?: string } = { name: draftName };
+      const payload: { name: string; logoUrl?: string; typeId: string } = { name: draftName, typeId: draftTypeId };
       if (brandFiles[0]) payload.logoUrl = await uploadLogo(brandFiles[0]);
       const editing = dialog.mode === "edit";
       const res = await fetch(editing ? `/api/brands/${dialog.brand.id}` : "/api/brands", {
@@ -138,7 +197,7 @@ export default function DashboardCategoriesPage() {
       const res = await fetch(editing ? `/api/categories/${dialog.category.id}` : "/api/categories", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: draftName }),
+        body: JSON.stringify({ name: draftName, typeId: draftTypeId }),
       });
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "Could not save category");
@@ -181,6 +240,9 @@ export default function DashboardCategoriesPage() {
     }
   };
 
+  const visibleTypes = types.filter((type) =>
+    type.name.toLowerCase().includes(typeQuery.trim().toLowerCase())
+  );
   const visibleBrands = brands.filter((brand) =>
     brand.name.toLowerCase().includes(brandQuery.trim().toLowerCase())
   );
@@ -190,27 +252,69 @@ export default function DashboardCategoriesPage() {
 
   return (
     <div className="px-4 py-8 sm:px-8 sm:py-12">
-      <h1 className="font-display text-4xl tracking-tight text-indigo-950">Categories & brands</h1>
+      <h1 className="font-display text-4xl tracking-tight text-indigo-950">Types, categories & brands</h1>
       {error && !dialog && <p className="mt-6 text-sm text-rust">{error}</p>}
 
       <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-950/10 px-6 py-5 sm:px-8">
-          <h2 className="font-display text-2xl text-indigo-950">Brands</h2>
-          <GooeyInput
-            placeholder="Search..."
-            value={brandQuery}
-            onValueChange={setBrandQuery}
-            tone="light"
-          />
-          <OrganicButton
-            label="Add brand"
-            size="sm"
-            icon={<Plus className="organic-icon" />}
-            onClick={() => openBrandDialog()}
-          />
-        </div>
+        <SectionToolbar
+          title="Types"
+          search={
+            <GooeyInput
+              placeholder="Search..."
+              value={typeQuery}
+              onValueChange={setTypeQuery}
+              tone="light"
+            />
+          }
+          action={
+            <OrganicButton
+              label="Add type"
+              size="sm"
+              icon={<Plus className="organic-icon" />}
+              onClick={openTypeDialog}
+            />
+          }
+        />
         <PillGrid
-          loading={loading}
+          loading={typesLoading}
+          count={visibleTypes.length}
+          empty="No types yet."
+          noMatch={types.length > 0 && visibleTypes.length === 0}
+          noMatchCopy="No type matches that search."
+        >
+          {visibleTypes.map((type) => (
+            <GlowPill key={type.id}>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ivory font-display text-[0.7rem] text-gold-700">
+                {type.name.slice(0, 1)}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm text-indigo-950">{type.name}</span>
+            </GlowPill>
+          ))}
+        </PillGrid>
+      </section>
+
+      <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
+        <SectionToolbar
+          title="Brands"
+          search={
+            <GooeyInput
+              placeholder="Search..."
+              value={brandQuery}
+              onValueChange={setBrandQuery}
+              tone="light"
+            />
+          }
+          action={
+            <OrganicButton
+              label="Add brand"
+              size="sm"
+              icon={<Plus className="organic-icon" />}
+              onClick={() => openBrandDialog()}
+            />
+          }
+        />
+        <PillGrid
+          loading={brandsLoading}
           count={visibleBrands.length}
           empty="No brands yet."
           noMatch={brands.length > 0 && visibleBrands.length === 0}
@@ -226,7 +330,10 @@ export default function DashboardCategoriesPage() {
                   <span className="font-display text-[0.7rem] text-gold-700">{brand.name.slice(0, 1)}</span>
                 )}
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm text-indigo-950">{brand.name}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-indigo-950">
+                {brand.name}
+                <span className="text-indigo-950/40"> · {brand.typeName}</span>
+              </span>
               <PillActions
                 label={brand.name}
                 onEdit={() => openBrandDialog(brand)}
@@ -241,23 +348,27 @@ export default function DashboardCategoriesPage() {
       </section>
 
       <section className="mt-8 overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-950/10 px-6 py-5 sm:px-8">
-          <h2 className="font-display text-2xl text-indigo-950">Categories</h2>
-          <GooeyInput
-            placeholder="Search..."
-            value={categoryQuery}
-            onValueChange={setCategoryQuery}
-            tone="light"
-          />
-          <OrganicButton
-            label="Add category"
-            size="sm"
-            icon={<Plus className="organic-icon" />}
-            onClick={() => openCategoryDialog()}
-          />
-        </div>
+        <SectionToolbar
+          title="Categories"
+          search={
+            <GooeyInput
+              placeholder="Search..."
+              value={categoryQuery}
+              onValueChange={setCategoryQuery}
+              tone="light"
+            />
+          }
+          action={
+            <OrganicButton
+              label="Add category"
+              size="sm"
+              icon={<Plus className="organic-icon" />}
+              onClick={() => openCategoryDialog()}
+            />
+          }
+        />
         <PillGrid
-          loading={loading}
+          loading={categoriesLoading}
           count={visibleCategories.length}
           empty="No categories yet."
           noMatch={rows.length > 0 && visibleCategories.length === 0}
@@ -268,7 +379,10 @@ export default function DashboardCategoriesPage() {
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ivory font-display text-[0.7rem] text-gold-700">
                 {category.name.slice(0, 1)}
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm text-indigo-950">{category.name}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-indigo-950">
+                {category.name}
+                <span className="text-indigo-950/40"> · {category.typeName}</span>
+              </span>
               <PillActions
                 label={category.name}
                 onEdit={() => openCategoryDialog(category)}
@@ -303,13 +417,15 @@ export default function DashboardCategoriesPage() {
       {dialog && (
         <EditorDialog
           title={
-            dialog.kind === "brand"
-              ? dialog.mode === "edit"
-                ? "Edit brand"
-                : "New brand"
-              : dialog.mode === "edit"
-                ? "Edit category"
-                : "New category"
+            dialog.kind === "type"
+              ? "New type"
+              : dialog.kind === "brand"
+                ? dialog.mode === "edit"
+                  ? "Edit brand"
+                  : "New brand"
+                : dialog.mode === "edit"
+                  ? "Edit category"
+                  : "New category"
           }
           onClose={closeDialog}
         >
@@ -321,12 +437,34 @@ export default function DashboardCategoriesPage() {
           >
             <input
               className={fieldClass}
-              placeholder={dialog.kind === "brand" ? "Brand name" : "Category name"}
-              aria-label={dialog.kind === "brand" ? "Brand name" : "Category name"}
+              placeholder={dialog.kind === "brand" ? "Brand name" : dialog.kind === "type" ? "Type name" : "Category name"}
+              aria-label={dialog.kind === "brand" ? "Brand name" : dialog.kind === "type" ? "Type name" : "Category name"}
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
               autoFocus
             />
+            {dialog.kind === "type" && (
+              <input
+                className={fieldClass}
+                placeholder="Slug (optional)"
+                aria-label="Type slug"
+                value={draftSlug}
+                onChange={(e) => setDraftSlug(e.target.value)}
+              />
+            )}
+            {dialog.kind !== "type" && (
+              <label className="block text-[0.7rem] font-medium uppercase tracking-[0.14em] text-gold-700">
+                Type
+                <select className={`${fieldClass} mt-1.5`} value={draftTypeId} onChange={(e) => setDraftTypeId(e.target.value)}>
+                  <option value="">Select a type</option>
+                  {types.map((type) => (
+                    <option key={type.id} value={type.id}>
+                      {type.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {dialog.kind === "brand" && (
               <div className="space-y-3">
                 {dialog.mode === "edit" && dialog.brand.logoUrl && (
@@ -350,6 +488,7 @@ export default function DashboardCategoriesPage() {
                 className="bg-indigo-950 px-5 py-2.5 text-sm tracking-wide text-ivory hover:bg-indigo-900"
                 onClick={async () => {
                   if (dialog.kind === "brand") await saveBrand();
+                  else if (dialog.kind === "type") await saveType();
                   else await saveCategory();
                 }}
                 onComplete={() => {
@@ -357,8 +496,11 @@ export default function DashboardCategoriesPage() {
                     const kind = savedKind.current;
                     setDialog(null);
                     setDraftName("");
+                    setDraftSlug("");
+                    setDraftTypeId("");
                     setBrandFiles([]);
                     if (kind === "brand") void loadBrands();
+                    else if (kind === "type") void loadTypes();
                     else void load();
                   }, 600);
                 }}
@@ -399,6 +541,16 @@ function GlowPill({ children }: { children: ReactNode }) {
   );
 }
 
+function SectionToolbar({ title, search, action }: { title: string; search: ReactNode; action: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-indigo-950/10 px-6 py-5 sm:grid-cols-[1fr_auto_auto] sm:px-8">
+      <h2 className="font-display text-2xl text-indigo-950">{title}</h2>
+      <div className="col-span-2 col-start-1 row-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-1">{search}</div>
+      <div className="col-start-2 row-start-1 justify-self-end sm:col-start-3">{action}</div>
+    </div>
+  );
+}
+
 function PillGrid({
   loading,
   count,
@@ -414,9 +566,17 @@ function PillGrid({
   noMatchCopy: string;
   children: ReactNode;
 }) {
+  if (loading) {
+    return (
+      <div className="px-6 py-8 sm:px-8">
+        <BrandLoader compact label="Loading" />
+      </div>
+    );
+  }
+
   return (
     <div className="max-h-72 overflow-y-auto px-6 py-4 sm:px-8">
-      {!loading && count === 0 && !noMatch && <p className="py-8 text-sm text-indigo-950/45">{empty}</p>}
+      {count === 0 && !noMatch && <p className="py-8 text-sm text-indigo-950/45">{empty}</p>}
       {noMatch && <p className="py-8 text-sm text-indigo-950/45">{noMatchCopy}</p>}
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{children}</ul>
     </div>

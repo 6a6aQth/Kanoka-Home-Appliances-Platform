@@ -147,6 +147,9 @@ export async function startDirectCharge(input: {
   kind: ChargeKind;
   mobile: string;
 }): Promise<{ chargeId: string; orderId: string }> {
+  if (input.kind !== "deposit") {
+    throw new CheckoutError("The balance is a proof of payment, not a mobile-money charge.", 410);
+  }
   const parsed = parseMalawiMobileMoney(input.mobile);
   if (!parsed) {
     throw new CheckoutError("Invalid Mobile Money Number", 400);
@@ -159,17 +162,13 @@ export async function startDirectCharge(input: {
     throw new CheckoutError("Order not found", 404);
   }
 
-  if (input.kind === "deposit") {
-    if (order.status !== "submitted" && order.status !== "payment_failed") {
-      throw new CheckoutError("The deposit can only be paid while the order is awaiting it.", 409);
-    }
-  } else if (order.status !== "awaiting_balance") {
-    throw new CheckoutError("The balance can be paid once the order is awaiting collection.", 409);
+  if (order.status !== "submitted" && order.status !== "payment_failed") {
+    throw new CheckoutError("The deposit can only be paid while the order is awaiting it.", 409);
   }
 
-  const amountMwk = input.kind === "deposit" ? order.depositMwk : order.balanceMwk;
+  const amountMwk = order.depositMwk;
   if (amountMwk <= 0) {
-    throw new CheckoutError(input.kind === "deposit" ? "This order has no deposit due." : "This order has no balance due.", 409);
+    throw new CheckoutError("This order has no deposit due.", 409);
   }
 
   const [completed] = await db
@@ -178,10 +177,7 @@ export async function startDirectCharge(input: {
     .where(and(eq(payments.orderId, order.id), eq(payments.kind, input.kind), eq(payments.status, "completed")))
     .limit(1);
   if (completed) {
-    throw new CheckoutError(
-      input.kind === "deposit" ? "The deposit is already paid." : "The balance is already paid.",
-      409
-    );
+    throw new CheckoutError("The deposit is already paid.", 409);
   }
 
   const [customer] = await db.select().from(users).where(eq(users.id, input.userId)).limit(1);
@@ -197,10 +193,7 @@ export async function startDirectCharge(input: {
     try {
       const result = await fulfillVerifiedCharge(row.paychanguRef);
       if (result.clientStatus === "success") {
-        throw new CheckoutError(
-          input.kind === "deposit" ? "The deposit is already paid." : "The balance is already paid.",
-          409
-        );
+        throw new CheckoutError("The deposit is already paid.", 409);
       }
     } catch (err) {
       if (err instanceof CheckoutError) throw err;

@@ -1,14 +1,22 @@
 import { unstable_cache } from "next/cache";
 import { asc, eq, sql } from "drizzle-orm";
 import { CATALOGUE_BRANDS } from "@/lib/catalogue-brands";
+import { catalogueTypeExists } from "@/lib/catalogue-types";
 import { createDb } from "@/lib/db";
-import { brands, products } from "@/lib/db/schema";
+import { brands, catalogueTypes, products } from "@/lib/db/schema";
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/pg-error";
 import { isUuid } from "@/lib/uuid";
 
 export { CATALOGUE_BRANDS };
 
-export type BrandRow = { id: string; name: string; logoUrl: string | null };
+export type BrandRow = {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  typeId: string;
+  typeSlug: string;
+  typeName: string;
+};
 
 export class BrandError extends Error {
   constructor(
@@ -37,11 +45,25 @@ export function parseLogoUrl(value: unknown): string | null {
   return url.toString();
 }
 
-const brandColumns = { id: brands.id, name: brands.name, logoUrl: brands.logoUrl };
+const brandColumns = {
+  id: brands.id,
+  name: brands.name,
+  logoUrl: brands.logoUrl,
+  typeId: brands.typeId,
+  typeSlug: catalogueTypes.slug,
+  typeName: catalogueTypes.name,
+};
+
+function brandQuery(db: ReturnType<typeof createDb>) {
+  return db
+    .select(brandColumns)
+    .from(brands)
+    .innerJoin(catalogueTypes, eq(brands.typeId, catalogueTypes.id));
+}
 
 async function listBrandsQuery(): Promise<BrandRow[]> {
   const db = createDb();
-  return db.select(brandColumns).from(brands).orderBy(asc(brands.name));
+  return brandQuery(db).orderBy(asc(brands.name));
 }
 
 export const listBrands = unstable_cache(listBrandsQuery, ["catalogue-brands"], {
@@ -61,29 +83,51 @@ export async function canonicalBrandName(name: string): Promise<string | null> {
   return row?.name ?? null;
 }
 
-export async function createBrand(name: string, logoUrl?: unknown): Promise<BrandRow> {
+async function requireTypeId(typeId: string): Promise<string> {
+  if (!isUuid(typeId)) throw new BrandError("typeId must be a UUID", 400);
+  if (!(await catalogueTypeExists(typeId))) throw new BrandError("Choose a catalogue type", 400);
+  return typeId;
+}
+
+async function loadBrand(id: string): Promise<BrandRow | null> {
+  const db = createDb();
+  const [row] = await brandQuery(db).where(eq(brands.id, id)).limit(1);
+  return row ?? null;
+}
+
+export async function createBrand(name: string, logoUrl: unknown, typeId: string): Promise<BrandRow> {
   const cleaned = cleanName(name);
   if (!cleaned) throw new BrandError("Brand name is required", 400);
   if (cleaned.length > 80) throw new BrandError("Brand name must be 80 characters or fewer", 400);
   const logo = parseLogoUrl(logoUrl);
+  const nextTypeId = await requireTypeId(typeId);
 
   const existing = await canonicalBrandName(cleaned);
   if (existing) throw new BrandError("That brand is already on the list", 409);
 
   const db = createDb();
   try {
-    const [row] = await db.insert(brands).values({ name: cleaned, logoUrl: logo }).returning(brandColumns);
+    const [inserted] = await db
+      .insert(brands)
+      .values({ name: cleaned, logoUrl: logo, typeId: nextTypeId })
+      .returning({ id: brands.id });
+    const row = await loadBrand(inserted.id);
+    if (!row) throw new BrandError("Brand create failed", 500);
     return row;
   } catch (err) {
+    if (err instanceof BrandError) throw err;
     if (isUniqueViolation(err)) throw new BrandError("That brand is already on the list", 409);
     throw err;
   }
 }
 
-export async function updateBrand(id: string, input: { name?: string; logoUrl?: unknown }): Promise<BrandRow> {
+export async function updateBrand(
+  id: string,
+  input: { name?: string; logoUrl?: unknown; typeId?: string }
+): Promise<BrandRow> {
   if (!isUuid(id)) throw new BrandError("Brand not found", 404);
   const db = createDb();
-  const [existing] = await db.select(brandColumns).from(brands).where(eq(brands.id, id)).limit(1);
+  const existing = await loadBrand(id);
   if (!existing) throw new BrandError("Brand not found", 404);
 
   const nextName = input.name === undefined ? existing.name : cleanName(input.name);
@@ -95,13 +139,18 @@ export async function updateBrand(id: string, input: { name?: string; logoUrl?: 
   }
 
   const logo = input.logoUrl === undefined ? existing.logoUrl : parseLogoUrl(input.logoUrl);
+  const nextTypeId = input.typeId === undefined ? existing.typeId : await requireTypeId(input.typeId);
+  if (nextTypeId !== existing.typeId) {
+    const [used] = await db.select({ id: products.id }).from(products).where(eq(products.brandId, existing.id)).limit(1);
+    if (used) throw new BrandError("This brand still has products, so its type stays as it is", 409);
+  }
 
   try {
-    const [row] = await db
+    await db
       .update(brands)
-      .set({ name: nextName, logoUrl: logo })
-      .where(eq(brands.id, id))
-      .returning(brandColumns);
+      .set({ name: nextName, logoUrl: logo, typeId: nextTypeId })
+      .where(eq(brands.id, id));
+    const row = await loadBrand(id);
     if (!row) throw new BrandError("Brand not found", 404);
     return row;
   } catch (err) {
@@ -113,9 +162,9 @@ export async function updateBrand(id: string, input: { name?: string; logoUrl?: 
 
 export async function deleteBrand(id: string): Promise<void> {
   if (!isUuid(id)) throw new BrandError("Brand not found", 404);
-  const db = createDb();
-  const [existing] = await db.select(brandColumns).from(brands).where(eq(brands.id, id)).limit(1);
+  const existing = await loadBrand(id);
   if (!existing) throw new BrandError("Brand not found", 404);
+  const db = createDb();
   const [used] = await db.select({ id: products.id }).from(products).where(eq(products.brandId, existing.id)).limit(1);
   if (used) throw new BrandError("Cannot delete a brand that still has products", 409);
   try {

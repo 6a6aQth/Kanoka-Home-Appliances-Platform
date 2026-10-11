@@ -1,15 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, ClipboardList } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
-import { isRemoteImageSrc } from "@/lib/product-image";
-import { ORDER_STATUS_LABEL, type OrderSummary } from "@/lib/order-types";
+import { customerStatusLabel, type OrderSummary } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import BrandLoader from "@/components/ui/BrandLoader";
 import { GooeyInput } from "@/components/ui/gooey-input";
@@ -65,8 +63,7 @@ export default function OrdersPage() {
       const hay = [
         order.orderNumber,
         order.district,
-        ORDER_STATUS_LABEL[order.status],
-        ...(order.previews ?? []).map((line) => line.name),
+        customerStatusLabel(order.status, order.latestProofStatus),
       ]
         .filter(Boolean)
         .join(" ")
@@ -104,7 +101,7 @@ export default function OrdersPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-14 lg:px-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow text-gold-600">Account</p>
           <h1 className="mt-3 font-display text-4xl text-indigo-950">Your orders · {orders.length}</h1>
@@ -125,15 +122,15 @@ export default function OrdersPage() {
       <ul className="mt-10 space-y-5">
         {visibleOrders.map((o) => (
           <li key={o.id} className="overflow-hidden rounded-3xl border border-indigo-950/10 bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-indigo-950/10 px-6 py-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
               <div>
                 <p className="font-mono text-sm text-indigo-950">{o.orderNumber}</p>
                 <p className="mt-1 text-xs text-indigo-950/50">
-                  {new Date(o.createdAt).toLocaleDateString("en-GB")} · {o.itemCount} {o.itemCount === 1 ? "item" : "items"} · Collect in {o.district}
+                  {new Date(o.createdAt).toLocaleDateString("en-GB")} · Items ({o.itemCount}) · Collect in {o.district}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-4">
-                <OrderStatusBadge status={o.status} />
+                <OrderStatusBadge status={o.status} proofStatus={o.latestProofStatus} />
                 <p className="font-mono text-sm text-indigo-950">{formatMWK(o.totalMwk)}</p>
                 <Link
                   href={`/orders/${o.orderNumber}`}
@@ -143,30 +140,6 @@ export default function OrdersPage() {
                 </Link>
               </div>
             </div>
-            {(o.previews ?? []).length > 0 && (
-              <ul className="grid gap-3 p-4 sm:grid-cols-2">
-                {(o.previews ?? []).map((line) => (
-                  <li key={`${o.id}-${line.name}`} className="flex items-center gap-3 rounded-2xl bg-ivory p-3">
-                    <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-white">
-                      {line.imageUrl ? (
-                        <Image
-                          src={line.imageUrl}
-                          alt=""
-                          fill
-                          className="object-contain"
-                          sizes="64px"
-                          unoptimized={isRemoteImageSrc(line.imageUrl)}
-                        />
-                      ) : null}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="line-clamp-2 text-sm text-indigo-950">{line.name}</p>
-                      <p className="mt-1 text-xs text-indigo-950/50">Qty {line.quantity}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
           </li>
         ))}
       </ul>

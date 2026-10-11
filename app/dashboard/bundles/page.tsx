@@ -8,6 +8,8 @@ import { OrganicButton } from "@/components/ui/organic-button";
 import { Onboarding } from "@/components/ui/onboarding";
 import { Plus } from "lucide-react";
 import { ConfirmDialog, RowActions } from "@/components/dashboard/RowActions";
+import BrandLoader from "@/components/ui/BrandLoader";
+import { DialogClose } from "@/components/dashboard/DialogClose";
 
 const fieldClass =
   "mt-1.5 w-full rounded-2xl border border-indigo-950/10 bg-white px-3.5 py-3 text-base text-indigo-950 outline-none transition focus:border-gold-500 focus:ring-2 focus:ring-gold-500/30 sm:py-2.5 sm:text-sm";
@@ -75,13 +77,17 @@ export default function DashboardBundlesPage() {
     }
   };
 
+  if (loading) {
+    return <BrandLoader label="Loading bundles" className="flex min-h-[calc(100dvh-4rem)] items-center justify-center px-6" />;
+  }
+
   return (
     <div className="px-4 py-8 sm:px-8 sm:py-10">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="eyebrow text-gold-600">Merchandising</p>
           <h1 className="mt-3 font-display text-3xl text-indigo-950">Smart Bundles</h1>
-          <p className="mt-1 text-sm text-indigo-950/50">{loading ? "Loading…" : `${bundles.length} bundles`}</p>
+          <p className="mt-1 text-sm text-indigo-950/50">{bundles.length} bundles</p>
         </div>
         <OrganicButton
           label="New bundle"
@@ -232,9 +238,7 @@ function BundleEditor({
         >
           <div className="mb-5 flex items-center justify-between gap-3">
             <Onboarding.StepIndicator />
-            <button type="button" onClick={onClose} className="rounded-full border border-indigo-950/10 px-3 py-1.5 text-xs font-medium text-indigo-950/60 hover:text-indigo-950">
-              Close
-            </button>
+            <DialogClose onClick={onClose} />
           </div>
           {error && <p className="mb-4 text-sm text-rust">{error}</p>}
           <div className="min-h-0 flex-1 overflow-y-auto sm:min-h-[220px]">

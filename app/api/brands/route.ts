@@ -26,11 +26,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const rec = body && typeof body === "object" ? (body as { name?: unknown; logoUrl?: unknown }) : {};
+  const rec =
+    body && typeof body === "object" ? (body as { name?: unknown; logoUrl?: unknown; typeId?: unknown; type_id?: unknown }) : {};
   const name = typeof rec.name === "string" ? rec.name : "";
+  const typeId = typeof rec.typeId === "string" ? rec.typeId : typeof rec.type_id === "string" ? rec.type_id : "";
+  if (!typeId) return NextResponse.json({ error: "typeId is required" }, { status: 400 });
 
   try {
-    const brand = await createBrand(name, rec.logoUrl);
+    const brand = await createBrand(name, rec.logoUrl, typeId);
     revalidateCatalogue();
     return NextResponse.json(brand, { status: 201 });
   } catch (err) {

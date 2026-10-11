@@ -38,3 +38,13 @@ export default function BrandLoader({
     </div>
   );
 }
+
+export function TableLoadingRow({ colSpan }: { colSpan: number }) {
+  return (
+    <tr>
+      <td colSpan={colSpan} className="px-6 py-6">
+        <BrandLoader compact label="Loading" />
+      </td>
+    </tr>
+  );
+}

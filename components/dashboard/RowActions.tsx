@@ -10,11 +10,15 @@ export function RowActions({
   onEdit,
   onDelete,
   editLabel = "Edit",
+  onUpdate,
+  updateLabel = "Update",
 }: {
   label: string;
   onEdit: () => void;
   onDelete: () => void;
   editLabel?: string;
+  onUpdate?: () => void;
+  updateLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -93,6 +97,19 @@ export function RowActions({
             >
               {editLabel}
             </button>
+            {onUpdate && (
+              <button
+                role="menuitem"
+                type="button"
+                className="block w-full px-4 py-2 text-left text-sm text-indigo-950 hover:bg-ivory"
+                onClick={() => {
+                  setOpen(false);
+                  onUpdate();
+                }}
+              >
+                {updateLabel}
+              </button>
+            )}
             <button
               role="menuitem"
               type="button"

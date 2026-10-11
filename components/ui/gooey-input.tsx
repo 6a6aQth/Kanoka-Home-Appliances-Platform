@@ -180,7 +180,7 @@ export function GooeyInput({
   const navy = tone === "navy";
   const surfaceClass = navy
     ? "bg-indigo-950 text-ivory shadow-sm ring-1 ring-ivory/20"
-    : "bg-white text-indigo-950 shadow-sm ring-1 ring-indigo-950/15";
+    : "bg-gold-100 text-indigo-950 shadow-sm";
 
   return (
     <div

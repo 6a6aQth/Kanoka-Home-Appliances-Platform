@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { createDb } from "@/lib/db";
 import { orderItems, orders, products, reviews, users } from "@/lib/db/schema";
 import { isDistrict } from "@/lib/districts";
@@ -6,8 +6,8 @@ import { isUuid } from "@/lib/uuid";
 import { UNVERIFIED_REVIEW_MESSAGE } from "@/lib/review-messages";
 import type { District, Review } from "@/lib/types";
 
-/** Verified-purchase reviews open when the order is ready_for_collection. */
-export const REVIEW_ELIGIBLE_STATUS = "ready_for_collection" as const;
+/** Verified-purchase reviews open at ready for collection and stay open after Collected. */
+export const REVIEW_ELIGIBLE_STATUSES = ["ready_for_collection", "collected"] as const;
 
 export type EligibleReviewProduct = {
   productId: string;
@@ -86,10 +86,23 @@ export async function listReviewsForProduct(productId: string): Promise<Review[]
     })
     .from(reviews)
     .innerJoin(users, eq(reviews.userId, users.id))
-    .where(eq(reviews.productId, productId))
+    .where(and(eq(reviews.productId, productId), eq(reviews.blocked, false)))
     .orderBy(desc(reviews.createdAt));
 
   return rows.map(mapRow);
+}
+
+/** Hide or restore a review. The row stays; public reads omit it while blocked. */
+export async function setReviewBlocked(reviewId: string, blocked: boolean): Promise<{ id: string; blocked: boolean }> {
+  if (!isUuid(reviewId)) throw new ReviewError("Review not found", 404);
+  const db = createDb();
+  const [row] = await db
+    .update(reviews)
+    .set({ blocked })
+    .where(eq(reviews.id, reviewId))
+    .returning({ id: reviews.id, blocked: reviews.blocked });
+  if (!row) throw new ReviewError("Review not found", 404);
+  return row;
 }
 
 function uniqueViolation(err: unknown): boolean {
@@ -138,7 +151,7 @@ export async function createVerifiedReview(
       and(
         eq(orders.userId, userId),
         eq(orderItems.productId, productId),
-        eq(orders.status, REVIEW_ELIGIBLE_STATUS)
+        inArray(orders.status, [...REVIEW_ELIGIBLE_STATUSES])
       )
     )
     .orderBy(desc(orders.createdAt))
@@ -206,7 +219,7 @@ export async function listUnreviewedCollectionProducts(userId: string): Promise<
     .innerJoin(orders, eq(orders.id, orderItems.orderId))
     .innerJoin(products, eq(products.id, orderItems.productId))
     .leftJoin(reviews, and(eq(reviews.userId, userId), eq(reviews.productId, orderItems.productId)))
-    .where(and(eq(orders.userId, userId), eq(orders.status, REVIEW_ELIGIBLE_STATUS), isNull(reviews.id)))
+    .where(and(eq(orders.userId, userId), inArray(orders.status, [...REVIEW_ELIGIBLE_STATUSES]), isNull(reviews.id)))
     .orderBy(desc(orders.createdAt));
 
   const seen = new Set<string>();

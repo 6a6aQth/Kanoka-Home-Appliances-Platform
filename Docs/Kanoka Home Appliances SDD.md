@@ -1,12 +1,12 @@
 # Kanoka Home Appliances — System Design Document (SDD)
 
-**Last Updated:** 2 October 2026
-**Version:** v1.4 (order numbers, status timestamps, catalogue cleanup, stations, warranty)
+**Last Updated:** 9 October 2026
+**Version:** v1.5 (catalogue types, balance proof of payment, admin stage edit, customer directory)
 **Owner / Solo Dev:** MidasCreed Technologies
 **Framework:** M.A.S.T.E.R. (Model → Architecture → Scale → Tradeoffs → Execution → Resilience )
 
 **Brief Project Description:**
-A digital showroom and e-commerce platform for Kanoka Group's Home Appliances division. Customers browse a full product catalogue (washing machines, TVs, microwaves, refrigerators, cookers), buy individually or via curated bundles, pay online, track warranty, and leave reviews. Admin staff manage stock, orders and the catalogue from a dashboard.
+A digital showroom and e-commerce platform for Kanoka Group. Customers browse a catalogue split by type (Home Appliances and Office today; admin can add further types), buy individually or via curated bundles, pay a deposit online, upload proof of the remaining balance, track warranty, and leave reviews. Admin staff manage stock, orders, catalogue types, and customers from a dashboard.
 
 > **Note on scope:** This is a living document. As features are added (loyalty program, multi-vendor, SMS notifications, etc.), it is revised in place — later sections are intentionally not exhaustive.
 
@@ -14,6 +14,7 @@ A digital showroom and e-commerce platform for Kanoka Group's Home Appliances di
 
 ### Changelog
 
+- **v1.5 (9 Oct 2026):** Catalogue rows belong to a `CATALOGUE_TYPE` (seeded `home_appliance` and `office`; admin may add more). Product, category, and brand each require one type; existing rows are Home Appliances. The showroom’s first filter is type. The remaining balance is no longer a second Paychangu Direct Charge: at `awaiting_balance` the customer uploads a proof-of-payment image, and admin approves or declines it. Order actions are Edit (any stage, plus the current stage message), Update (later stages only; Ready for collection stays disabled until the proof is approved), and Delete. Edit may skip the proof; the customer then sees Ready for collection without an approved message, and the timeline shows the proof was not approved. Admin has a customers list (orders, warranties, reviews) and may block a review from the public catalogue. The dashboard sidebar uses `public/Icon Logo.png`. See [Catalogue types](#catalogue-types), [Balance proof of payment](#balance-proof-of-payment), and [Admin customers and reviews](#admin-customers-and-reviews).
 - **v1.4 addendum (2 Oct 2026):** Catalogue photos for products and bundles are Vercel Blob URLs stored on the row (`PRODUCT.image_url` / `image_urls`, `BUNDLE.image_url`). The storefront and admin do not load those from the repo `public` folder. Department photos on the home category grid stay in the codebase, as do the hero, banner, and logo. See [Catalogue images](#catalogue-images).
 - **v1.4 addendum (2 Oct 2026):** Warranty registration still opens only at `ready_for_collection`. The customer supplies the serial; the collection date is the server date of that stage, not a form field. Account lists each registration with days left on the 3-month cover, and still links to register. Admin warranty list does not show order stage. See [Warranty policy](#warranty-policy).
 - **v1.4 addendum (1 Oct 2026):** Out-of-station delivery has **no published MWK fee**. Station collection remains free of delivery fee. Door or address delivery can be arranged; fees vary by destination and are confirmed with the customer (not a cart line). Minimal storefront copy only — see [Delivery stations, estimates, and fees](#delivery-stations-estimates-and-fees).
@@ -33,26 +34,29 @@ A digital showroom and e-commerce platform for Kanoka Group's Home Appliances di
 
 | # | Requirement |
 |---|---|
-| F1 | Browse product catalogue by category (Washing Machines, TVs, Microwaves, Refrigerators, Cookers), brand, price, stock status. There is no product sub-category (not a filter, field, or API query). Form-factor details (e.g. front loader vs top loader) live in `specs` / `highlights` only. |
+| F1 | Browse the showroom by **catalogue type** first (Home Appliances or Office today), then by category, brand, price, and stock status. Categories and brands listed in the filters belong to the selected type. There is no product sub-category (not a filter, field, or API query). Form-factor details (e.g. front loader vs top loader) live in `specs` / `highlights` only. See [Catalogue types](#catalogue-types) |
 | F2 | View product detail via clean slug-based URL (`/products/[slug]`): description, specs, highlights, selling price (no compare-at / strike-through), stock status, images, reviews. `slug` is the public URL key only — it is not a sub-category |
 | F3 | Add to cart, adjust quantity, remove |
 | F4 | Add/remove wishlist items |
 | F5 | Browse and purchase Smart Bundles (Bachelor, Student, Newlywed, Family), each with a marketing tagline and icon |
 | F6 | Create account / sign in, including social login |
-| F7 | Checkout with Paychangu **Direct Charge** (mobile money only) for a **20% deposit** of the order total. The remaining balance is paid later, with a second Direct Charge, once the order is awaiting collection (see [Order stages and deposit](#order-stages-and-deposit) and [Direct Charge payments](#direct-charge-payments)). No hosted Paychangu page and no card payment in this version |
+| F7 | Checkout with Paychangu **Direct Charge** (mobile money only) for a **20% deposit** of the order total. The remaining balance is **not** a second Direct Charge. Once the order is `awaiting_balance`, the customer uploads a proof-of-payment image for `balance_mwk`. Admin approves or declines that proof before **Update** can set `ready_for_collection` (see [Order stages and deposit](#order-stages-and-deposit) and [Balance proof of payment](#balance-proof-of-payment)). No hosted Paychangu page and no card payment in this version |
 | F8 | View order history as a **summary list** (order number, date, district, item count, total, current stage). Open an order to see line items, payments, depot, and a stage timeline with timestamps (see [Order numbers and tracking](#order-numbers-and-tracking)) |
 | F9 | Register a purchased unit for the **3-month technical warranty** once the order is `ready_for_collection` (order number and serial number). The collection date is taken from that stage’s timestamp — the customer does not type it. Account lists the customer’s registrations and how many days of cover remain, and still offers registration. The `/warranty` page also states the **5-day technical inspection** that applies to every item on an order without registration (see [Warranty policy](#warranty-policy)) |
-| F10 | Leave a product review (verified purchase only) from the Account **Reviews** card, and only after that order has reached `ready_for_collection`. Review displays the district it was placed from, for localized social proof (e.g. "Lilongwe") |
+| F10 | Leave a product review (verified purchase only) from the Account **Reviews** card, and only after that order has reached `ready_for_collection`. Review displays the district it was placed from, for localized social proof (e.g. "Lilongwe"). Admin may **block** a review so it is omitted from the public catalogue (see [Admin customers and reviews](#admin-customers-and-reviews)) |
 | F11 | AI Shopping Assistant answers catalogue/stock/bundle/delivery questions (v1: rule-based/simulated per current frontend; upgrade path to live LLM in a later version) |
-| F12 | Admin: full CRUD on products — name, brand (from `BRAND`), category, price, stock/pre-order, description, highlights, featured/new-arrival flags, icon, images. `sku` and `slug` are generated by the server (admin does not type SKU). No sub-category, compare-at price, or per-product warranty days. Categories, brands, and bundles remain admin-managed |
+| F12 | Admin: full CRUD on products — name, **catalogue type**, brand (from `BRAND` of that same type), category (of that same type), price, stock/pre-order, description, highlights, featured/new-arrival flags, icon, images. `sku` and `slug` are generated by the server (admin does not type SKU). No sub-category, compare-at price, or per-product warranty days. Types, categories, brands, and bundles remain admin-managed. A new category or brand must name its type |
 | F13 | Admin: adjust stock levels; stock status auto-derives from count, with an explicit **Pre-Order** override (see [Pre-Order Handling](#pre-order-handling) note below) |
-| F14 | Admin: view every order by human-readable number, set its stage, and see the timestamp of each stage change. The fixed sequence is the normal path. Admin may also overwrite the stage to any canonical value (not only the immediate next one). Admin attaches the collection photo when the order is ready for pickup |
+| F14 | Admin: view every order by human-readable number and see the timestamp of each stage change. Each order’s menu is **Edit**, **Update**, and **Delete**. **Update** moves only to a later canonical stage; **Ready for collection** stays disabled until the latest balance proof is `approved`. **Edit** can change the customer-visible message on the current stage and can set **any** canonical stage, including a skip or a step backward, even when the proof is not approved. **Delete** removes the order. Admin attaches the collection photo when the order is ready for pickup. See [Order stages and deposit](#order-stages-and-deposit) |
 | F15 | Admin: view warranty registrations (customer, order number, product, serial, collection date, when registered). Do not show the order’s current stage |
 | F16 | System sends transactional emails via Resend (specific events TBD — see [Open Items](#open-items)) |
 | F17 | Homepage surfaces **Featured** and **New Arrival** product rails, driven by admin-toggleable flags on each product |
 | F18 | Customers can add a **Pre-Order** product to cart and check out ahead of stock arrival |
 | F19 | Customers can view **Delivery Station** (depot) details — address, phone, Google Maps — for the four collection districts, both standalone and on the order. Stations are collection points the client operates, not a door-to-door ETA (see [Delivery stations, estimates, and fees](#delivery-stations-estimates-and-fees)) |
-| F20 | Public **Privacy Policy** (`/privacy`) and **Terms of Sale** (`/terms`) on the storefront, linked from the footer, account signup, and cart. Copy must describe how this platform actually operates (accounts via Neon Auth including Google, Paychangu Direct Charge so the customer enters a mobile number and operator on Kanoka while the PIN stays on the phone prompt, no card collection, a 20% deposit at checkout and the balance before collection, four collection stations, the 5-day inspection and 3-month registered technical warranty, Malawi as governing law). Pages are static public routes — no new API or table. |
+| F20 | Public **Privacy Policy** (`/privacy`) and **Terms of Sale** (`/terms`) on the storefront, linked from the footer, account signup, and cart. Copy must describe how this platform actually operates (accounts via Neon Auth including Google, Paychangu Direct Charge for the **deposit** so the customer enters a mobile number and operator on Kanoka while the PIN stays on the phone prompt, no card collection, a 20% deposit at checkout, the **remaining balance as an uploaded proof of payment** that Kanoka reviews, four collection stations, the 5-day inspection and 3-month registered technical warranty, Malawi as governing law). Pages are static public routes — no new API or table. |
+| F21 | Admin: create catalogue types beyond the seeded Home Appliances and Office types. Every product, category, and brand belongs to exactly one type (see [Catalogue types](#catalogue-types)) |
+| F22 | Admin: a **Customers** view listing customer accounts. Opening a customer shows that person’s orders, warranty registrations, and reviews. From there admin can block or unblock a review (F10) |
+| F23 | The admin dashboard sidebar mark is the Kanoka icon file `public/Icon Logo.png`, not the woven glyph |
 
 ### 2. Non-Functional Requirements
 
@@ -60,7 +64,7 @@ A digital showroom and e-commerce platform for Kanoka Group's Home Appliances di
 - **Scalability:** must comfortably handle small-business traffic today, with a clear path to scale up without a rewrite (see Scale section)
 - **Latency:** pages should feel instant on typical Malawian mobile connections — prioritize small payload sizes, edge-cached static content
 - **Throughput:** low — see traffic estimation
-- **Security:** authenticated sessions for customers and admin; admin routes gated by role; mobile-money payment via Paychangu Direct Charge (Kanoka collects the mobile number and operator, never the PIN, and never card data); every terminal payment result comes from Paychangu’s verify API; signed webhooks are a backup and are re-verified before they change an order
+- **Security:** authenticated sessions for customers and admin; admin routes gated by role; the **deposit** is mobile money via Paychangu Direct Charge (Kanoka collects the mobile number and operator, never the PIN, and never card data); every terminal **deposit** result comes from Paychangu’s verify API; signed webhooks are a backup and are re-verified before they change an order. The **remaining balance** is a customer-uploaded image reviewed by admin, not a Paychangu charge. Blocked reviews are excluded from public reads
 - **Compliance:** no special regulatory compliance target in v1 (no health data, no card acceptance, so no PCI card scope). The mobile-money PIN is entered on the provider’s phone prompt, not on Kanoka. The storefront **must** publish Privacy Policy and Terms of Sale (F20) so customers can see how personal information and sales are handled. That publication is not a Data Protection Act certification and is not a substitute for independent legal review (see [Open Items](#open-items)).
 - **Disaster Recovery:** rely on Neon's automatic backups + point-in-time restore; Vercel redeploys from Git are the recovery path for the application itself
 - **Observability:** basic — Vercel's built-in logs/analytics and Neon's built-in monitoring; no dedicated APM in v1
@@ -92,7 +96,7 @@ Deliberately modest and honest for the current scale, not enterprise boilerplate
 
 ```mermaid
 flowchart TD
-    A[Visitor lands on Home] --> B[Browse Catalogue / Category]
+    A[Visitor lands on Home] --> B[Showroom: type, then category]
     B --> C[Product Detail Page]
     C --> D{Add to Cart or Wishlist}
     D -->|Cart| E[Cart Page]
@@ -111,8 +115,10 @@ flowchart TD
     SW --> N
     N --> P[Customer may register serials for 3-month technical warranty after collection]
     N --> Q[Customer reviews products only after ready_for_collection]
-    N --> R[Same Direct Charge screen for the balance]
-    R --> S[Admin uploads pickup photo]
+    N --> R[Customer uploads proof of the remaining balance]
+    R --> REV[Admin approves or declines the proof]
+    REV --> S[Update sets ready for collection only after approval, with a pickup photo]
+    N --> EDIT[Edit may set any stage without that approval]
 ```
 
 ### 2. System Components Diagram
@@ -126,7 +132,7 @@ flowchart LR
     subgraph Vercel["Vercel Platform"]
         WEB
         API[Next.js Route Handlers<br/>REST API]
-        BLOB[Vercel Blob<br/>Product Images]
+        BLOB[Vercel Blob<br/>Product images and balance proofs]
     end
 
     subgraph Neon["Neon (Postgres)"]
@@ -175,10 +181,10 @@ sequenceDiagram
     Note over API,DB: A closed tab is covered later by the cron sweep, same rules
     Note over PC,API: Webhook may also arrive; it re-verifies, then uses the same rules
     Note over API,DB: Later admin sets stages through to awaiting_balance
-    U->>FE: Pay remaining balance on the same screen
-    FE->>API: POST /api/orders/[id]/balance
-    API->>PC: Initialize charge for balance_mwk
-    API->>DB: Record PAYMENT kind=balance when verify succeeds
+    U->>FE: Upload proof of payment for the remaining balance
+    FE->>API: POST /api/orders/[id]/balance-proof (image)
+    API->>DB: Store BALANCE_PROOF as pending
+    Note over API,DB: Admin approves or declines. Update to ready_for_collection requires approved. Edit may skip that gate
     Note over API,DB: Admin sets ready_for_collection and stores the pickup photo
 ```
 
@@ -197,11 +203,15 @@ erDiagram
     PRODUCT ||--o{ BUNDLE_ITEM : "included in"
     PRODUCT }o--|| CATEGORY : belongs_to
     PRODUCT }o--|| BRAND : of_brand
+    PRODUCT }o--|| CATALOGUE_TYPE : "of type"
+    CATEGORY }o--|| CATALOGUE_TYPE : "of type"
+    BRAND }o--|| CATALOGUE_TYPE : "of type"
 
     BUNDLE ||--o{ BUNDLE_ITEM : contains
 
     ORDER ||--o{ ORDER_ITEM : contains
-    ORDER ||--o{ PAYMENT : "deposit and balance"
+    ORDER ||--o{ PAYMENT : "deposit"
+    ORDER ||--o{ BALANCE_PROOF : "remaining balance"
     ORDER ||--o{ ORDER_STATUS_EVENT : "stage history"
     ORDER ||--o{ WARRANTY_REGISTRATION : "covers item in"
     ORDER }o--|| DELIVERY_STATION : "collected at"
@@ -214,15 +224,23 @@ erDiagram
         string role "customer | admin"
         timestamp created_at
     }
+    CATALOGUE_TYPE {
+        uuid id PK
+        string name "display, e.g. Home Appliances"
+        string slug "unique, e.g. home_appliance | office"
+        timestamp created_at
+    }
     CATEGORY {
         uuid id PK
         string name
         string slug "URL/filter key, not a sub-category"
+        uuid type_id FK "required"
     }
     BRAND {
         uuid id PK
         string name "unique"
         string logo_url "nullable"
+        uuid type_id FK "required"
         timestamp created_at
     }
     PRODUCT {
@@ -230,6 +248,7 @@ erDiagram
         string sku "unique, server-generated — admin does not type it"
         string slug "unique, for /products/[slug] URLs only"
         string name
+        uuid type_id FK "required; must match category and brand"
         uuid brand_id FK
         uuid category_id FK
         int price_mwk
@@ -279,6 +298,7 @@ erDiagram
         uuid id PK
         uuid order_id FK
         string status "canonical stage or payment_failed"
+        string message "nullable — customer-visible note for this stage"
         timestamp occurred_at
         string source "system | admin | payment"
     }
@@ -291,10 +311,19 @@ erDiagram
     PAYMENT {
         uuid id PK
         uuid order_id FK
-        string kind "deposit | balance"
+        string kind "deposit"
         string paychangu_ref
         string status
         timestamp confirmed_at
+    }
+    BALANCE_PROOF {
+        uuid id PK
+        uuid order_id FK
+        string image_url "Vercel Blob"
+        string status "pending | approved | declined"
+        string note "nullable — admin note on approve or decline"
+        timestamp reviewed_at "nullable"
+        timestamp created_at
     }
     WISHLIST_ITEM {
         uuid user_id FK
@@ -310,6 +339,7 @@ erDiagram
         string body
         string district "snapshotted at creation — see note"
         boolean verified_purchase
+        boolean blocked "default false — hidden from public catalogue when true"
         timestamp created_at
     }
     WARRANTY_REGISTRATION {
@@ -342,6 +372,18 @@ v1.4 also **drops `compare_at_price_mwk`** (no strike-through / discount UI) and
 `sku` is required and unique. **The server generates it on insert** (stable prefix + padded sequence, distinct from `ORDER.order_number`). Admin does not type SKU. Edit shows it read-only.
 
 `BRAND` is a first-class table (admin CRUD already exists). **`PRODUCT.brand_id` is a foreign key** to `BRAND`. Do not store a free-text brand name on the product row. The add/edit product form loads brands from that table.
+
+#### Catalogue types
+
+Kanoka sells more than home appliances. **`CATALOGUE_TYPE`** is the top catalogue grouping. Seed exactly two rows: slug `home_appliance` (name **Home Appliances**) and slug `office` (name **Office**). Admin can create further types (name + slug). Do not hard-code the set as a closed enum in a way that blocks a third type; the two seeds are the starting data, not the limit.
+
+`PRODUCT.type_id`, `CATEGORY.type_id`, and `BRAND.type_id` are required foreign keys. A product’s type must be the same as its category’s type and its brand’s type. The server rejects a mismatch.
+
+Existing products, categories, and brands are backfilled to `home_appliance`. New ones choose a type in the admin form. Category and brand pickers on the product form list only rows of the selected type.
+
+The showroom (`/products`) puts **type first**: Home Appliances and Office (plus any type admin adds later). Default selection is Home Appliances so the current catalogue stays visible. Category chips and the brand list show only rows for that type. Changing type clears the category and brand selection. `GET /api/products` accepts `?type=` (slug). Omitting it returns every type (admin stock still needs the full list, and can filter in the UI).
+
+Homepage **Featured** and **New Arrival** rails list `home_appliance` products only. Office products are reached from the showroom Office filter. Bundles are not typed in v1.5 and stay on `/bundles`.
 
 `icon` is validated at the application layer (e.g. a Zod enum) against a known set of frontend icon keys, rather than as a DB-level constraint, since adding a new icon shouldn't require a migration. `highlights` uses Postgres's native `text[]` array type rather than a child table, since these are simple ordered strings with no other attributes.
 
@@ -384,14 +426,30 @@ Canonical stages, in order:
 | 4 | `warehouse_awaiting_shipping` | International warehouse awaiting shipping | Admin, once Takealot has dispatched |
 | 5 | `estimated_arrival` | Estimated arrival | Admin, when the international warehouse **departs**. Set `shipped_at` if empty, and `estimated_ready_at` to **3 to 4 days** after `shipped_at` (default 4 days; admin may overwrite within that window). Do not show an arrival date before this stage |
 | 6 | `customs_clearance` | Customs clearance processing | Admin |
-| 7 | `awaiting_balance` | Awaiting payment, ready for collection | Admin. Customer may then pay `balance_mwk` with a second Direct Charge |
-| 8 | `ready_for_collection` | Ready for collection | Admin, together with a pickup photo. The customer sees that photo on the order |
+| 7 | `awaiting_balance` | Awaiting payment, ready for collection | Admin. The customer uploads proof of payment for `balance_mwk`. Admin reviews that proof |
+| 8 | `ready_for_collection` | Ready for collection | Admin **Update**, only when the latest proof is `approved`, together with a pickup photo. **Edit** may set this stage without approval. The customer sees that photo on the order |
 
-`payment_failed` stays as an exception, not a numbered stage. A failed or cancelled **deposit** sets `payment_failed` and does not decrement stock. A failed **balance** payment leaves the order on `awaiting_balance` and records the failed `PAYMENT`; it does not roll the stage backwards.
+`payment_failed` stays as an exception, not a numbered stage. A failed or cancelled **deposit** sets `payment_failed` and does not decrement stock.
 
-Admin `PATCH` may set any canonical stage, including a jump or a step backward. Each change appends an `ORDER_STATUS_EVENT` with `occurred_at` (server time) and `source = admin`. System-created `submitted` and payment-driven `deposit_paid` / `payment_failed` also append events (`source = system` or `payment`). The dashboard still offers the next stage in the table as the normal control. Free-text stages are not allowed. Stage 8 requires `collection_image_url` (admin upload to Vercel Blob). The photo is how the customer is told they can collect; a Resend message that links to it remains the email follow-up in [Open Items](#open-items).
+Admin order actions, per order, are **Edit**, **Update**, and **Delete**.
 
-A verified deposit success records `PAYMENT.kind = deposit` with `status = completed`, sets `deposit_paid` when the current stage is `submitted` or `payment_failed`, decrements stock in that same transaction, and is idempotent on `paychangu_ref`. If admin has already moved the order past `deposit_paid`, a late success records the payment and does not pull the stage backward. A verified balance success records `PAYMENT.kind = balance` and does not by itself attach the photo or skip admin. The status poll, the webhook, and the reconciliation sweep all call this same fulfillment. None of them trusts the browser or the initialize response.
+- **Update** offers only canonical stages **after** the current one. **Ready for collection** is shown and **disabled** until the latest `BALANCE_PROOF` for that order is `approved`. Other later stages stay selectable. Entering `estimated_arrival` still sets `shipped_at` when empty and `estimated_ready_at` to 3–4 days after `shipped_at` (default 4). Entering `ready_for_collection` still requires `collection_image_url`.
+- **Edit** can rewrite the customer-visible `message` on the **current** stage event without changing the stage, and can set the order to **any** canonical stage, including the last stage from the first and including a step backward. That overwrite is allowed when the proof is missing, pending, or declined. A stage change appends a new `ORDER_STATUS_EVENT` (`source = admin`) and does not delete earlier events. If Edit sets `ready_for_collection` without an approved proof, the proof is **not** marked approved, the customer does not see an approved message (they see Ready for collection), and the timeline shows that the proof was not approved.
+- **Delete** removes the order.
+
+Each stage change appends an `ORDER_STATUS_EVENT` with `occurred_at` (server time). System-created `submitted` and payment-driven `deposit_paid` / `payment_failed` also append events (`source = system` or `payment`). The optional `message` is shown on the admin and customer timelines next to that stage. Free-text stage names are not allowed. Stage 8 requires `collection_image_url` (admin upload to Vercel Blob). The photo is how the customer is told they can collect; a Resend message that links to it remains the email follow-up in [Open Items](#open-items).
+
+A verified deposit success records `PAYMENT.kind = deposit` with `status = completed`, sets `deposit_paid` when the current stage is `submitted` or `payment_failed`, decrements stock in that same transaction, and is idempotent on `paychangu_ref`. If admin has already moved the order past `deposit_paid`, a late success records the payment and does not pull the stage backward. There is **no balance Direct Charge**. The remaining balance is a proof-of-payment image (see [Balance proof of payment](#balance-proof-of-payment)). The status poll, the webhook, and the reconciliation sweep all call this deposit fulfillment. None of them trusts the browser or the initialize response.
+
+#### Balance proof of payment
+
+At `awaiting_balance` the customer uploads one image of proof that they paid `balance_mwk`. The file goes to Vercel Blob. The row is `BALANCE_PROOF` with `status = pending`. A declined proof may be replaced by a new upload, which becomes the latest proof and is `pending` again.
+
+While the latest proof is `pending`, the admin order **status** control reads **Review POP** instead of the stage badge. Opening it shows the stage timestamps **and** the proof image, with **Approve** and **Decline**. Each action may include an optional note stored on that proof (`note`, `reviewed_at`). Approval and decline are visible on the customer order, including the note when one was saved.
+
+**Update** to `ready_for_collection` is rejected unless the latest proof is `approved`. **Edit** is not subject to that check. If the order reaches `ready_for_collection` without approval, the customer timeline still shows the proof as not approved (pending, declined, or never submitted) and does not show an approved message.
+
+Deposit Direct Charge is unchanged. `POST /api/orders/[id]/balance` is not the collection gate in v1.5. Existing `PAYMENT` rows with `kind = balance` may remain; do not insert new ones, and do not drop that enum value if old rows still use it.
 
 Warranty registration is allowed once the order is `ready_for_collection`. Verified-purchase reviews are allowed only from an order at `ready_for_collection` that contains that product. Both are refused for every earlier stage and for `payment_failed`.
 
@@ -401,7 +459,7 @@ Warranty registration is allowed once the order is `ready_for_collection`. Verif
 
 `GET /api/orders` returns a **summary**: `order_number`, `created_at`, district, item count, totals, current status, and (only from `estimated_arrival` onward) `estimated_ready_at`. It does not list line items.
 
-`GET /api/orders/[id]` (UUID or `order_number`) is the full view: lines (name, qty, unit price), depot (address, phone, maps), payments, pickup photo when present, and `events[]` (`status`, `occurred_at`, `source`) so both `/orders/[id]` and admin fulfilment can show **when** each stage happened.
+`GET /api/orders/[id]` (UUID or `order_number`) is the full view: lines (name, qty, unit price), depot (address, phone, maps), deposit payments, pickup photo when present, the latest balance proof (image, status, note) when one exists, and `events[]` (`status`, `message`, `occurred_at`, `source`) so both `/orders/[id]` and admin fulfilment can show **when** each stage happened and any stage message.
 
 The customer `/orders` page is a compact list that links into that detail. It must not be a wide table of every column plus truncated UUIDs.
 
@@ -421,6 +479,12 @@ The order selector on `/warranty` lists only the customer’s orders at `ready_f
 Cover runs for three calendar months from that collection date (the same day-of-month, or the last day of the target month when that day does not exist). The Account **Warranties** area lists every registration for the signed-in customer: product, serial, order number, collection date, and whole days remaining until the cover end date (for example “48 days remaining”). On the end date the label is “Expires today”. After that date the row stays visible as “Expired”. A **Register warranty** control on Account still opens `/warranty`.
 
 Admin warranty list (F15) shows customer, order number, product, serial, collection date, and registered-at. It does not show the order’s current stage.
+
+#### Admin customers and reviews
+
+Admin **Customers** (`/dashboard/customers`) lists customer accounts (not the admin login). Opening a customer shows that person’s orders, warranty registrations, and reviews.
+
+`REVIEW.blocked` defaults to false. Public `GET /api/reviews` and the product page omit blocked rows. Admin can block or unblock from the customer’s review list. Blocking does not delete the row. The author is not notified in v1.5.
 
 #### Delivery stations, estimates, and fees
 
@@ -447,13 +511,13 @@ The storefront is not in production. Before the v1.4 schema is treated as live, 
 
 #### Direct Charge payments
 
-Field reference: `Docs/Paychangu-Direct-Charge-Guide II.md`. This subsection is how that guide sits on Kanoka. It does not change deposit math or import stages. Warranty and review *eligibility* are v1.4 (`ready_for_collection` only).
+Field reference: `Docs/Paychangu-Direct-Charge-Guide II.md`. This subsection is how that guide sits on Kanoka. It does not change deposit math or import stages. Warranty and review *eligibility* are v1.4 (`ready_for_collection` only). **v1.5 removes the balance Direct Charge.** Only the deposit uses this screen.
 
-Kanoka does not redirect to Paychangu. After `POST /api/checkout` creates the `submitted` order, the customer pays on Kanoka’s checkout screen: choose a mobile-money operator (Airtel Money, TNM Mpamba, or Changu Wallet, loaded from Paychangu), enter the mobile number, and wait while the provider prompts that phone for a PIN. The same screen is used later for `balance_mwk`. The screen follows the guide’s checkout component (amount, operator, mobile, “check your phone”, success, retry). Card and bank-transfer Direct Charge are out of this version.
+Kanoka does not redirect to Paychangu. After `POST /api/checkout` creates the `submitted` order, the customer pays the deposit on Kanoka’s checkout screen: choose a mobile-money operator (Airtel Money, TNM Mpamba, or Changu Wallet, loaded from Paychangu), enter the mobile number, and wait while the provider prompts that phone for a PIN. The screen follows the guide’s checkout component (amount, operator, mobile, “check your phone”, success, retry). Card and bank-transfer Direct Charge are out of this version. The remaining balance is an uploaded proof of payment, not this screen.
 
 A charge id is generated by Kanoka, unique per attempt, and stored as `PAYMENT.paychangu_ref`. Reuse of a charge id is not allowed. The row is inserted when initialize succeeds, with `status = pending` and `confirmed_at` null. Fulfillment looks the order up from that row. It does not decode the charge id.
 
-The initialize response is not a payment result. A terminal result is only `GET /mobile-money/payments/{chargeId}/verify`. Paychangu `success` is stored as `completed`. Paychangu `pending` stays `pending` and does not move the order. Any other verify status, including provider declines (`DECLINED`, `TIMED_OUT`, `INSUFFICIENT_FUNDS`, `EXCEEDED_RETRY_LIMIT`, and the rest), is stored as `failed` and follows the deposit or balance failure rule above. A verified success whose currency is not MWK, or whose amount is not exactly `deposit_mwk` or `balance_mwk` for that kind, is refused and does not fulfill. A later failed attempt does not undo a completed deposit or balance, and does not pull the stage backward. The mobile number is sent to Paychangu with the charge and is not required to be stored. The PIN never reaches Kanoka.
+The initialize response is not a payment result. A terminal result is only `GET /mobile-money/payments/{chargeId}/verify`. Paychangu `success` is stored as `completed`. Paychangu `pending` stays `pending` and does not move the order. Any other verify status, including provider declines (`DECLINED`, `TIMED_OUT`, `INSUFFICIENT_FUNDS`, `EXCEEDED_RETRY_LIMIT`, and the rest), is stored as `failed` and follows the deposit failure rule above. A verified success whose currency is not MWK, or whose amount is not exactly `deposit_mwk`, is refused and does not fulfill. A later failed attempt does not undo a completed deposit and does not pull the stage backward. The mobile number is sent to Paychangu with the charge and is not required to be stored. The PIN never reaches Kanoka.
 
 The customer’s open tab polls `GET /api/payments/[chargeId]/status` about every 4 seconds, and not faster than every couple of seconds. That route verifies, then runs fulfillment. If the tab closes while the charge is still `pending`, `GET /api/cron/reconcile-payments` re-verifies `PAYMENT` rows that have been `pending` for more than a few minutes and runs the same fulfillment. That sweep is required. `POST /api/webhooks/paychangu` is a backup only: the signature header is `Signature`, a bad or missing signature is rejected, and the handler calls verify before fulfillment. It does not trust `status` in the webhook body.
 
@@ -471,10 +535,10 @@ Depots are first-class rows so admin can change address, phone, and Google Maps 
 
 | Route | Method | Purpose | Auth |
 |---|---|---|---|
-| `/api/products` | GET | List/filter products — supports `?category=`, `?brand=`, `?featured=true`, `?newArrival=true`. No `?subCategory=` | Public |
+| `/api/products` | GET | List/filter products — supports `?category=`, `?brand=`, `?type=` (catalogue-type slug), `?featured=true`, `?newArrival=true`. No `?subCategory=` | Public |
 | `/api/products/[slug]` | GET | Product detail, resolved by slug (matches frontend routing) | Public |
-| `/api/products` | POST | Create product. Server generates `sku` and `slug` (slug from name if omitted). Brand must be an existing `BRAND` id. No compare-at, warranty days, or sub-category | Admin |
-| `/api/products/[id]` | PATCH, DELETE | Admin edit / delete. `sku` is not writable. Brand is `brand_id` | Admin |
+| `/api/products` | POST | Create product. Server generates `sku` and `slug` (slug from name if omitted). Requires `type_id` that matches the chosen category and brand. Brand must be an existing `BRAND` id. No compare-at, warranty days, or sub-category | Admin |
+| `/api/products/[id]` | PATCH, DELETE | Admin edit / delete. `sku` is not writable. Brand is `brand_id`. Type must still match category and brand | Admin |
 | `/api/products/[id]/stock` | PATCH | Adjust `stock_count` / toggle `is_preorder`; `stock_status` recomputed server-side | Admin |
 | `/api/bundles` | GET, POST | List / create bundles (incl. `tagline`, `icon`) | GET public, POST admin |
 | `/api/cart` | GET, POST, PATCH, DELETE | Cart operations (pre-order items allowed) | Customer |
@@ -482,15 +546,20 @@ Depots are first-class rows so admin can change address, phone, and Google Maps 
 | `/api/checkout` | POST | Create order at `submitted` with `deposit_mwk` / `balance_mwk`. Does not call Paychangu and does not return a redirect URL | Customer |
 | `/api/paychangu/operators` | GET | Mobile-money operators for the checkout screen (`name`, `ref_id`, `short_code`). The secret key stays on the server | Customer |
 | `/api/orders/[id]/deposit` | POST | Start a deposit Direct Charge (`mobile`, operator ref). Fresh charge id, `PAYMENT` inserted as `pending`. Allowed only when status is `submitted` or `payment_failed` and no completed deposit exists | Customer (own order) |
-| `/api/orders/[id]/balance` | POST | Start a balance Direct Charge for `balance_mwk`. Same body as deposit. Allowed only while status is `awaiting_balance` and no completed balance payment exists | Customer (own order) |
-| `/api/payments/[chargeId]/status` | GET | Poll. Server verifies the charge with Paychangu and, on a terminal result, applies [Direct Charge payments](#direct-charge-payments) | Customer (own order) |
+| `/api/orders/[id]/balance-proof` | POST | Upload a proof-of-payment image for `balance_mwk` to Vercel Blob and insert `BALANCE_PROOF` as `pending`. Allowed only while status is `awaiting_balance`. A new upload after `declined` becomes the latest proof | Customer (own order) |
+| `/api/orders/[id]/balance-proof` | PATCH | Approve or decline the latest proof. Optional `note`. Admin only | Admin |
+| `/api/payments/[chargeId]/status` | GET | Poll. Server verifies the **deposit** charge with Paychangu and, on a terminal result, applies [Direct Charge payments](#direct-charge-payments) | Customer (own order) |
 | `/api/orders` | GET | List own orders as **summaries** (customer) / all orders (admin). Include `order_number` and current status; omit line items | Customer / Admin |
-| `/api/orders/[id]` | GET, PATCH | Full order (UUID or `order_number`). GET includes lines, depot+maps, `events[]` with timestamps. PATCH = admin only: any canonical stage; records `ORDER_STATUS_EVENT`; stage 8 needs pickup photo. See [Order stages and deposit](#order-stages-and-deposit) | Customer read own / Admin update |
-| `/api/webhooks/paychangu` | POST | Backup deposit or balance notice. Verifies the `Signature` header, then re-verifies the charge and applies [Direct Charge payments](#direct-charge-payments). Does not trust the body status | Verified via signature, not user auth |
+| `/api/orders/[id]` | GET, PATCH | Full order (UUID or `order_number`). GET includes lines, depot+maps, deposit payments, latest balance proof, `events[]` with timestamps and `message`. PATCH = admin only. Body distinguishes **Update** (later stage only; `ready_for_collection` requires an `approved` proof and a pickup photo) from **Edit** (optional current-stage `message`, and/or any canonical stage, including when the proof is not approved). Records `ORDER_STATUS_EVENT`. See [Order stages and deposit](#order-stages-and-deposit) | Customer read own / Admin update |
+| `/api/catalogue-types` | GET, POST | List types / create a type (`name`, `slug`) | GET public, POST admin |
+| `/api/customers` | GET | List customer accounts | Admin |
+| `/api/customers/[id]` | GET | That customer’s orders, warranties, and reviews | Admin |
+| `/api/reviews/[id]` | PATCH | Set `blocked` true or false | Admin |
+| `/api/webhooks/paychangu` | POST | Backup **deposit** notice. Verifies the `Signature` header, then re-verifies the charge and applies [Direct Charge payments](#direct-charge-payments). Does not trust the body status. Not used for the remaining balance | Verified via signature, not user auth |
 | `/api/cron/reconcile-payments` | GET | Re-verify `PAYMENT` rows still `pending` for more than a few minutes. Same fulfillment rules | `CRON_SECRET`, not user auth |
 | `/api/warranty` | POST | Register a serial on the caller’s `ready_for_collection` order. Server sets `delivery_date` from that order’s collection event. The client does not send a date | Customer |
 | `/api/account/warranties` | GET | The caller’s registrations with collection date, cover end, and days remaining (Account Warranties) | Customer |
-| `/api/reviews` | GET, POST | List/submit reviews — `district` snapshotted server-side from a `ready_for_collection` source order, not client-supplied | GET public, POST customer |
+| `/api/reviews` | GET, POST | List/submit reviews — `district` snapshotted server-side from a `ready_for_collection` source order, not client-supplied. Public GET omits `blocked` rows | GET public, POST customer |
 | `/api/account/reviews` | GET | Products on the caller's `ready_for_collection` orders that are not yet reviewed (Account Reviews card) | Customer |
 | `/api/upload` | POST | Upload product image to Vercel Blob | Admin |
 | `/api/delivery-stations` | GET | List depots (district, address, phone, `maps_url`) | Public |
@@ -532,7 +601,7 @@ flowchart TD
 - **Daily Active Users:** tens to low hundreds at launch
 - **Peak RPS:** well under 10 req/s even during a promotional spike
 - **Burst traffic:** possible around bundle promotions on social media — Vercel's serverless functions auto-scale per request, so this is absorbed without any manual intervention
-- **Upload/download sizes:** product images, bundle photos, and one pickup photo per order (admin-uploaded, via Vercel Blob) — customers do not upload files. Department, hero, banner, and logo files stay in the repo.
+- **Upload/download sizes:** product images, bundle photos, one pickup photo per order (admin-uploaded), and a customer balance-proof image (via Vercel Blob). Department, hero, banner, and logo files stay in the repo. The admin sidebar logo is `public/Icon Logo.png`.
 - **Read/write ratio:** heavily read-dominant (browsing catalogue) with occasional writes (checkout, review, warranty registration)
 
 ### 2. Capacity Planning
@@ -550,7 +619,7 @@ flowchart TD
 - **Database sharding / partitioning:** **not needed at this scale** — explicitly deferred
 - **Read replicas:** **not needed at this scale** — Neon supports adding them later without a schema change if read load ever becomes a bottleneck
 - **CDN caching:** handled automatically by Vercel's edge network for static assets and cached pages
-- **API gateway throttling / rate limiting:** basic rate limiting on `/api/checkout`, `/api/orders/[id]/deposit`, `/api/orders/[id]/balance`, `/api/payments/[chargeId]/status`, `/api/paychangu/operators`, and `/api/webhooks/paychangu` — lightweight middleware-based limiter, not a dedicated gateway. The reconciliation route is gated by `CRON_SECRET` instead
+- **API gateway throttling / rate limiting:** basic rate limiting on `/api/checkout`, `/api/orders/[id]/deposit`, `/api/orders/[id]/balance-proof`, `/api/payments/[chargeId]/status`, `/api/paychangu/operators`, and `/api/webhooks/paychangu` — lightweight middleware-based limiter, not a dedicated gateway. The reconciliation route is gated by `CRON_SECRET` instead
 
 ### 4. Bottleneck Identification
 
@@ -568,7 +637,7 @@ At current scale, the realistic bottleneck is not infrastructure — it's **data
 | ORM | Drizzle ORM (recommended) | Lightweight, edge/serverless-friendly, low cold-start overhead on Vercel functions — Prisma is a valid alternative if the dev prefers its DX, noted as an open choice |
 | Auth | **Neon Auth** (built on Stack Auth) — email/password + social login | Ships auth + user table integrated directly with the Neon database, avoiding a separate auth vendor and separate user sync problem |
 | API Protocol | REST via Route Handlers | Simplest option for a solo dev; GraphQL/gRPC would add complexity with no benefit at this scale |
-| Payments | **Paychangu — Direct Charge** (mobile money only), twice per order: 20% deposit at checkout, balance when the order is awaiting collection | Drops the hosted page, so a debit cannot disagree with a redirect. The customer authorizes on their phone; Kanoka verifies server-side. Cards are out of this version (see [Open Items](#open-items)). Each attempt is its own `PAYMENT` row; `kind` distinguishes deposit from balance |
+| Payments | **Paychangu — Direct Charge** (mobile money only) for the **20% deposit** at checkout. The **remaining balance** is a customer-uploaded proof of payment that admin approves or declines before the order can be updated to ready for collection | Drops the hosted page for the deposit, so a debit cannot disagree with a redirect. The customer authorizes the deposit on their phone; Kanoka verifies server-side. The balance is evidence Kanoka reviews, not a second charge. Cards are out of this version (see [Open Items](#open-items)). Each deposit attempt is its own `PAYMENT` row |
 | Real-time strategy | **SWR polling** (not WebSockets/SSE) | Solves the exact problem the dev flagged (order/stock status not reflecting live) with a simple, well-understood pattern — no persistent connection infrastructure to operate. WebSockets would be over-engineering at this scale and adds real operational cost on serverless (connection state doesn't fit the model well) |
 | Image storage | **Vercel Blob** | Same platform as deployment — no extra vendor, works natively with `next/image` |
 | Email | **Resend** | Modern, developer-friendly transactional email API; specific trigger events to be defined (see Open Items) |
@@ -646,6 +715,7 @@ Not applicable at this stage — explicitly deferred.
 - [ ] Define rate-limit thresholds for public endpoints
 - [ ] Decide whether the AI Shopping Assistant stays rule-based or moves to a live LLM integration in a future version
 - [x] Order status vocabulary — closed by v1.2. Implement the stages in [Order stages and deposit](#order-stages-and-deposit), not the retired `awaiting_payment | processing | dispatched | delivered` set (`payment_failed` remains for a failed deposit)
+- [x] Balance collection — closed by v1.5. The remaining balance is an uploaded proof of payment, not a second Direct Charge. `POST /api/orders/[id]/balance` is not the collection gate
 - [ ] Resend (or in-app only for v1) when a pickup photo is attached at `ready_for_collection` — the photo on the order page is required either way
 - [ ] Decide the `LOW_STOCK_THRESHOLD` value used to derive `"Low Stock"` (proposed default: 4, matching the current frontend dummy data's implicit threshold)
 - [x] Confirm collection stations: Blantyre Clock Tower Mall, Lilongwe Grand Business Park, Mzuzu Clock Tower Mall, Mangochi Bus Station. Zomba is not a station. Google Maps URLs are required on each row (v1.4)

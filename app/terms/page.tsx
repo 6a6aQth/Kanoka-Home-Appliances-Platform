@@ -45,8 +45,8 @@ const sections: LegalSection[] = [
     id: "payment",
     title: "Payment",
     paragraphs: [
-      "Checkout charges a deposit of 20% of the merchandise total by mobile money on this Site (Paychangu Direct Charge). You enter a mobile number here; 08 is TNM and 09 is Airtel. The balance is charged later the same way, once the order is awaiting collection. Kanoka does not collect card numbers. The PIN is entered only on the prompt on your phone.",
-      "You authorise the deposit shown at checkout, and later the balance shown on the order. A failed or cancelled deposit does not reserve stock; you can send a new prompt from the order. A failed balance payment leaves the order awaiting that balance. Collection is from your delivery station; when the order is ready we show a pickup photo on the order.",
+      "Checkout charges a deposit of 20% of the merchandise total by mobile money on this Site (Paychangu Direct Charge). You enter a mobile number here; 08 is TNM and 09 is Airtel. The remaining balance is not charged the same way. Once the order is awaiting that balance, you upload a proof of payment and Kanoka approves or declines it. Kanoka does not collect card numbers. The PIN for the deposit is entered only on the prompt on your phone.",
+      "You authorise the deposit shown at checkout. A failed or cancelled deposit does not reserve stock; you can send a new prompt from the order. A declined proof of payment leaves the order awaiting the balance, and you can upload another image. Collection is from your delivery station; when the order is ready we show a pickup photo on the order.",
     ],
   },
   {
@@ -54,7 +54,7 @@ const sections: LegalSection[] = [
     title: "Delivery",
     paragraphs: [
       "Kanoka collects from stations in Lilongwe (Grand Business Park), Blantyre (Clock Tower Mall), Mzuzu (Clock Tower Mall), and Mangochi (Bus Station). Collection at those stations has no delivery fee. Delivery to a specific address can be arranged; fees vary by location and are confirmed with Kanoka, and are not charged on this site.",
-      "After the deposit, the order moves through preparation, international shipping, an estimated arrival, and customs. An arrival date is shown only after goods leave the international warehouse (typically three to four days later). You collect from the station for your district once the balance is paid and the order is marked ready for collection.",
+      "After the deposit, the order moves through preparation, international shipping, an estimated arrival, and customs. An arrival date is shown only after goods leave the international warehouse (typically three to four days later). You collect from the station for your district once Kanoka has approved the proof of payment and marked the order ready for collection.",
       "You must provide a reachable phone number. Risk in the goods passes when you, or someone you send, collects the appliance. Please inspect packaging and the appliance on collection and report damage promptly.",
     ],
   },

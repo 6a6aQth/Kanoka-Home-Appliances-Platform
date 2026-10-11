@@ -4,19 +4,24 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { OrganicButton } from "@/components/ui/organic-button";
 import { GooeyInput } from "@/components/ui/gooey-input";
+import { PillSelect } from "@/components/ui/PillSelect";
 import type { Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
 import { productImageSrc } from "@/lib/product-image";
 import StockBadge from "@/components/ui/StockBadge";
 import ProductEditor from "@/components/dashboard/ProductEditor";
 import { ConfirmDialog, RowActions } from "@/components/dashboard/RowActions";
+import { TableLoadingRow } from "@/components/ui/BrandLoader";
 
-type CategoryRow = { id: string; name: string; slug: string };
+type CategoryRow = { id: string; name: string; slug: string; typeId: string; typeSlug: string; typeName: string };
+type CatalogueTypeOption = { id: string; name: string; slug: string };
 
 export default function DashboardProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
+  const [types, setTypes] = useState<CatalogueTypeOption[]>([]);
   const [query, setQuery] = useState("");
+  const [typeSlug, setTypeSlug] = useState("All");
   const [category, setCategory] = useState("All");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +32,11 @@ export default function DashboardProductsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [productRes, categoryRes] = await Promise.all([fetch("/api/products"), fetch("/api/categories")]);
+    const [productRes, categoryRes, typeRes] = await Promise.all([
+      fetch("/api/products"),
+      fetch("/api/categories"),
+      fetch("/api/catalogue-types"),
+    ]);
     const productBody = (await productRes.json().catch(() => null)) as Product[] | { error?: string } | null;
     const categoryBody = (await categoryRes.json().catch(() => null)) as CategoryRow[] | { error?: string } | null;
     if (!productRes.ok) {
@@ -42,8 +51,15 @@ export default function DashboardProductsPage() {
           : "Could not load categories"
       );
     }
+    const typeBody = (await typeRes.json().catch(() => null)) as CatalogueTypeOption[] | { error?: string } | null;
+    if (!typeRes.ok) {
+      throw new Error(
+        typeBody && !Array.isArray(typeBody) ? typeBody.error ?? "Could not load catalogue types" : "Could not load catalogue types"
+      );
+    }
     setProducts(Array.isArray(productBody) ? productBody : []);
     setCategories(Array.isArray(categoryBody) ? categoryBody : []);
+    setTypes(Array.isArray(typeBody) ? typeBody : []);
   }, []);
 
   useEffect(() => {
@@ -63,14 +79,20 @@ export default function DashboardProductsPage() {
   }, [load]);
 
   const categoryOptions = useMemo(() => {
-    const names = new Set(categories.map((row) => row.name));
-    for (const product of products) names.add(product.category);
+    const names = new Set(
+      categories.filter((row) => typeSlug === "All" || row.typeSlug === typeSlug).map((row) => row.name)
+    );
+    for (const product of products) {
+      if (typeSlug !== "All" && product.typeSlug !== typeSlug) continue;
+      names.add(product.category);
+    }
     return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [categories, products]);
+  }, [categories, products, typeSlug]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((p) => {
+      if (typeSlug !== "All" && p.typeSlug !== typeSlug) return false;
       if (category !== "All" && p.category !== category) return false;
       if (!q) return true;
       return (
@@ -79,7 +101,7 @@ export default function DashboardProductsPage() {
         (p.sku ?? "").toLowerCase().includes(q)
       );
     });
-  }, [products, query, category]);
+  }, [products, query, category, typeSlug]);
 
   const patchStock = async (product: Product, nextCount: number, isPreorder = Boolean(product.isPreorder)) => {
     setUpdatingId(product.id);
@@ -124,9 +146,11 @@ export default function DashboardProductsPage() {
           <div>
             <p className="eyebrow text-gold-600">Inventory</p>
             <h1 className="mt-3 font-display text-3xl text-indigo-950">Stock & Products</h1>
-            <p className="mt-1 text-sm text-indigo-950/50">
-              {loading ? "Loading…" : `${filtered.length} of ${products.length} SKUs shown`}
-            </p>
+            {!loading && (
+              <p className="mt-1 text-sm text-indigo-950/50">
+                {filtered.length} of {products.length} SKUs shown
+              </p>
+            )}
           </div>
           <OrganicButton
             label="Add stock"
@@ -135,23 +159,26 @@ export default function DashboardProductsPage() {
             onClick={() => setEditor("new")}
           />
         </div>
-        <div className="mt-5 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
-          <label className="sr-only" htmlFor="stock-category">
-            Category
-          </label>
-          <select
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex flex-wrap gap-3">
+          <PillSelect
+            id="stock-type"
+            ariaLabel="Type"
+            value={typeSlug}
+            onChange={(next) => {
+              setTypeSlug(next);
+              setCategory("All");
+            }}
+            options={[{ value: "All", label: "All types" }, ...types.map((type) => ({ value: type.slug, label: type.name }))]}
+          />
+          <PillSelect
             id="stock-category"
+            ariaLabel="Category"
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="rounded-full border border-indigo-950/15 bg-white px-4 py-2 text-sm text-indigo-950 outline-none focus:border-gold-500"
-          >
-            <option value="All">All categories</option>
-            {categoryOptions.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+            onChange={setCategory}
+            options={[{ value: "All", label: "All categories" }, ...categoryOptions.map((name) => ({ value: name, label: name }))]}
+          />
+          </div>
           <GooeyInput
             placeholder="Search..."
             value={query}
@@ -175,6 +202,7 @@ export default function DashboardProductsPage() {
             </tr>
           </thead>
           <tbody>
+            {loading && <TableLoadingRow colSpan={6} />}
             {!loading && filtered.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-6 py-12 text-center text-indigo-950/50">
@@ -182,7 +210,7 @@ export default function DashboardProductsPage() {
                 </td>
               </tr>
             )}
-            {filtered.map((p) => (
+            {!loading && filtered.map((p) => (
               <tr key={p.id} className="border-b border-indigo-950/5 last:border-0">
                 <td className="max-w-xs px-6 py-4">
                   <div className="flex items-center gap-3">
@@ -234,9 +262,6 @@ export default function DashboardProductsPage() {
           </tbody>
         </table>
       </div>
-      <p className="mt-4 text-xs text-indigo-950/30">
-        Stock and merchandising writes go to Neon. A pre-order SKU at 0 stays Pre-Order, not Out of Stock.
-      </p>
 
       {pendingDelete && (
         <ConfirmDialog

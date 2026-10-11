@@ -1,4 +1,4 @@
-import { ORDER_STATUS_LABEL, type OrderStatus } from "@/lib/order-types";
+import { customerStatusLabel, type BalanceProofStatus, type OrderStatus } from "@/lib/order-types";
 
 const statusStyles: Record<OrderStatus, string> = {
   submitted: "bg-stone-200 text-indigo-950/70",
@@ -9,13 +9,25 @@ const statusStyles: Record<OrderStatus, string> = {
   customs_clearance: "bg-indigo-700/10 text-indigo-700",
   awaiting_balance: "bg-rust/10 text-rust",
   ready_for_collection: "bg-moss/10 text-moss",
+  collected: "bg-indigo-950/10 text-indigo-950",
   payment_failed: "bg-rust/15 text-rust",
 };
 
-export default function OrderStatusBadge({ status }: { status: OrderStatus }) {
+export default function OrderStatusBadge({
+  status,
+  proofStatus,
+}: {
+  status: OrderStatus;
+  proofStatus?: BalanceProofStatus | null;
+}) {
+  const awaitingReview = status === "awaiting_balance" && proofStatus === "pending";
   return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyles[status]}`}>
-      {ORDER_STATUS_LABEL[status]}
+    <span
+      className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+        awaitingReview ? "bg-gold-50 text-gold-700" : statusStyles[status]
+      }`}
+    >
+      {customerStatusLabel(status, proofStatus)}
     </span>
   );
 }

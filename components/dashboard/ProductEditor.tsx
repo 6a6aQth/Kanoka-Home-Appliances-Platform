@@ -6,11 +6,13 @@ import { slugify } from "@/lib/slugify";
 import { formatMWK } from "@/lib/format";
 import { FileUpload } from "@/components/ui/file-upload";
 import { Onboarding } from "@/components/ui/onboarding";
+import { DialogClose } from "@/components/dashboard/DialogClose";
 
 const MAX_PRODUCT_IMAGES = 5;
 
-type CategoryRow = { id: string; name: string; slug: string };
-type BrandOption = { id: string; name: string };
+type CategoryRow = { id: string; name: string; slug: string; typeId?: string };
+type BrandOption = { id: string; name: string; typeId: string };
+type CatalogueTypeOption = { id: string; name: string; slug: string };
 type SpecRow = { label: string; value: string };
 
 const fieldClass =
@@ -28,12 +30,13 @@ function iconForCategory(categories: CategoryRow[], categoryId: string): Product
   return "washer";
 }
 
-function toForm(product: Product | null, categories: CategoryRow[]) {
+function toForm(product: Product | null) {
   return {
     name: product?.name ?? "",
     slug: product?.slug ?? "",
+    typeId: product?.typeId ?? "",
     brandId: product?.brandId ?? "",
-    categoryId: product?.categoryId ?? categories[0]?.id ?? "",
+    categoryId: product?.categoryId ?? "",
     price: product?.price?.toString() ?? "",
     stockCount: String(product?.stockCount ?? 0),
     isPreorder: Boolean(product?.isPreorder),
@@ -62,7 +65,8 @@ export default function ProductEditor({
   onClose: () => void;
   onSaved: (product: Product) => void;
 }) {
-  const [form, setForm] = useState(() => toForm(product, categories));
+  const [form, setForm] = useState(() => toForm(product));
+  const [types, setTypes] = useState<CatalogueTypeOption[]>([]);
   const [brands, setBrands] = useState<BrandOption[]>([]);
   const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
   const [uploadingImages, setUploadingImages] = useState(false);
@@ -77,14 +81,29 @@ export default function ProductEditor({
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/brands");
-        const body = (await res.json().catch(() => null)) as { id?: string; name?: string }[] | null;
-        if (!res.ok || !Array.isArray(body) || cancelled) return;
-        setBrands(
-          body.flatMap((row) => (row.id && row.name ? [{ id: row.id, name: row.name }] : []))
-        );
+        const [brandRes, typeRes] = await Promise.all([fetch("/api/brands"), fetch("/api/catalogue-types")]);
+        const brandBody = (await brandRes.json().catch(() => null)) as
+          | { id?: string; name?: string; typeId?: string }[]
+          | null;
+        const typeBody = (await typeRes.json().catch(() => null)) as CatalogueTypeOption[] | null;
+        if (cancelled) return;
+        if (brandRes.ok && Array.isArray(brandBody)) {
+          setBrands(
+            brandBody.flatMap((row) =>
+              row.id && row.name && row.typeId ? [{ id: row.id, name: row.name, typeId: row.typeId }] : []
+            )
+          );
+        }
+        if (typeRes.ok && Array.isArray(typeBody)) {
+          setTypes(typeBody);
+          setForm((prev) => {
+            if (prev.typeId) return prev;
+            const home = typeBody.find((type) => type.slug === "home_appliance") ?? typeBody[0];
+            return home ? { ...prev, typeId: home.id } : prev;
+          });
+        }
       } catch {
-        /* the select stays empty and save explains that a brand is required */
+        /* the selects stay empty and save explains that a type and brand are required */
       }
     })();
     return () => {
@@ -94,6 +113,20 @@ export default function ProductEditor({
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const brandsForType = brands.filter((brand) => brand.typeId === form.typeId);
+  const categoriesForType = categories.filter((category) => category.typeId === form.typeId);
+
+  const selectType = (typeId: string) => {
+    setForm((prev) => ({
+      ...prev,
+      typeId,
+      brandId: brands.some((brand) => brand.id === prev.brandId && brand.typeId === typeId) ? prev.brandId : "",
+      categoryId: categories.some((category) => category.id === prev.categoryId && category.typeId === typeId)
+        ? prev.categoryId
+        : "",
+    }));
   };
 
   const addGallery = async (files: File[]) => {
@@ -161,6 +194,7 @@ export default function ProductEditor({
     const payload = {
       name: form.name,
       slug: product?.slug || slugify(form.name),
+      typeId: form.typeId,
       brandId: form.brandId,
       categoryId: form.categoryId,
       price: Number(form.price),
@@ -192,7 +226,8 @@ export default function ProductEditor({
     }
   };
 
-  const readyForPrice = form.name.trim().length > 0 && Boolean(form.brandId) && Boolean(form.categoryId);
+  const readyForPrice =
+    form.name.trim().length > 0 && Boolean(form.typeId) && Boolean(form.brandId) && Boolean(form.categoryId);
   const readyForDetails = form.price.trim() !== "" && !Number.isNaN(Number(form.price)) && !Number.isNaN(Number(form.stockCount));
 
   return (
@@ -217,16 +252,14 @@ export default function ProductEditor({
         >
           <div className="mb-5 flex items-center justify-between gap-3">
             <Onboarding.StepIndicator />
-            <button type="button" onClick={onClose} className="rounded-full border border-indigo-950/10 px-3 py-1.5 text-xs font-medium text-indigo-950/60 hover:text-indigo-950">
-              Close
-            </button>
+            <DialogClose onClick={onClose} />
           </div>
           {error && <p className="mb-4 text-sm text-rust">{error}</p>}
           <div className="min-h-0 flex-1 overflow-y-auto sm:min-h-[240px]">
             <Onboarding.Step step={1}>
               <Onboarding.Header
                 title={product ? "Edit the product" : "Add a product"}
-                description="Name, brand, and the department it belongs to."
+                description="Name, catalogue type, brand, and the department it belongs to."
               />
               <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-start">
               <div className="order-2 grid min-w-0 flex-1 gap-4 md:order-1">
@@ -235,15 +268,26 @@ export default function ProductEditor({
                   <input className={fieldClass} value={form.name} onChange={(e) => set("name", e.target.value)} />
                 </label>
                 <label className={labelClass}>
+                  Type
+                  <select className={fieldClass} value={form.typeId} onChange={(e) => selectType(e.target.value)}>
+                    <option value="">Select a type</option>
+                    {types.map((type) => (
+                      <option key={type.id} value={type.id}>
+                        {type.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={labelClass}>
                   Brand
                   <select className={fieldClass} value={form.brandId} onChange={(e) => set("brandId", e.target.value)}>
                     <option value="">Select a brand</option>
-                    {brands.map((brand) => (
+                    {brandsForType.map((brand) => (
                       <option key={brand.id} value={brand.id}>
                         {brand.name}
                       </option>
                     ))}
-                    {form.brandId && !brands.some((brand) => brand.id === form.brandId) ? (
+                    {form.brandId && !brandsForType.some((brand) => brand.id === form.brandId) ? (
                       <option value={form.brandId}>{product?.brand ?? "Current brand"}</option>
                     ) : null}
                   </select>
@@ -251,11 +295,15 @@ export default function ProductEditor({
                 <label className={labelClass}>
                   Category
                   <select className={fieldClass} value={form.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
-                    {categories.map((c) => (
+                    <option value="">Select a category</option>
+                    {categoriesForType.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
                     ))}
+                    {form.categoryId && !categoriesForType.some((c) => c.id === form.categoryId) ? (
+                      <option value={form.categoryId}>{product?.category ?? "Current category"}</option>
+                    ) : null}
                   </select>
                 </label>
               </div>
