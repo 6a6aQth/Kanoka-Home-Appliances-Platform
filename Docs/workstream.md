@@ -245,7 +245,7 @@ Registration already lists only `ready_for_collection` orders (19.2). The custom
 - [x] 20.4 Account page: list those warranties with the countdown (for example “48 days remaining”, “Expires today”, or “Expired”). Keep a Register warranty control that opens `/warranty`. Empty state when the customer has none.
 - [x] 20.5 Admin `/dashboard/warranty`: remove the Order status column. That view does not need the order’s current stage.
 
-### 21.0 Order stage edit and balance proof of payment (generated against SDD v1.5)
+### 21.0 Order stage edit and balance proof of payment (generated against SDD v1.5 )
 
 The orders menu is Update and Delete, and Update can move to any later stage with no proof check. v1.5 splits Edit from Update, stores a customer-visible message on the current stage, and replaces the balance Direct Charge with an uploaded proof that admin approves or declines. Deposit Direct Charge stays.
 
