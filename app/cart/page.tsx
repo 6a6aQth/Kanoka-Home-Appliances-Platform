@@ -210,7 +210,7 @@ export default function CartPage() {
                         <X className="h-4.5 w-4.5" />
                       </button>
                     </div>
-                    <div className="flex items-end justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                       <div className="flex items-center rounded-full border border-indigo-950/15">
                         <button
                           onClick={() => void updateQty(l.id, l.qty - 1)}
@@ -231,7 +231,7 @@ export default function CartPage() {
                           <Plus className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <span className="text-right">
+                      <span className="ml-auto whitespace-nowrap text-right">
                         {listTotal > lineTotal && (
                           <span className="mr-2 font-mono text-xs text-indigo-950/40 line-through">{formatMWK(listTotal)}</span>
                         )}
@@ -271,7 +271,7 @@ export default function CartPage() {
                       <X className="h-4.5 w-4.5" />
                     </button>
                   </div>
-                  <div className="flex items-end justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                     <div className="flex items-center rounded-full border border-indigo-950/15">
                       <button
                         onClick={() => void updateQty(l.id, l.qty - 1)}
@@ -292,7 +292,7 @@ export default function CartPage() {
                         <Plus className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <span className="font-display text-lg text-indigo-950">{formatMWK(lineTotal)}</span>
+                    <span className="ml-auto whitespace-nowrap font-display text-base text-indigo-950">{formatMWK(lineTotal)}</span>
                   </div>
                 </div>
               </div>

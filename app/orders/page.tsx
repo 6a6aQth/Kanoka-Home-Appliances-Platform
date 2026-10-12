@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, ClipboardList } from "lucide-react";
+import { ArrowLeft, ArrowRight, ClipboardList } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
@@ -11,6 +11,14 @@ import { customerStatusLabel, type OrderSummary } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import BrandLoader from "@/components/ui/BrandLoader";
 import { GooeyInput } from "@/components/ui/gooey-input";
+
+function AccountBack() {
+  return (
+    <Link href="/account" className="inline-flex items-center gap-2 text-sm text-indigo-950/60 hover:text-gold-600">
+      <ArrowLeft className="h-4 w-4" /> Your account
+    </Link>
+  );
+}
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -78,30 +86,35 @@ export default function OrdersPage() {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-7xl px-6 py-32 text-center">
-        <p className="text-sm text-rust">{error}</p>
+      <div className="mx-auto max-w-3xl px-6 py-14 lg:px-10">
+        <AccountBack />
+        <p className="mt-8 text-sm text-rust">{error}</p>
       </div>
     );
   }
 
   if (orders.length === 0) {
     return (
-      <div className="mx-auto flex max-w-7xl flex-col items-center px-6 py-32 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-stone-150">
-          <ClipboardList className="h-6 w-6 text-indigo-950/40" />
-        </span>
-        <h1 className="mt-6 font-display text-3xl text-indigo-950">No orders yet</h1>
-        <p className="mt-2 text-indigo-950/50">When you check out, your orders will show up here.</p>
-        <Link href="/products" className="mt-8 inline-flex items-center gap-2 rounded-full bg-indigo-950 px-7 py-3.5 text-sm font-medium text-ivory hover:bg-indigo-900">
-          Enter the showroom <ArrowRight className="h-4 w-4" />
-        </Link>
+      <div className="mx-auto max-w-3xl px-6 py-14 lg:px-10">
+        <AccountBack />
+        <div className="mt-16 flex flex-col items-center text-center">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-stone-150">
+            <ClipboardList className="h-6 w-6 text-indigo-950/40" />
+          </span>
+          <h1 className="mt-6 font-display text-3xl text-indigo-950">No orders yet</h1>
+          <p className="mt-2 text-indigo-950/50">When you check out, your orders will show up here.</p>
+          <Link href="/products" className="mt-8 inline-flex items-center gap-2 rounded-full bg-indigo-950 px-7 py-3.5 text-sm font-medium text-ivory hover:bg-indigo-900">
+            Enter the showroom <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-14 lg:px-10">
-      <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <AccountBack />
+      <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow text-gold-600">Account</p>
           <h1 className="mt-3 font-display text-4xl text-indigo-950">Your orders · {orders.length}</h1>
@@ -144,9 +157,6 @@ export default function OrdersPage() {
         ))}
       </ul>
       )}
-      <Link href="/products" className="mt-8 inline-flex items-center gap-2 text-sm text-indigo-950 hover:text-gold-600">
-        Continue in the showroom <ArrowRight className="h-4 w-4" />
-      </Link>
     </div>
   );
 }

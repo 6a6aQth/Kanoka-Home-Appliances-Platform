@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { UNVERIFIED_REVIEW_MESSAGE } from "@/lib/review-messages";
+import { PillSelect } from "@/components/ui/PillSelect";
 import BrandLoader from "@/components/ui/BrandLoader";
 
 type EligibleProduct = {
@@ -16,6 +17,7 @@ type EligibleProduct = {
 export default function AccountReviews() {
   const [products, setProducts] = useState<EligibleProduct[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [productId, setProductId] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -42,33 +44,52 @@ export default function AccountReviews() {
     };
   }, []);
 
-  function removeProduct(productId: string) {
-    setProducts((current) => (current ?? []).filter((item) => item.productId !== productId));
+  const selected = products?.find((item) => item.productId === productId) ?? null;
+
+  function removeProduct(id: string) {
+    setProducts((current) => (current ?? []).filter((item) => item.productId !== id));
+    setProductId("");
   }
 
   return (
-    <section className="mt-4 rounded-2xl border border-indigo-950/10 bg-white p-6">
-      <p className="font-display text-xl text-indigo-950">Reviews</p>
-      <p className="mt-1 text-sm text-indigo-950/55">
-        Rate a product from an order that is ready for collection.
-      </p>
-
+    <section className="mt-8 rounded-2xl border border-indigo-950/10 bg-white p-6">
       {products === null && <BrandLoader compact label="Loading reviews" />}
 
-      {loadError && <p className="mt-6 text-sm text-red-700">{loadError}</p>}
+      {loadError && <p className="text-sm text-red-700">{loadError}</p>}
 
       {products && products.length === 0 && !loadError && (
-        <p className="mt-6 text-sm text-indigo-950/50">Nothing to review yet.</p>
+        <p className="text-sm text-indigo-950/50">
+          Nothing to review yet. Products show up once an order is ready for collection.
+        </p>
       )}
 
       {products && products.length > 0 && (
-        <ul className="mt-6 space-y-6">
-          {products.map((product) => (
-            <li key={product.productId} className="border-t border-indigo-950/10 pt-6 first:border-t-0 first:pt-0">
-              <ReviewForm product={product} onDone={() => removeProduct(product.productId)} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <label htmlFor="review-product" className="block text-xs text-indigo-950/50">
+            Products bought so far
+          </label>
+          <div className="mt-2">
+            <PillSelect
+              id="review-product"
+              ariaLabel="Products bought so far"
+              fullWidth
+              value={productId}
+              onChange={setProductId}
+              options={[
+                { value: "", label: "Select a product" },
+                ...products.map((product) => ({
+                  value: product.productId,
+                  label: `${product.name} · ${product.orderNumber}`,
+                })),
+              ]}
+            />
+          </div>
+          {selected && (
+            <div className="mt-6 border-t border-indigo-950/10 pt-6">
+              <ReviewForm product={selected} onDone={() => removeProduct(selected.productId)} />
+            </div>
+          )}
+        </>
       )}
     </section>
   );

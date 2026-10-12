@@ -71,7 +71,7 @@ export default function Navbar() {
             alt="Kanoka"
             width={340}
             height={96}
-            className="h-10 w-auto max-w-[7.25rem] object-contain object-left sm:h-14 sm:max-w-none lg:h-16"
+            className="h-10 w-auto max-w-[6.25rem] object-contain object-left sm:h-14 sm:max-w-none lg:h-16"
             priority
           />
         </Link>
@@ -95,7 +95,7 @@ export default function Navbar() {
             <Link
               href="/account"
               aria-label="Account"
-              className="hidden h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5 lg:flex"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-indigo-950/70 transition hover:bg-indigo-950/5"
             >
               <User className="h-4.5 w-4.5" />
               <span className="sr-only">Signed in as {user.name}</span>

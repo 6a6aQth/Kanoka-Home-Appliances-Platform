@@ -5,18 +5,28 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ClipboardList, MapPin, ShieldCheck, Star } from "lucide-react";
 import AccountBackdrop from "@/components/account/AccountBackdrop";
-import AccountReviews from "@/components/account/AccountReviews";
-import AccountWarranties from "@/components/account/AccountWarranties";
 import BrandLoader from "@/components/ui/BrandLoader";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 
-const linkCards = [
+const cards = [
   {
     href: "/orders",
     title: "Orders",
     description: "Track an order, or open one you already placed.",
     icon: ClipboardList,
+  },
+  {
+    href: "/account/warranties",
+    title: "Warranties",
+    description: "Register a serial for the 3-month technical warranty once the order is ready for collection.",
+    icon: ShieldCheck,
+  },
+  {
+    href: "/account/reviews",
+    title: "Reviews",
+    description: "Rate a product once the order is ready for collection.",
+    icon: Star,
   },
   {
     href: "/account/address",
@@ -26,27 +36,11 @@ const linkCards = [
   },
 ] as const;
 
-const panelCards = [
-  {
-    id: "warranties" as const,
-    title: "Warranties",
-    description: "Register a serial for the 3-month technical warranty once the order is ready for collection.",
-    icon: ShieldCheck,
-  },
-  {
-    id: "reviews" as const,
-    title: "Reviews",
-    description: "Rate a product from an order that is ready for collection.",
-    icon: Star,
-  },
-];
-
 export default function AccountPage() {
   const router = useRouter();
   const pathname = usePathname();
   const { user, isPending, signOut } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
-  const [panel, setPanel] = useState<"warranties" | "reviews" | null>(null);
 
   useEffect(() => {
     if (isPending || user) return;
@@ -95,22 +89,10 @@ export default function AccountPage() {
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-4 lg:gap-4">
-          <AccountLinkCard {...linkCards[0]} />
-          {panelCards.map((card) => (
-            <AccountPanelCard
-              key={card.id}
-              title={card.title}
-              description={card.description}
-              icon={card.icon}
-              open={panel === card.id}
-              onToggle={() => setPanel((current) => (current === card.id ? null : card.id))}
-            />
+          {cards.map((card) => (
+            <AccountLinkCard key={card.href} {...card} />
           ))}
-          <AccountLinkCard {...linkCards[1]} />
         </div>
-
-        {panel === "warranties" && <AccountWarranties />}
-        {panel === "reviews" && <AccountReviews />}
       </div>
     </div>
   );
@@ -136,26 +118,6 @@ function AccountLinkCard({
     <Link href={href} className={cardClass()}>
       <CardBody icon={Icon} title={title} description={description} />
     </Link>
-  );
-}
-
-function AccountPanelCard({
-  title,
-  description,
-  icon,
-  open,
-  onToggle,
-}: {
-  title: string;
-  description: string;
-  icon: typeof ClipboardList;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button type="button" aria-expanded={open} onClick={onToggle} className={`w-full ${cardClass(open)}`}>
-      <CardBody icon={icon} title={title} description={description} />
-    </button>
   );
 }
 

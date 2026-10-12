@@ -46,14 +46,8 @@ export default function AccountWarranties() {
   }, []);
 
   return (
-    <section className="mt-10 rounded-2xl border border-indigo-950/10 bg-white p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="font-display text-xl text-indigo-950">Warranties</p>
-          <p className="mt-1 text-sm text-indigo-950/55">
-            Three-month technical cover from the collection date. Physical damage is not covered.
-          </p>
-        </div>
+    <section className="mt-8 rounded-2xl border border-indigo-950/10 bg-white p-6">
+      <div className="flex justify-end">
         <Link
           href="/warranty"
           className="inline-flex shrink-0 items-center justify-center rounded-full bg-indigo-950 px-5 py-2.5 text-sm font-medium text-ivory transition hover:bg-indigo-900"

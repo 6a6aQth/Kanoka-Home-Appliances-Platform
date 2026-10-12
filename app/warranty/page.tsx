@@ -12,6 +12,7 @@ import {
   earliestCollectionDate,
   formatCalendarDate,
 } from "@/lib/warranty-policy";
+import { PillSelect } from "@/components/ui/PillSelect";
 import BrandLoader from "@/components/ui/BrandLoader";
 
 type UnitRow = {
@@ -219,27 +220,23 @@ export default function WarrantyPage() {
           {submitError && <p className="text-sm text-rust">{submitError}</p>}
 
           <div>
-            <label
-              htmlFor="warranty-order"
-              className="mb-2 block text-xs font-medium uppercase tracking-wideish text-indigo-950/50"
-            >
+            <p id="warranty-order-label" className="mb-2 block text-xs font-medium uppercase tracking-wideish text-indigo-950/50">
               Order number
-            </label>
-            <select
+            </p>
+            <PillSelect
               id="warranty-order"
-              required
+              ariaLabel="Order number"
+              fullWidth
               value={orderNumber}
-              onChange={(e) => void onOrderChange(e.target.value)}
-              className="w-full rounded-xl border border-indigo-950/15 bg-ivory px-4 py-3.5 text-sm outline-none focus:border-gold-500"
-            >
-              <option value="">Select an order by number</option>
-              {eligible.map((o) => (
-                <option key={o.id} value={o.orderNumber}>
-                  {o.orderNumber} · {ORDER_STATUS_LABEL[o.status]} ·{" "}
-                  {new Date(o.createdAt).toLocaleDateString("en-GB")}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => void onOrderChange(value)}
+              options={[
+                { value: "", label: "Select an order by number" },
+                ...eligible.map((order) => ({
+                  value: order.orderNumber,
+                  label: `${order.orderNumber} · ${ORDER_STATUS_LABEL[order.status]} · ${new Date(order.createdAt).toLocaleDateString("en-GB")}`,
+                })),
+              ]}
+            />
           </div>
 
           {loadingOrder && <BrandLoader compact label="Loading products" />}
