@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { SlidersHorizontal, X } from "lucide-react";
 import { Product } from "@/lib/types";
 import ProductCard from "./ProductCard";
 import { PillSelect } from "@/components/ui/PillSelect";
@@ -47,7 +46,6 @@ export default function ProductsBrowser({
   const [stock, setStock] = useState<string[]>([]);
   const [maxPrice, setMaxPrice] = useState<number>(11000000);
   const [sort, setSort] = useState<(typeof sortOptions)[number]["value"]>("featured");
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const categoryNames = useMemo(() => {
     const names = new Set(
@@ -122,11 +120,29 @@ export default function ProductsBrowser({
     </div>
   );
 
+  const selectClass =
+    "w-full rounded-lg border border-indigo-950/15 bg-ivory px-3 py-2.5 text-sm text-indigo-950 outline-none focus:border-gold-500";
+
   const FiltersPanel = (
-    <div className="space-y-8">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-5 lg:grid-cols-1 lg:gap-8 [&>*]:min-w-0">
       <div>
-        <p className="mb-3 eyebrow text-indigo-950/40">Category</p>
-        <div className="space-y-1">
+        <label htmlFor="showroom-category" className="mb-3 block eyebrow text-indigo-950/40">
+          Category
+        </label>
+        <select
+          id="showroom-category"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          className={`${selectClass} lg:hidden`}
+        >
+          <option value="All">All categories</option>
+          {categoryNames.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <div className="hidden space-y-1 lg:block">
           {["All", ...categoryNames].map((c) => (
             <button
               key={c}
@@ -142,11 +158,14 @@ export default function ProductsBrowser({
       </div>
 
       <div>
-        <p className="mb-3 eyebrow text-indigo-950/40">Brand</p>
+        <label htmlFor="showroom-brand" className="mb-3 block eyebrow text-indigo-950/40">
+          Brand
+        </label>
         <select
+          id="showroom-brand"
           value={brand}
           onChange={(e) => setBrand(e.target.value)}
-          className="w-full rounded-lg border border-indigo-950/15 bg-ivory px-3 py-2.5 text-sm text-indigo-950 outline-none focus:border-gold-500"
+          className={selectClass}
         >
           <option value="All">All Brands</option>
           {brandNames.map((b) => (
@@ -155,7 +174,7 @@ export default function ProductsBrowser({
         </select>
       </div>
 
-      <div>
+      <div className="col-span-2 lg:col-span-1">
         <p className="mb-3 eyebrow text-indigo-950/40">Availability</p>
         <div className="space-y-2">
           {stockOptions.map((s) => (
@@ -172,7 +191,7 @@ export default function ProductsBrowser({
         </div>
       </div>
 
-      <div>
+      <div className="col-span-2 lg:col-span-1">
         <div className="mb-3 flex items-center justify-between">
           <p className="eyebrow text-indigo-950/40">Max Price</p>
           <span className="font-mono text-xs text-indigo-950/60">MWK {maxPrice.toLocaleString()}</span>
@@ -191,47 +210,26 @@ export default function ProductsBrowser({
   );
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-14 lg:px-10">
-      <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-14 lg:px-10">
+      <div className="mb-6 flex flex-col gap-4 lg:mb-10 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="eyebrow text-gold-600">The Showroom</p>
-          <h1 className="mt-3 font-display text-4xl text-indigo-950">Full Catalogue</h1>
+          <h1 className="mt-3 font-display text-3xl text-indigo-950 sm:text-4xl">Full Catalogue</h1>
           <div className="mt-5">{TypePicker}</div>
           <p className="mt-4 text-sm text-indigo-950/50">{filtered.length} products available</p>
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setMobileFiltersOpen(true)}
-            className="flex items-center gap-2 rounded-full border border-indigo-950/15 px-4 py-2.5 text-sm text-indigo-950 lg:hidden"
-          >
-            <SlidersHorizontal className="h-4 w-4" /> Filters
-          </button>
-          <PillSelect
-            ariaLabel="Sort products"
-            value={sort}
-            onChange={(value) => setSort(value as typeof sort)}
-            options={sortOptions.map((option) => ({ value: option.value, label: option.label }))}
-          />
-        </div>
+        <PillSelect
+          ariaLabel="Sort products"
+          value={sort}
+          onChange={(value) => setSort(value as typeof sort)}
+          options={sortOptions.map((option) => ({ value: option.value, label: option.label }))}
+        />
       </div>
 
-      <div className="grid grid-cols-1 gap-12 lg:grid-cols-[240px_1fr]">
-        <aside className="hidden lg:block">{FiltersPanel}</aside>
-
-        {mobileFiltersOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div className="absolute inset-0 bg-indigo-950/50" onClick={() => setMobileFiltersOpen(false)} />
-            <div className="relative ml-auto h-full w-[85vw] max-w-sm overflow-y-auto bg-ivory p-6">
-              <div className="mb-6 flex items-center justify-between">
-                <p className="font-display text-lg text-indigo-950">Filters</p>
-                <button onClick={() => setMobileFiltersOpen(false)} aria-label="Close filters">
-                  <X className="h-5 w-5 text-indigo-950" />
-                </button>
-              </div>
-              {FiltersPanel}
-            </div>
-          </div>
-        )}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[240px_1fr] lg:gap-12">
+        <aside className="rounded-3xl border border-indigo-950/10 bg-white p-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0">
+          {FiltersPanel}
+        </aside>
 
         {filtered.length > 0 ? (
           <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 xl:grid-cols-4">

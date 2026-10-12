@@ -91,6 +91,8 @@ export interface GooeyInputProps {
   gooeyBlur?: number;
   /** Navy is the storefront and orders control. Light matches the admin stock search. */
   tone?: "navy" | "light";
+  /** Collapsed control is a round icon, with the field shown only after it opens. */
+  iconOnlyCollapsed?: boolean;
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
@@ -107,6 +109,7 @@ export function GooeyInput({
   expandedOffset = 50,
   gooeyBlur = 5,
   tone = "navy",
+  iconOnlyCollapsed = false,
   value: valueProp,
   defaultValue = "",
   onValueChange,
@@ -211,7 +214,8 @@ export function GooeyInput({
             disabled={disabled}
             onClick={handleExpand}
             className={cn(
-              "flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-medium outline-none transition-[color,box-shadow] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+              "flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-sm font-medium outline-none transition-[color,box-shadow] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+              iconOnlyCollapsed && !isExpanded ? "px-0" : "px-4",
               surfaceClass,
               classNames?.trigger,
             )}
@@ -219,6 +223,7 @@ export function GooeyInput({
             {!isExpanded ? (
               <SearchIcon layoutId={iconLayoutId} />
             ) : null}
+            {iconOnlyCollapsed && !isExpanded ? null : (
             <motion.input
               layoutId={inputLayoutId}
               ref={inputRef}
@@ -243,6 +248,7 @@ export function GooeyInput({
                 classNames?.input,
               )}
             />
+            )}
           </button>
         </motion.div>
 

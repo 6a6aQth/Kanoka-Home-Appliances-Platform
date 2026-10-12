@@ -9,7 +9,9 @@ import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { formatMWK } from "@/lib/format";
 import { splitDeposit } from "@/lib/deposit";
+import { DISTRICTS } from "@/lib/districts";
 import { loginHref } from "@/lib/auth/safe-next";
+import type { DeliveryStation } from "@/lib/types";
 import CatalogueImage from "@/components/product/CatalogueImage";
 import { isRemoteImageSrc, productImageSrc } from "@/lib/product-image";
 import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
@@ -33,6 +35,9 @@ export default function CartPage() {
     clearCart,
   } = useCart();
   const [ready, setReady] = useState(false);
+  const [stations, setStations] = useState<DeliveryStation[]>([]);
+  const [stationId, setStationId] = useState("");
+  const [stationsError, setStationsError] = useState<string | null>(null);
   const [placed, setPlaced] = useState<{
     orderId: string;
     orderNumber: string;
@@ -52,6 +57,35 @@ export default function CartPage() {
     setReady(true);
   }, [isPending, user, router, pathname]);
 
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/delivery-stations");
+        const body = (await res.json().catch(() => null)) as DeliveryStation[] | { error?: string } | null;
+        if (!res.ok || !Array.isArray(body)) {
+          throw new Error(body && !Array.isArray(body) ? body.error ?? "Could not load delivery stations" : "Could not load delivery stations");
+        }
+        if (!cancelled) {
+          setStations(
+            [...body].filter((station) => station.id).sort((a, b) => DISTRICTS.indexOf(a.district) - DISTRICTS.indexOf(b.district))
+          );
+        }
+      } catch (err) {
+        if (!cancelled) setStationsError(err instanceof Error ? err.message : "Could not load delivery stations");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready]);
+
+  useEffect(() => {
+    if (stationId || !deliveryStation?.id) return;
+    setStationId(deliveryStation.id);
+  }, [deliveryStation, stationId]);
+
   const blocked = lines.some((l) =>
     l.kind === "bundle" ? l.products.some((p) => p.stockStatus === "Out of Stock") : l.product.stockStatus === "Out of Stock"
   );
@@ -59,7 +93,11 @@ export default function CartPage() {
   async function startDepositCharge(input: { mobile: string }) {
     let order = placedRef.current;
     if (!order) {
-      const res = await fetch("/api/checkout", { method: "POST" });
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deliveryStationId: stationId }),
+      });
       const body = (await res.json().catch(() => null)) as {
         orderId?: string;
         orderNumber?: string;
@@ -98,6 +136,7 @@ export default function CartPage() {
     return <BrandLoader label="Loading cart" />;
   }
 
+  const selectedStation = stations.find((station) => station.id === stationId) ?? null;
   const quoted = splitDeposit(subtotal);
   const depositMwk = placed?.depositMwk ?? quoted.depositMwk;
   const balanceMwk = placed?.balanceMwk ?? quoted.balanceMwk;
@@ -287,13 +326,36 @@ export default function CartPage() {
               <span className="font-mono text-gold-300">{formatMWK(depositMwk)}</span>
             </div>
           </div>
+          <label htmlFor="checkout-station" className="mt-6 block text-sm text-ivory/80">
+            Delivery station
+            <select
+              id="checkout-station"
+              value={stationId}
+              disabled={Boolean(placed) || stations.length === 0}
+              onChange={(event) => setStationId(event.target.value)}
+              className="mt-2 w-full rounded-xl border border-ivory/15 bg-ivory px-3 py-2.5 text-sm text-indigo-950 outline-none focus:border-gold-400 disabled:opacity-60"
+            >
+              <option value="">Select a station</option>
+              {stations.map((station) => (
+                <option key={station.id} value={station.id}>
+                  {station.district} — {station.address}
+                </option>
+              ))}
+            </select>
+          </label>
+          {selectedStation && (
+            <p className="mt-2 text-xs leading-relaxed text-ivory/55">
+              Collect from {selectedStation.address}. Phone {selectedStation.phone}.
+            </p>
+          )}
+          {stationsError && <p className="mt-2 text-xs text-gold-300">{stationsError}</p>}
           <MobileMoneyForm
             payLabel="Pay deposit"
             fieldId="cart-mobile"
-            disabled={!placed && (!deliveryStation || blocked || lines.length === 0)}
+            disabled={!placed && (!stationId || blocked || lines.length === 0)}
             disabledReason={
-              !deliveryStation
-                ? "Choose a collection district on your account to pay."
+              !stationId
+                ? "Choose a delivery station for this order."
                 : blocked
                   ? "Remove out-of-stock items before paying."
                   : undefined

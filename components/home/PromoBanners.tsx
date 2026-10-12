@@ -26,7 +26,7 @@ export default function PromoBanners({ variant }: { variant: "showroom" | "kitch
   return (
     <section className="overflow-hidden bg-indigo-950">
       <div className="grid items-center lg:grid-cols-[minmax(0,1.15fr)_minmax(0,24rem)_minmax(16rem,20rem)]">
-        <div className="relative mx-auto aspect-[738/338] w-full max-w-3xl">
+        <div className="relative mx-auto h-36 w-full max-w-3xl sm:aspect-[738/338] sm:h-auto">
           <Image
             src="/Banner-Image.png"
             alt="Washers, fridges, and kitchen appliances"
@@ -35,14 +35,14 @@ export default function PromoBanners({ variant }: { variant: "showroom" | "kitch
             sizes="(min-width: 1024px) 46vw, 100vw"
           />
         </div>
-        <div className="flex min-w-0 flex-col justify-center px-6 py-8 text-left lg:px-8 lg:py-10">
+        <div className="flex min-w-0 flex-col justify-center px-4 py-5 text-left sm:px-6 sm:py-8 lg:px-8 lg:py-10">
           <p className="eyebrow text-gold-400">Showroom</p>
           <h2 className="mt-2 font-display text-3xl leading-tight text-ivory sm:text-4xl">Add more to the house.</h2>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-ivory/80 lg:text-base">
             Washing machines, televisions, fridges and cookers, ready to collect from four stations.
           </p>
         </div>
-        <div className="flex min-w-0 items-center px-6 pb-8 lg:px-6 lg:py-8">
+        <div className="flex min-w-0 items-center px-4 pb-6 sm:px-6 sm:pb-8 lg:px-6 lg:py-8">
           <KanokaIsland />
         </div>
       </div>

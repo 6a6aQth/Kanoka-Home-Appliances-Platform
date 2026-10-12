@@ -5,7 +5,7 @@ import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
-export async function POST() {
+export async function POST(request: Request) {
   const result = await requireCustomer();
   if (!isCustomerGuard(result)) return result;
 
@@ -17,8 +17,16 @@ export async function POST() {
     );
   }
 
+  let deliveryStationId: string | undefined;
   try {
-    const created = await checkoutFromCart(result.user);
+    const body = (await request.json()) as { deliveryStationId?: unknown };
+    if (typeof body.deliveryStationId === "string") deliveryStationId = body.deliveryStationId;
+  } catch {
+    deliveryStationId = undefined;
+  }
+
+  try {
+    const created = await checkoutFromCart(result.user, deliveryStationId);
     return NextResponse.json(created);
   } catch (err) {
     if (err instanceof CheckoutError) {

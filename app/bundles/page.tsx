@@ -30,7 +30,7 @@ export default async function BundlesPage() {
 
   return (
     <div>
-      <section className="bg-indigo-950">
+      <section className="relative overflow-hidden bg-indigo-950">
         <div className="woven-pattern absolute inset-0 opacity-30" />
         <div className="relative mx-auto max-w-7xl px-6 py-20 lg:px-10">
           <p className="eyebrow text-gold-400">Smart Bundles</p>

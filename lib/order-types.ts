@@ -131,6 +131,7 @@ export type OrderSummary = {
   latestProofStatus: BalanceProofStatus | null;
   previews: OrderLinePreview[];
   customer?: OrderCustomer;
+  deliveryStation: OrderDeliveryStation | null;
 };
 
 export type OrderDetail = OrderSummary & {

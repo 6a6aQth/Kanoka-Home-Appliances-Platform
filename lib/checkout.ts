@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { allocateBundleUnitPrices } from "@/lib/bundle-price";
 import { CartError, clearCartForUser, getCart } from "@/lib/cart";
+import { listDeliveryStations } from "@/lib/catalogue";
 import { splitDeposit } from "@/lib/deposit";
 import { createDb } from "@/lib/db";
 import { orders, orderItems, payments, users } from "@/lib/db/schema";
@@ -78,22 +79,29 @@ function explodeAndMerge(lines: CartLine[]): SnapshotLine[] {
   }));
 }
 
-export async function checkoutFromCart(user: CustomerRow): Promise<{
+export async function checkoutFromCart(
+  user: CustomerRow,
+  deliveryStationId: string | undefined
+): Promise<{
   orderId: string;
   orderNumber: string;
   depositMwk: number;
   balanceMwk: number;
 }> {
-  if (!user.district) {
-    throw new CheckoutError("Choose a collection district on your account before checkout.", 400);
+  const stationId = deliveryStationId?.trim();
+  if (!stationId) {
+    throw new CheckoutError("Choose a delivery station before checkout.", 400);
   }
 
-  const cart = await getCart(user.id, user.district);
+  const stations = await listDeliveryStations();
+  const station = stations.find((row) => row.id === stationId);
+  if (!station?.id) {
+    throw new CheckoutError("Choose a delivery station before checkout.", 400);
+  }
+
+  const cart = await getCart(user.id, station.district);
   if (cart.lines.length === 0) {
     throw new CheckoutError("Your cart is empty", 400);
-  }
-  if (!cart.deliveryStation?.id) {
-    throw new CheckoutError("No delivery station for your district.", 400);
   }
 
   const snapshots = explodeAndMerge(cart.lines);
@@ -115,8 +123,8 @@ export async function checkoutFromCart(user: CustomerRow): Promise<{
       totalMwk,
       depositMwk,
       balanceMwk,
-      district: user.district,
-      deliveryStationId: cart.deliveryStation.id,
+      district: station.district,
+      deliveryStationId: station.id,
     })
     .returning();
 

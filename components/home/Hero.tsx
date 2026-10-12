@@ -24,8 +24,8 @@ export default function Hero() {
       <div className="relative mx-auto max-w-7xl px-6 py-8 lg:px-10 lg:py-10">
         <div className="w-full lg:w-1/2 lg:pr-12">
           <div className="mb-4 flex items-center gap-3 text-gold-400">
-            <WovenMarkGlyph className="h-6 w-6" />
-            <span className="eyebrow">Kanoka Group · Home Appliances Division</span>
+            <WovenMarkGlyph className="h-6 w-6 shrink-0" />
+            <span className="eyebrow min-w-0">Kanoka Group · Home Appliances Division</span>
           </div>
           <h1 className="font-display text-4xl leading-[1.08] text-ivory sm:text-5xl">
             The showroom

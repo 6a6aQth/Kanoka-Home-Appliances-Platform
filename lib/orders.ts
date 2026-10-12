@@ -21,6 +21,7 @@ import {
   type BalanceProof,
   type BalanceProofStatus,
   type CanonicalStage,
+  type OrderDeliveryStation,
   type OrderDetail,
   type OrderLinePreview,
   type OrderStatus,
@@ -96,7 +97,8 @@ function toSummary(
   itemCount: number,
   previews: OrderLinePreview[] = [],
   latestProofStatus: BalanceProofStatus | null = null,
-  customer?: { name: string; email: string }
+  customer?: { name: string; email: string },
+  deliveryStation: OrderDeliveryStation | null = null
 ): OrderSummary {
   const status = asStatus(order.status);
   return {
@@ -115,6 +117,25 @@ function toSummary(
     latestProofStatus,
     previews,
     customer,
+    deliveryStation,
+  };
+}
+
+function stationFromRow(row: {
+  stationId: string | null;
+  stationDistrict: string | null;
+  stationAddress: string | null;
+  stationMapsUrl: string | null;
+  stationPhone: string | null;
+  district: string;
+}): OrderDeliveryStation | null {
+  if (!row.stationId) return null;
+  return {
+    id: row.stationId,
+    district: row.stationDistrict ?? row.district,
+    address: row.stationAddress ?? "",
+    mapsUrl: row.stationMapsUrl ?? "",
+    phone: row.stationPhone ?? "",
   };
 }
 
@@ -177,9 +198,15 @@ export async function listOrdersForUser(userId: string): Promise<OrderSummary[]>
       order: orders,
       customerName: users.name,
       customerEmail: users.email,
+      stationId: deliveryStations.id,
+      stationDistrict: deliveryStations.district,
+      stationAddress: deliveryStations.address,
+      stationMapsUrl: deliveryStations.mapsUrl,
+      stationPhone: deliveryStations.phone,
     })
     .from(orders)
     .innerJoin(users, eq(orders.userId, users.id))
+    .leftJoin(deliveryStations, eq(orders.deliveryStationId, deliveryStations.id))
     .where(eq(orders.userId, userId))
     .orderBy(desc(orders.createdAt));
   const ids = rows.map((r) => r.order.id);
@@ -189,10 +216,17 @@ export async function listOrdersForUser(userId: string): Promise<OrderSummary[]>
     latestProofByOrderId(ids),
   ]);
   return rows.map((r) =>
-    toSummary(r.order, counts.get(r.order.id) ?? 0, previews.get(r.order.id) ?? [], proofs.get(r.order.id)?.status ?? null, {
-      name: r.customerName,
-      email: r.customerEmail,
-    })
+    toSummary(
+      r.order,
+      counts.get(r.order.id) ?? 0,
+      previews.get(r.order.id) ?? [],
+      proofs.get(r.order.id)?.status ?? null,
+      {
+        name: r.customerName,
+        email: r.customerEmail,
+      },
+      stationFromRow({ ...r, district: r.order.district })
+    )
   );
 }
 
@@ -203,9 +237,15 @@ export async function listAllOrders(): Promise<OrderSummary[]> {
       order: orders,
       customerName: users.name,
       customerEmail: users.email,
+      stationId: deliveryStations.id,
+      stationDistrict: deliveryStations.district,
+      stationAddress: deliveryStations.address,
+      stationMapsUrl: deliveryStations.mapsUrl,
+      stationPhone: deliveryStations.phone,
     })
     .from(orders)
     .innerJoin(users, eq(orders.userId, users.id))
+    .leftJoin(deliveryStations, eq(orders.deliveryStationId, deliveryStations.id))
     .orderBy(desc(orders.createdAt));
   const ids = rows.map((r) => r.order.id);
   const [counts, previews, proofs] = await Promise.all([
@@ -214,10 +254,17 @@ export async function listAllOrders(): Promise<OrderSummary[]> {
     latestProofByOrderId(ids),
   ]);
   return rows.map((r) =>
-    toSummary(r.order, counts.get(r.order.id) ?? 0, previews.get(r.order.id) ?? [], proofs.get(r.order.id)?.status ?? null, {
-      name: r.customerName,
-      email: r.customerEmail,
-    })
+    toSummary(
+      r.order,
+      counts.get(r.order.id) ?? 0,
+      previews.get(r.order.id) ?? [],
+      proofs.get(r.order.id)?.status ?? null,
+      {
+        name: r.customerName,
+        email: r.customerEmail,
+      },
+      stationFromRow({ ...r, district: r.order.district })
+    )
   );
 }
 

@@ -471,6 +471,18 @@ function OrderDetailsBlock({ order }: { order: OrderSummary }) {
           <dt className="text-indigo-950/45">Balance</dt>
           <dd className="font-mono">{formatMWK(order.balanceMwk)}</dd>
         </div>
+        <div className="flex items-start justify-between gap-4">
+          <dt className="text-indigo-950/45">Delivery station</dt>
+          <dd className="text-right">
+            <span className="block">{order.deliveryStation?.district ?? order.district}</span>
+            {order.deliveryStation?.address ? (
+              <span className="mt-0.5 block text-xs font-normal text-indigo-950/55">{order.deliveryStation.address}</span>
+            ) : null}
+            {order.deliveryStation?.phone ? (
+              <span className="mt-0.5 block text-xs font-normal text-indigo-950/55">{order.deliveryStation.phone}</span>
+            ) : null}
+          </dd>
+        </div>
       </dl>
     </>
   );
@@ -621,6 +633,10 @@ function StageDialog({
             <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{order.orderNumber}</p>
             <h3 className="mt-2 font-display text-2xl text-indigo-950">{mode === "edit" ? "Edit order" : "Update status"}</h3>
             <p className="mt-1 text-sm text-indigo-950/45">{order.customer?.name ?? "Order"}</p>
+            <p className="mt-2 text-sm text-indigo-950/70">
+              Delivery station: {order.deliveryStation?.district ?? order.district}
+              {order.deliveryStation?.address ? ` · ${order.deliveryStation.address}` : ""}
+            </p>
           </div>
           <DialogClose onClick={onClose} />
         </div>

@@ -14,6 +14,15 @@ export default function CatalogueSearch() {
   const [query, setQuery] = useState("");
   const [catalogue, setCatalogue] = useState<Product[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [narrow, setNarrow] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 639px)");
+    const apply = () => setNarrow(query.matches);
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
 
   useEffect(() => {
     setQuery("");
@@ -66,15 +75,20 @@ export default function CatalogueSearch() {
   const showResults = open && (query.trim().length > 0 || Boolean(loadError) || catalogue === null);
 
   return (
-    <div className="relative z-20">
+    <div className={`relative z-20 ${narrow ? "w-10" : ""}`}>
+      <div className={narrow && open ? "absolute right-0 top-0 z-30" : undefined}>
       <GooeyInput
         key={pathname}
         placeholder="Search..."
         value={query}
         onValueChange={setQuery}
         onOpenChange={setOpen}
-        expandedWidth={168}
+        collapsedWidth={narrow ? 40 : 115}
+        expandedWidth={narrow ? 210 : 168}
+        expandedOffset={narrow ? 0 : 50}
+        iconOnlyCollapsed={narrow}
       />
+      </div>
       {showResults && (
         <div className="absolute right-0 top-12 z-[60] w-[min(92vw,22rem)] rounded-3xl border border-indigo-950/10 bg-ivory p-3 shadow-lg">
           <div className="max-h-80 overflow-y-auto">
