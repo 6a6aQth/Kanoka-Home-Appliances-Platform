@@ -120,28 +120,23 @@ export default function ProductsBrowser({
     </div>
   );
 
-  const selectClass =
-    "w-full rounded-lg border border-indigo-950/15 bg-ivory px-3 py-2.5 text-sm text-indigo-950 outline-none focus:border-gold-500";
-
   const FiltersPanel = (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-5 lg:grid-cols-1 lg:gap-8 [&>*]:min-w-0">
+    <div className="space-y-6 lg:space-y-8">
       <div>
-        <label htmlFor="showroom-category" className="mb-3 block eyebrow text-indigo-950/40">
-          Category
-        </label>
-        <select
-          id="showroom-category"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className={`${selectClass} lg:hidden`}
-        >
-          <option value="All">All categories</option>
-          {categoryNames.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <p className="mb-3 eyebrow text-indigo-950/40">Category</p>
+        <div className="lg:hidden">
+          <PillSelect
+            id="showroom-category"
+            ariaLabel="Category"
+            fullWidth
+            value={category}
+            onChange={setCategory}
+            options={["All", ...categoryNames].map((name) => ({
+              value: name,
+              label: name === "All" ? "All categories" : name,
+            }))}
+          />
+        </div>
         <div className="hidden space-y-1 lg:block">
           {["All", ...categoryNames].map((c) => (
             <button
@@ -158,23 +153,21 @@ export default function ProductsBrowser({
       </div>
 
       <div>
-        <label htmlFor="showroom-brand" className="mb-3 block eyebrow text-indigo-950/40">
-          Brand
-        </label>
-        <select
+        <p className="mb-3 eyebrow text-indigo-950/40">Brand</p>
+        <PillSelect
           id="showroom-brand"
+          ariaLabel="Brand"
+          fullWidth
           value={brand}
-          onChange={(e) => setBrand(e.target.value)}
-          className={selectClass}
-        >
-          <option value="All">All Brands</option>
-          {brandNames.map((b) => (
-            <option key={b} value={b}>{b}</option>
-          ))}
-        </select>
+          onChange={setBrand}
+          options={[
+            { value: "All", label: "All Brands" },
+            ...brandNames.map((name) => ({ value: name, label: name })),
+          ]}
+        />
       </div>
 
-      <div className="col-span-2 lg:col-span-1">
+      <div>
         <p className="mb-3 eyebrow text-indigo-950/40">Availability</p>
         <div className="space-y-2">
           {stockOptions.map((s) => (
@@ -191,7 +184,7 @@ export default function ProductsBrowser({
         </div>
       </div>
 
-      <div className="col-span-2 lg:col-span-1">
+      <div>
         <div className="mb-3 flex items-center justify-between">
           <p className="eyebrow text-indigo-950/40">Max Price</p>
           <span className="font-mono text-xs text-indigo-950/60">MWK {maxPrice.toLocaleString()}</span>

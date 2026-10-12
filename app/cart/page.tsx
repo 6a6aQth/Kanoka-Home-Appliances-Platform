@@ -13,6 +13,7 @@ import { DISTRICTS } from "@/lib/districts";
 import { loginHref } from "@/lib/auth/safe-next";
 import type { DeliveryStation } from "@/lib/types";
 import CatalogueImage from "@/components/product/CatalogueImage";
+import { PillSelect } from "@/components/ui/PillSelect";
 import { isRemoteImageSrc, productImageSrc } from "@/lib/product-image";
 import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
 import BrandLoader from "@/components/ui/BrandLoader";
@@ -326,23 +327,29 @@ export default function CartPage() {
               <span className="font-mono text-gold-300">{formatMWK(depositMwk)}</span>
             </div>
           </div>
-          <label htmlFor="checkout-station" className="mt-6 block text-sm text-ivory/80">
-            Delivery station
-            <select
-              id="checkout-station"
-              value={stationId}
-              disabled={Boolean(placed) || stations.length === 0}
-              onChange={(event) => setStationId(event.target.value)}
-              className="mt-2 w-full rounded-xl border border-ivory/15 bg-ivory px-3 py-2.5 text-sm text-indigo-950 outline-none focus:border-gold-400 disabled:opacity-60"
-            >
-              <option value="">Select a station</option>
-              {stations.map((station) => (
-                <option key={station.id} value={station.id}>
-                  {station.district} — {station.address}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="mt-6">
+            <p id="checkout-station-label" className="text-sm text-ivory/80">
+              Delivery station
+            </p>
+            <div className="mt-2">
+              <PillSelect
+                id="checkout-station"
+                ariaLabel="Delivery station"
+                fullWidth
+                disabled={Boolean(placed) || stations.length === 0}
+                value={stationId}
+                onChange={setStationId}
+                options={[
+                  { value: "", label: stations.length === 0 ? "Loading stations" : "Select a station" },
+                  ...stations.flatMap((station) =>
+                    station.id
+                      ? [{ value: station.id, label: `${station.district} — ${station.address}` }]
+                      : []
+                  ),
+                ]}
+              />
+            </div>
+          </div>
           {selectedStation && (
             <p className="mt-2 text-xs leading-relaxed text-ivory/55">
               Collect from {selectedStation.address}. Phone {selectedStation.phone}.
