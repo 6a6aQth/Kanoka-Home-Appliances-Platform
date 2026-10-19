@@ -555,16 +555,22 @@ function TimestampsDialog({ order, onClose, onChanged }: { order: OrderSummary; 
         </div>
         {photoError && <p className="mt-3 text-sm text-rust">{photoError}</p>}
         {detail?.latestProof?.imageUrl && (
-          <div className="mt-4">
-            <OrderFileCard orderKey={order.id} kind="proof" title="Proof of payment" />
+          <div className="mt-4 rounded-2xl border border-indigo-950/10 p-4">
+            <OrderFileCard
+              orderKey={order.id}
+              kind="proof"
+              title="Proof of payment"
+              imageUrl={detail.latestProof.imageUrl}
+            />
           </div>
         )}
         {detail?.collectionImageUrl && (
-          <div className="mt-4">
+          <div className="mt-4 rounded-2xl border border-indigo-950/10 p-4">
             <OrderFileCard
               orderKey={order.id}
               kind="collection"
               title="Collection photo"
+              imageUrl={detail.collectionImageUrl}
               deleting={deletingPhoto}
               onDelete={() => {
                 setDeletingPhoto(true);
@@ -895,13 +901,18 @@ function ReviewProofDialog({
           )}
         </div>
         {proof?.imageUrl && (
-          <div className="mt-4">
-            <OrderFileCard orderKey={order.id} kind="proof" title="Proof of payment" />
+          <div className="mt-4 rounded-2xl border border-indigo-950/10 p-4">
+            <OrderFileCard orderKey={order.id} kind="proof" title="Proof of payment" imageUrl={proof.imageUrl} />
           </div>
         )}
         {detail?.collectionImageUrl && (
-          <div className="mt-4">
-            <OrderFileCard orderKey={order.id} kind="collection" title="Collection photo" />
+          <div className="mt-4 rounded-2xl border border-indigo-950/10 p-4">
+            <OrderFileCard
+              orderKey={order.id}
+              kind="collection"
+              title="Collection photo"
+              imageUrl={detail.collectionImageUrl}
+            />
           </div>
         )}
         <h3 className="mt-6 font-display text-2xl text-indigo-950">Review POP</h3>

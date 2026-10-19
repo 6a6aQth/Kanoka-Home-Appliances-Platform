@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
-import type { OrderDetail } from "@/lib/order-types";
+import type { BalanceProofStatus, OrderDetail } from "@/lib/order-types";
 import { customerStatusLabel, showsArrivalEstimate } from "@/lib/order-types";
 import { StationMap, StationMapLink } from "@/components/delivery/StationMap";
 import OrderFileCard from "@/components/order/OrderFileCard";
@@ -202,30 +202,39 @@ export default function OrderDetailPage() {
         </div>
       </section>
 
-      {(order.status === "awaiting_balance" || order.status === "review_pop" || order.latestProof) && (
+      {(order.status === "awaiting_balance" || order.status === "review_pop" || order.latestProof || order.popDeclineNote) && (
         <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
-          <p className="eyebrow text-indigo-950/40">Balance payment</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="eyebrow text-indigo-950/40">Balance payment</p>
+            <ProofTag
+              status={
+                order.latestProof?.status ?? (order.popDeclineNote ? "declined" : null)
+              }
+            />
+          </div>
           <div className="mt-4 flex justify-between text-sm">
             <span className="text-indigo-950/60">Balance</span>
             <span className="font-mono text-indigo-950">{formatMWK(order.balanceMwk)}</span>
           </div>
-          {order.popDeclineNote && !order.latestProof && (
+          {order.popDeclineNote && order.latestProof?.status !== "approved" && order.latestProof?.status !== "pending" && (
             <p className="mt-4 rounded-2xl bg-rust/10 px-4 py-3 text-sm text-rust">{order.popDeclineNote}</p>
           )}
           {order.latestProof?.status === "pending" && (
             <p className="mt-4 text-sm text-indigo-950/70">Your proof of payment is waiting for review.</p>
           )}
+          {order.latestProof?.status === "approved" && (
+            <p className="mt-4 text-sm text-indigo-950/70">
+              {order.latestProof.note ? `Approved. ${order.latestProof.note}` : "Your proof of payment was approved."}
+            </p>
+          )}
           {order.latestProof?.imageUrl && (
             <div className="mt-4">
-              <OrderFileCard orderKey={order.orderNumber} kind="proof" title="Proof of payment" />
-              {order.latestProof.note && order.latestProof.status === "approved" && (
-                <p className="mt-2 text-sm text-indigo-950/70">{order.latestProof.note}</p>
-              )}
-            </div>
-          )}
-          {order.collectionImageUrl && order.latestProof?.imageUrl && (
-            <div className="mt-4">
-              <OrderFileCard orderKey={order.orderNumber} kind="collection" title="Collection photo" />
+              <OrderFileCard
+                orderKey={order.orderNumber}
+                kind="proof"
+                title="Proof of payment"
+                imageUrl={order.latestProof.imageUrl}
+              />
             </div>
           )}
           {((order.status === "awaiting_balance" || order.status === "review_pop") &&
@@ -269,18 +278,24 @@ export default function OrderDetailPage() {
         </section>
       )}
 
-      {(order.status === "ready_for_collection" || (order.collectionImageUrl && !order.latestProof?.imageUrl)) && (
+      {order.collectionImageUrl && (
         <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
-          {order.collectionImageUrl && !order.latestProof?.imageUrl && (
-            <>
-              <p className="eyebrow text-indigo-950/40">Pickup photo</p>
-              <div className="mt-4">
-                <OrderFileCard orderKey={order.orderNumber} kind="collection" title="Collection photo" />
-              </div>
-            </>
-          )}
-          {order.status === "ready_for_collection" && (
-            <div className="mt-4">
+          <p className="eyebrow text-indigo-950/40">Collection photo</p>
+          <div className="mt-4">
+            <OrderFileCard
+              orderKey={order.orderNumber}
+              kind="collection"
+              title="Collection photo"
+              imageUrl={order.collectionImageUrl}
+            />
+          </div>
+        </section>
+      )}
+
+      {order.status === "ready_for_collection" && (
+        <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
+          <p className="eyebrow text-indigo-950/40">Ready for collection</p>
+          <div className="mt-4">
               <button
                 type="button"
                 disabled={collecting}
@@ -305,8 +320,7 @@ export default function OrderDetailPage() {
                 Collected
               </button>
               {collectError && <p className="mt-3 text-sm text-rust">{collectError}</p>}
-            </div>
-          )}
+          </div>
         </section>
       )}
 
@@ -329,4 +343,16 @@ export default function OrderDetailPage() {
       </section>
     </div>
   );
+}
+
+function ProofTag({ status }: { status: BalanceProofStatus | null }) {
+  if (!status) return null;
+  const label = status === "approved" ? "Approved" : status === "declined" ? "Declined" : "Pending";
+  const tone =
+    status === "approved"
+      ? "bg-emerald-100 text-emerald-800"
+      : status === "declined"
+        ? "bg-rust/10 text-rust"
+        : "bg-gold-500/15 text-gold-700";
+  return <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${tone}`}>{label}</span>;
 }
