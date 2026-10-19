@@ -278,24 +278,21 @@ export default function OrderDetailPage() {
         </section>
       )}
 
-      {order.collectionImageUrl && (
+      {(order.collectionImageUrl || order.status === "ready_for_collection") && (
         <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
-          <p className="eyebrow text-indigo-950/40">Collection photo</p>
-          <div className="mt-4">
-            <OrderFileCard
-              orderKey={order.orderNumber}
-              kind="collection"
-              title="Collection photo"
-              imageUrl={order.collectionImageUrl}
-            />
-          </div>
-        </section>
-      )}
-
-      {order.status === "ready_for_collection" && (
-        <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
-          <p className="eyebrow text-indigo-950/40">Ready for collection</p>
-          <div className="mt-4">
+          <p className="eyebrow text-indigo-950/40">Collection</p>
+          {order.collectionImageUrl && (
+            <div className="mt-4">
+              <OrderFileCard
+                orderKey={order.orderNumber}
+                kind="collection"
+                title="Collection photo"
+                imageUrl={order.collectionImageUrl}
+              />
+            </div>
+          )}
+          {order.status === "ready_for_collection" && (
+            <div className="mt-4">
               <button
                 type="button"
                 disabled={collecting}
@@ -320,7 +317,8 @@ export default function OrderDetailPage() {
                 Collected
               </button>
               {collectError && <p className="mt-3 text-sm text-rust">{collectError}</p>}
-          </div>
+            </div>
+          )}
         </section>
       )}
 

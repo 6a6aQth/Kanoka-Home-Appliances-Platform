@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 const accounts: { title: string; lines: [string, string][] }[] = [
   {
@@ -65,7 +66,7 @@ function AccountCard({ account }: { account: (typeof accounts)[number] }) {
         {account.lines.map(([label, value]) => (
           <div key={label} className="flex items-baseline justify-between gap-3 text-sm">
             <dt className="text-indigo-950/50">{label}</dt>
-            <dd className="text-right font-mono text-indigo-950">{value}</dd>
+            <dd className="min-w-0 break-all text-right font-mono text-indigo-950">{value}</dd>
           </div>
         ))}
       </dl>
@@ -75,27 +76,76 @@ function AccountCard({ account }: { account: (typeof accounts)[number] }) {
 
 export default function PaymentDetails() {
   const [choice, setChoice] = useState("");
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const selected = accounts.find((account) => account.title === choice);
+  const label = choice === ALL ? "All payment methods" : selected?.title ?? "Select a payment method";
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const pick = (value: string) => {
+    setChoice(value);
+    setOpen(false);
+  };
 
   return (
-    <div className="mt-4">
+    <div className="mt-4 min-w-0">
       <p className="text-sm text-indigo-950/70">Choose where to send the balance, then upload the proof of payment.</p>
-      <label className="mt-3 block text-sm text-indigo-950/70">
-        Payment method
-        <select
-          value={choice}
-          onChange={(event) => setChoice(event.target.value)}
-          className="mt-1 w-full rounded-2xl border border-indigo-950/15 bg-white px-3 py-2.5 text-sm text-indigo-950"
+      <div ref={menuRef} className="relative mt-3 min-w-0">
+        <p className="text-sm text-indigo-950/70">Payment method</p>
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          className="mt-1 flex w-full items-center justify-between gap-3 rounded-2xl border border-indigo-950/15 bg-white px-3 py-2.5 text-left text-sm text-indigo-950"
         >
-          <option value="">Select a payment method</option>
-          {accounts.map((account) => (
-            <option key={account.title} value={account.title}>
-              {account.title}
-            </option>
-          ))}
-          <option value={ALL}>All payment methods</option>
-        </select>
-      </label>
+          <span className="min-w-0 truncate">{label}</span>
+          <ChevronDown className={`h-4 w-4 shrink-0 text-indigo-950/50 transition ${open ? "rotate-180" : ""}`} />
+        </button>
+        {open && (
+          <ul
+            role="listbox"
+            className="absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-2xl border border-indigo-950/10 bg-white py-1 shadow-xl"
+          >
+            <li>
+              <button type="button" onClick={() => pick("")} className="block w-full px-3 py-2.5 text-left text-sm text-indigo-950 hover:bg-indigo-950/5">
+                Select a payment method
+              </button>
+            </li>
+            {accounts.map((account) => (
+              <li key={account.title}>
+                <button
+                  type="button"
+                  onClick={() => pick(account.title)}
+                  className="block w-full px-3 py-2.5 text-left text-sm text-indigo-950 hover:bg-indigo-950/5"
+                >
+                  {account.title}
+                </button>
+              </li>
+            ))}
+            <li>
+              <button type="button" onClick={() => pick(ALL)} className="block w-full px-3 py-2.5 text-left text-sm text-indigo-950 hover:bg-indigo-950/5">
+                All payment methods
+              </button>
+            </li>
+          </ul>
+        )}
+      </div>
       {selected && (
         <ul className="mt-3">
           <AccountCard account={selected} />
