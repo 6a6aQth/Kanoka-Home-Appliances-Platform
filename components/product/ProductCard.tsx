@@ -65,13 +65,15 @@ export default function ProductCard({ product }: { product: Product }) {
       </div>
 
       <div className="mt-3 flex flex-1 flex-col">
-        <p className="eyebrow block truncate text-indigo-950/50">{product.brand}</p>
-        <Link
-          href={`/products/${product.slug}`}
-          className="mt-1 line-clamp-2 min-h-[2.75rem] font-display text-base leading-snug text-indigo-950 hover:text-indigo-700"
-        >
-          {product.name}
-        </Link>
+        <p className="brand-label block truncate text-indigo-950/50">{product.brand}</p>
+        <div className="mt-1 min-h-[2.75rem] min-w-0">
+          <Link
+            href={`/products/${product.slug}`}
+            className="line-clamp-2 font-display text-base leading-snug text-indigo-950 hover:text-indigo-700"
+          >
+            {product.name}
+          </Link>
+        </div>
         <div className="mt-2">
           <RatingStars rating={product.rating} reviewCount={product.reviewCount} />
         </div>

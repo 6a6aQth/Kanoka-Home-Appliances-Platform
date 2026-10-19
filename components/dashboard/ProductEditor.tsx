@@ -11,7 +11,7 @@ import { DialogClose } from "@/components/dashboard/DialogClose";
 const MAX_PRODUCT_IMAGES = 5;
 
 type CategoryRow = { id: string; name: string; slug: string; typeId?: string };
-type BrandOption = { id: string; name: string; typeId: string };
+type BrandOption = { id: string; name: string; typeIds: string[] };
 type CatalogueTypeOption = { id: string; name: string; slug: string };
 type SpecRow = { label: string; value: string };
 
@@ -83,15 +83,16 @@ export default function ProductEditor({
       try {
         const [brandRes, typeRes] = await Promise.all([fetch("/api/brands"), fetch("/api/catalogue-types")]);
         const brandBody = (await brandRes.json().catch(() => null)) as
-          | { id?: string; name?: string; typeId?: string }[]
+          | { id?: string; name?: string; types?: { id?: string }[] }[]
           | null;
         const typeBody = (await typeRes.json().catch(() => null)) as CatalogueTypeOption[] | null;
         if (cancelled) return;
         if (brandRes.ok && Array.isArray(brandBody)) {
           setBrands(
-            brandBody.flatMap((row) =>
-              row.id && row.name && row.typeId ? [{ id: row.id, name: row.name, typeId: row.typeId }] : []
-            )
+            brandBody.flatMap((row) => {
+              const typeIds = (row.types ?? []).flatMap((type) => (type.id ? [type.id] : []));
+              return row.id && row.name && typeIds.length > 0 ? [{ id: row.id, name: row.name, typeIds }] : [];
+            })
           );
         }
         if (typeRes.ok && Array.isArray(typeBody)) {
@@ -115,14 +116,14 @@ export default function ProductEditor({
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const brandsForType = brands.filter((brand) => brand.typeId === form.typeId);
+  const brandsForType = brands.filter((brand) => brand.typeIds.includes(form.typeId));
   const categoriesForType = categories.filter((category) => category.typeId === form.typeId);
 
   const selectType = (typeId: string) => {
     setForm((prev) => ({
       ...prev,
       typeId,
-      brandId: brands.some((brand) => brand.id === prev.brandId && brand.typeId === typeId) ? prev.brandId : "",
+      brandId: brands.some((brand) => brand.id === prev.brandId && brand.typeIds.includes(typeId)) ? prev.brandId : "",
       categoryId: categories.some((category) => category.id === prev.categoryId && category.typeId === typeId)
         ? prev.categoryId
         : "",
@@ -466,7 +467,7 @@ function ProductPreview({
           )}
         </div>
         <div className="p-4">
-          <p className="text-[0.65rem] font-medium uppercase tracking-[0.16em] text-gold-400">{brand || "Brand"}</p>
+          <p className="brand-label text-gold-400">{brand || "Brand"}</p>
           <p className="mt-1 font-display text-xl">{name || "Product name"}</p>
           <p className="mt-1 text-sm text-ivory/70">{category || "Category"}</p>
         </div>

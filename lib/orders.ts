@@ -1,3 +1,4 @@
+import { del } from "@vercel/blob";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { addDays } from "@/lib/deposit";
 import { createDb } from "@/lib/db";
@@ -15,6 +16,7 @@ import {
 } from "@/lib/db/schema";
 import { parseOrderKey } from "@/lib/order-number";
 import {
+  CANONICAL_STAGES,
   isCanonicalStage,
   showsArrivalEstimate,
   stageIndex,
@@ -114,6 +116,7 @@ function toSummary(
     estimatedReadyAt:
       showsArrivalEstimate(status) && order.estimatedReadyAt ? order.estimatedReadyAt.toISOString() : null,
     collectionImageUrl: order.collectionImageUrl,
+    popDeclineNote: order.popDeclineNote,
     latestProofStatus,
     previews,
     customer,
@@ -169,7 +172,8 @@ export async function recordOrderStatusEvent(
   orderId: string,
   status: OrderStatus,
   source: OrderStatusEventSource,
-  message?: string | null
+  message?: string | null,
+  occurredAt?: Date
 ): Promise<void> {
   const db = createDb();
   await db.insert(orderStatusEvents).values({
@@ -177,7 +181,81 @@ export async function recordOrderStatusEvent(
     status,
     source,
     ...(message !== undefined ? { message } : {}),
+    ...(occurredAt ? { occurredAt } : {}),
   });
+}
+
+/**
+ * Forward moves stamp every skipped canonical stage with the same time as the stage just reached.
+ * Stages that already have a timestamp keep it, except the destination, which matches this update.
+ */
+export async function recordStageSpan(
+  orderId: string,
+  fromStatus: OrderStatus,
+  toStatus: CanonicalStage,
+  source: OrderStatusEventSource,
+  message?: string | null
+): Promise<void> {
+  if (!isCanonicalStage(fromStatus)) {
+    await recordOrderStatusEvent(orderId, toStatus, source, message);
+    return;
+  }
+  const db = createDb();
+  const existing = await db
+    .select({ status: orderStatusEvents.status })
+    .from(orderStatusEvents)
+    .where(eq(orderStatusEvents.orderId, orderId));
+  const have = new Set(existing.map((row) => row.status));
+  const occurredAt = new Date();
+  const start = stageIndex(fromStatus) + 1;
+  const end = stageIndex(toStatus);
+  const rows: {
+    orderId: string;
+    status: CanonicalStage;
+    source: OrderStatusEventSource;
+    message: string | null;
+    occurredAt: Date;
+  }[] = [];
+  for (let index = start; index <= end; index += 1) {
+    const status = CANONICAL_STAGES[index];
+    if (!status || have.has(status)) continue;
+    rows.push({
+      orderId,
+      status,
+      source,
+      message: status === toStatus ? (message ?? null) : null,
+      occurredAt,
+    });
+  }
+  if (have.has(toStatus)) {
+    await db
+      .update(orderStatusEvents)
+      .set({ occurredAt, ...(message !== undefined ? { message: message ?? null } : {}) })
+      .where(and(eq(orderStatusEvents.orderId, orderId), eq(orderStatusEvents.status, toStatus)));
+  }
+  if (rows.length > 0) {
+    await db.insert(orderStatusEvents).values(rows);
+  }
+}
+
+function blobToken() {
+  return process.env["BLOB_READ_WRITE_TOKEN"]?.trim().replace(/^["']|["']$/g, "") ?? "";
+}
+
+async function deleteBlob(url: string | null | undefined): Promise<void> {
+  const token = blobToken();
+  if (!token || !url || !url.startsWith("https://")) return;
+  try {
+    await del(url, { token });
+  } catch (err) {
+    console.error("blob delete failed", err instanceof Error ? err.name : "error");
+  }
+}
+
+function declineAlert(note: string | null): string {
+  return note
+    ? `Your proof of payment was declined. ${note} Please upload another.`
+    : "Your proof of payment was declined. Please upload another.";
 }
 
 export async function getOrderRowByKey(raw: string): Promise<typeof orders.$inferSelect | null> {
@@ -345,12 +423,18 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
       paychanguRef: pay.paychanguRef,
       createdAt: pay.createdAt.toISOString(),
     })),
-    events: eventRows.map((event) => ({
-      status: asStatus(event.status),
-      message: event.message,
-      occurredAt: event.occurredAt.toISOString(),
-      source: event.source,
-    })),
+    events: eventRows
+      .map((event) => ({
+        status: asStatus(event.status),
+        message: event.message,
+        occurredAt: event.occurredAt.toISOString(),
+        source: event.source,
+      }))
+      .sort((a, b) => {
+        const time = new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime();
+        if (time !== 0) return time;
+        return stageIndex(a.status) - stageIndex(b.status);
+      }),
     lines: lines.map((l) => ({
       productId: l.productId,
       name: l.name,
@@ -377,6 +461,7 @@ export type StagePatch = {
   estimatedReadyAt?: string | null;
   arrivalWindowDays?: 3 | 4;
   collectionImageUrl?: string;
+  clearCollectionImage?: boolean;
 };
 
 function parseStageMessage(value: string | null | undefined): string | null | undefined {
@@ -462,14 +547,18 @@ export async function patchOrderStage(key: string, input: StagePatch): Promise<O
     message === undefined &&
     input.estimatedReadyAt == null &&
     input.arrivalWindowDays == null &&
-    input.collectionImageUrl == null
+    input.collectionImageUrl == null &&
+    !input.clearCollectionImage
   ) {
     throw new OrderError("Nothing to update", 400);
   }
-  if (input.intent === "update" && input.status === "ready_for_collection") {
+  if (
+    input.status === "ready_for_collection" ||
+    (input.intent === "update" && input.status === "awaiting_collection")
+  ) {
     const proof = await latestProofForOrder(current.id);
     if (proof?.status !== "approved") {
-      throw new OrderError("Ready for collection needs an approved proof of payment", 409);
+      throw new OrderError("Approve the proof of payment before this stage", 409);
     }
   }
   if (input.intent === "update" && input.status === "collected" && current.status !== "ready_for_collection") {
@@ -480,14 +569,28 @@ export async function patchOrderStage(key: string, input: StagePatch): Promise<O
   if (image && !isHttpsUrl(image)) {
     throw new OrderError("Pickup photo must be an https URL", 400);
   }
-  const collectionImageUrl = image || current.collectionImageUrl;
-  if ((nextStatus === "ready_for_collection" || nextStatus === "collected") && !collectionImageUrl) {
+  let collectionImageUrl = current.collectionImageUrl;
+  if (input.clearCollectionImage) {
+    await deleteBlob(current.collectionImageUrl);
+    collectionImageUrl = null;
+  } else if (image) {
+    collectionImageUrl = image;
+  }
+  if (
+    !input.clearCollectionImage &&
+    (nextStatus === "ready_for_collection" || nextStatus === "collected") &&
+    !collectionImageUrl
+  ) {
     throw new OrderError("Ready for collection needs a pickup photo", 409);
   }
 
   let shippedAt = current.shippedAt ? new Date(current.shippedAt) : null;
   let estimatedReadyAt = current.estimatedReadyAt ? new Date(current.estimatedReadyAt) : null;
   const enteringArrival = input.status === "estimated_arrival" && current.status !== "estimated_arrival";
+  const skippingPastArrival =
+    Boolean(input.status) &&
+    stageIndex(current.status) < stageIndex("estimated_arrival") &&
+    stageIndex(nextStatus) > stageIndex("estimated_arrival");
   const windowDays = input.arrivalWindowDays;
 
   if (enteringArrival) {
@@ -504,6 +607,9 @@ export async function patchOrderStage(key: string, input: StagePatch): Promise<O
     } else {
       estimatedReadyAt = readyAtForWindow(shippedAt, 4);
     }
+  } else if (skippingPastArrival && !estimatedReadyAt) {
+    shippedAt = shippedAt ?? new Date();
+    estimatedReadyAt = readyAtForWindow(shippedAt, windowDays ?? 4);
   } else if (windowDays) {
     if (!shippedAt) {
       throw new OrderError("Set estimated arrival before choosing a 3 or 4 day window", 400);
@@ -533,8 +639,19 @@ export async function patchOrderStage(key: string, input: StagePatch): Promise<O
     .where(eq(orders.id, current.id));
 
   const statusChanging = Boolean(input.status && input.status !== current.status);
-  if (statusChanging) {
-    await recordOrderStatusEvent(current.id, nextStatus, "admin", input.intent === "edit" ? (message ?? null) : null);
+  if (statusChanging && isCanonicalStage(nextStatus)) {
+    const forward = stageIndex(nextStatus) > stageIndex(current.status);
+    if (forward) {
+      await recordStageSpan(
+        current.id,
+        current.status,
+        nextStatus,
+        "admin",
+        input.intent === "edit" ? (message ?? null) : null
+      );
+    } else {
+      await recordOrderStatusEvent(current.id, nextStatus, "admin", input.intent === "edit" ? (message ?? null) : null);
+    }
   } else if (input.intent === "edit" && message !== undefined) {
     await writeCurrentStageMessage(current.id, asStatus(current.status), message);
   }
@@ -564,26 +681,31 @@ export async function submitBalanceProof(userId: string, key: string, imageUrl: 
   if (!order || order.userId !== userId) {
     throw new OrderError("Order not found", 404);
   }
-  if (order.status !== "awaiting_balance") {
+  const latest = await latestProofForOrder(order.id);
+  const canUpload =
+    (order.status === "awaiting_balance" || order.status === "review_pop") &&
+    latest?.status !== "pending" &&
+    latest?.status !== "approved";
+  if (!canUpload) {
     throw new OrderError("Upload a proof of payment once the order is awaiting the balance.", 409);
   }
   if (!isHttpsUrl(imageUrl)) {
     throw new OrderError("Proof image must be an https URL", 400);
   }
-  const latest = await latestProofForOrder(order.id);
-  if (latest?.status === "pending") {
-    throw new OrderError("A proof of payment is already waiting for review.", 409);
-  }
-  if (latest?.status === "approved") {
-    throw new OrderError("This order already has an approved proof of payment.", 409);
-  }
   const db = createDb();
+  await db.delete(balanceProofs).where(and(eq(balanceProofs.orderId, order.id), eq(balanceProofs.status, "declined")));
   const [row] = await db
     .insert(balanceProofs)
     .values({ orderId: order.id, imageUrl, status: "pending" })
     .returning();
   if (!row) {
     throw new OrderError("Could not store the proof of payment", 500);
+  }
+  if (order.status === "awaiting_balance") {
+    await db.update(orders).set({ status: "review_pop", popDeclineNote: null }).where(eq(orders.id, order.id));
+    await recordStageSpan(order.id, order.status, "review_pop", "customer");
+  } else {
+    await db.update(orders).set({ popDeclineNote: null }).where(eq(orders.id, order.id));
   }
   return toProof(row);
 }
@@ -606,13 +728,43 @@ export async function reviewBalanceProof(
     throw new OrderError("Note must be 1000 characters or fewer", 400);
   }
   const db = createDb();
+  if (status === "declined") {
+    await deleteBlob(latest.imageUrl);
+    await db.delete(balanceProofs).where(eq(balanceProofs.id, latest.id));
+    const alert = declineAlert(note);
+    if (order.status !== "review_pop") {
+      await db.update(orders).set({ status: "review_pop", popDeclineNote: alert }).where(eq(orders.id, order.id));
+      await recordStageSpan(order.id, order.status, "review_pop", "admin", alert);
+    } else {
+      await db.update(orders).set({ popDeclineNote: alert }).where(eq(orders.id, order.id));
+      await writeCurrentStageMessage(order.id, "review_pop", alert);
+    }
+    return {
+      id: latest.id,
+      imageUrl: "",
+      status: "declined",
+      note: alert,
+      reviewedAt: new Date().toISOString(),
+      createdAt: latest.createdAt,
+    };
+  }
   const [row] = await db
     .update(balanceProofs)
-    .set({ status, note, reviewedAt: new Date() })
+    .set({ status: "approved", note, reviewedAt: new Date() })
     .where(eq(balanceProofs.id, latest.id))
     .returning();
   if (!row) {
     throw new OrderError("This order has no proof of payment to review.", 409);
+  }
+  const approval = note ? `Proof of payment approved. ${note}` : "Proof of payment approved.";
+  if (stageIndex(order.status) < stageIndex("awaiting_collection")) {
+    await db
+      .update(orders)
+      .set({ status: "awaiting_collection", popDeclineNote: null })
+      .where(eq(orders.id, order.id));
+    await recordStageSpan(order.id, order.status, "awaiting_collection", "admin", approval);
+  } else {
+    await db.update(orders).set({ popDeclineNote: null }).where(eq(orders.id, order.id));
   }
   return toProof(row);
 }

@@ -34,7 +34,7 @@ export default async function ProductDetailPage({ params }: { params: { slug: st
         </div>
 
         <div>
-          <p className="eyebrow text-gold-600">{product.brand} · {product.category}</p>
+          <p className="brand-label text-gold-600">{product.brand} · {product.category}</p>
           <h1 className="mt-3 font-display text-3xl leading-tight text-indigo-950 sm:text-4xl">{product.name}</h1>
           <div className="mt-4">
             <RatingStars rating={product.rating} reviewCount={product.reviewCount} size="md" />

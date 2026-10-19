@@ -3,24 +3,31 @@ import RatingStars from "@/components/ui/RatingStars";
 const quotes = [
   {
     rating: 5 as const,
-    body: "Runs a full cycle while I'm on a call upstairs and I can't hear it. SteamCure is not a gimmick.",
+    body: "I paid the deposit on my phone. When the machine was ready, I collected it in Lilongwe.",
     author: "Chikondi B.",
     district: "Lilongwe",
-    product: "Defy 9kg Front Loader",
+    product: "Washing machine",
   },
   {
     rating: 5 as const,
-    body: "The black finish alone makes this look like it belongs in a showroom, not a laundry room.",
+    body: "I sent the balance to the bank and uploaded the slip. They checked it, then told me when to collect.",
     author: "Blessings T.",
-    district: "Lilongwe",
-    product: "LG 8kg Front Loader",
+    district: "Blantyre",
+    product: "Television",
   },
   {
     rating: 5 as const,
-    body: "Sharp picture for the size, setup took five minutes.",
+    body: "The Mzuzu station is easy to find. I picked up the fridge the day they said it was ready.",
     author: "Patricia L.",
-    district: "Blantyre",
-    product: 'Samsung 32" Smart TV',
+    district: "Mzuzu",
+    product: "Fridge",
+  },
+  {
+    rating: 5 as const,
+    body: "I ordered from Mangochi. The order page showed each step, and collection was quick.",
+    author: "Thokozani M.",
+    district: "Mangochi",
+    product: "Microwave",
   },
 ];
 
@@ -33,7 +40,7 @@ export default function Testimonials() {
           Malawian households, four collection stations
         </h2>
 
-        <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-3">
+        <div className="mt-14 grid grid-cols-1 gap-6 sm:grid-cols-2">
           {quotes.map((review, i) => (
             <figure key={i} className="rounded-3xl border border-ivory/10 p-8">
               <RatingStars rating={review.rating} size="md" />

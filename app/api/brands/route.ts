@@ -4,6 +4,15 @@ import { BrandError, createBrand, listBrands } from "@/lib/brands";
 import { publicDbError } from "@/lib/public-db-error";
 import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
 
+function readTypeIds(rec: { typeId?: unknown; type_id?: unknown; typeIds?: unknown }): string[] | null {
+  if (Array.isArray(rec.typeIds)) {
+    const ids = rec.typeIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
+    return ids;
+  }
+  const single = typeof rec.typeId === "string" ? rec.typeId : typeof rec.type_id === "string" ? rec.type_id : "";
+  return single.trim() ? [single] : null;
+}
+
 export const dynamic = "force-dynamic";
 
 export async function GET() {
@@ -27,13 +36,17 @@ export async function POST(request: Request) {
   }
 
   const rec =
-    body && typeof body === "object" ? (body as { name?: unknown; logoUrl?: unknown; typeId?: unknown; type_id?: unknown }) : {};
+    body && typeof body === "object"
+      ? (body as { name?: unknown; logoUrl?: unknown; typeId?: unknown; type_id?: unknown; typeIds?: unknown })
+      : {};
   const name = typeof rec.name === "string" ? rec.name : "";
-  const typeId = typeof rec.typeId === "string" ? rec.typeId : typeof rec.type_id === "string" ? rec.type_id : "";
-  if (!typeId) return NextResponse.json({ error: "typeId is required" }, { status: 400 });
+  const typeIds = readTypeIds(rec);
+  if (!typeIds || typeIds.length === 0) {
+    return NextResponse.json({ error: "Choose at least one catalogue type" }, { status: 400 });
+  }
 
   try {
-    const brand = await createBrand(name, rec.logoUrl, typeId);
+    const brand = await createBrand(name, rec.logoUrl, typeIds);
     revalidateCatalogue();
     return NextResponse.json(brand, { status: 201 });
   } catch (err) {

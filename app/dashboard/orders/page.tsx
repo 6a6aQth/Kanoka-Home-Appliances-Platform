@@ -12,8 +12,10 @@ import {
   type OrderDetail,
   type OrderSummary,
 } from "@/lib/order-types";
+import OrderFileCard from "@/components/order/OrderFileCard";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import OrderTimeline from "@/components/order/OrderTimeline";
+import { FileUpload } from "@/components/ui/file-upload";
 import BrandLoader, { TableLoadingRow } from "@/components/ui/BrandLoader";
 import { ConfirmDialog, RowActions } from "@/components/dashboard/RowActions";
 import { GooeyInput } from "@/components/ui/gooey-input";
@@ -72,6 +74,7 @@ export default function DashboardOrdersPage() {
       message?: string;
       arrivalWindowDays?: 3 | 4;
       collectionImageUrl?: string;
+      clearCollectionImage?: boolean;
     }
   ) => {
     setUpdatingId(id);
@@ -374,7 +377,9 @@ export default function DashboardOrdersPage() {
         </table>
       </div>
 
-      {viewTarget && <TimestampsDialog order={viewTarget} onClose={() => setViewTarget(null)} />}
+      {viewTarget && (
+        <TimestampsDialog order={viewTarget} onClose={() => setViewTarget(null)} onChanged={() => void load()} />
+      )}
 
       {pendingDelete && (
         <ConfirmDialog
@@ -488,9 +493,11 @@ function OrderDetailsBlock({ order }: { order: OrderSummary }) {
   );
 }
 
-function TimestampsDialog({ order, onClose }: { order: OrderSummary; onClose: () => void }) {
+function TimestampsDialog({ order, onClose, onChanged }: { order: OrderSummary; onClose: () => void; onChanged: () => void }) {
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [ready, setReady] = useState(false);
+  const [deletingPhoto, setDeletingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -546,6 +553,43 @@ function TimestampsDialog({ order, onClose }: { order: OrderSummary; onClose: ()
             <p className="text-sm text-indigo-950/50">Could not load the stage timestamps.</p>
           )}
         </div>
+        {photoError && <p className="mt-3 text-sm text-rust">{photoError}</p>}
+        {detail?.latestProof?.imageUrl && (
+          <div className="mt-4">
+            <OrderFileCard orderKey={order.id} kind="proof" title="Proof of payment" />
+          </div>
+        )}
+        {detail?.collectionImageUrl && (
+          <div className="mt-4">
+            <OrderFileCard
+              orderKey={order.id}
+              kind="collection"
+              title="Collection photo"
+              deleting={deletingPhoto}
+              onDelete={() => {
+                setDeletingPhoto(true);
+                setPhotoError(null);
+                void (async () => {
+                  try {
+                    const res = await fetch(`/api/orders/${order.id}`, {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ intent: "edit", clearCollectionImage: true }),
+                    });
+                    const body = (await res.json().catch(() => null)) as OrderDetail & { error?: string };
+                    if (!res.ok) throw new Error(body?.error ?? "Could not delete the collection photo");
+                    setDetail(body);
+                    onChanged();
+                  } catch (err) {
+                    setPhotoError(err instanceof Error ? err.message : "Could not delete the collection photo");
+                  } finally {
+                    setDeletingPhoto(false);
+                  }
+                })();
+              }}
+            />
+          </div>
+        )}
       </div>
     </div>,
     document.body
@@ -579,6 +623,7 @@ function StageDialog({
 }) {
   const [message, setMessage] = useState("");
   const [messageReady, setMessageReady] = useState(mode !== "edit");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
   const proofApproved = order.latestProofStatus === "approved";
 
   useEffect(() => {
@@ -678,11 +723,12 @@ function StageDialog({
               const currentStage = mode === "edit" && stage === order.status;
               const blockedCollection = mode === "update" && stage === "ready_for_collection" && !proofApproved;
               const blockedCollected = mode === "update" && stage === "collected" && order.status !== "ready_for_collection";
+              const automatic = mode === "update" && (stage === "review_pop" || stage === "awaiting_collection");
               return (
                 <li key={stage}>
                   <button
                     type="button"
-                    disabled={saving || currentStage || blockedCollection || blockedCollected}
+                    disabled={saving || currentStage || blockedCollection || blockedCollected || automatic}
                     onClick={() => onPick(stage)}
                     className={
                       currentStage
@@ -693,6 +739,12 @@ function StageDialog({
                     {ORDER_STATUS_LABEL[stage]}
                     {currentStage ? " (current)" : ""}
                   </button>
+                  {automatic && stage === "review_pop" && (
+                    <p className="mt-1 px-1 text-xs text-indigo-950/50">Set when the customer uploads a proof of payment.</p>
+                  )}
+                  {automatic && stage === "awaiting_collection" && (
+                    <p className="mt-1 px-1 text-xs text-indigo-950/50">Set when the proof of payment is approved.</p>
+                  )}
                   {blockedCollection && (
                     <p className="mt-1 px-1 text-xs text-indigo-950/50">Approve the proof of payment before this stage.</p>
                   )}
@@ -728,19 +780,22 @@ function StageDialog({
           </div>
         )}
         {needsPhoto && (
-          <label className="mt-5 block text-sm text-indigo-950/60">
-            Ready for collection needs a pickup photo.
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              disabled={saving}
-              className="mt-2 block w-full text-xs text-indigo-950"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) onPhoto(file);
+          <div className="mt-5">
+            <p className="text-sm text-indigo-950/60">Ready for collection needs a pickup photo.</p>
+            <div className="mt-3 overflow-hidden rounded-2xl border border-dashed border-indigo-950/15 bg-ivory">
+              <FileUpload maxFiles={1} onChange={(files) => setPhotoFile(files[0] ?? null)} />
+            </div>
+            <button
+              type="button"
+              disabled={saving || !photoFile}
+              onClick={() => {
+                if (photoFile) onPhoto(photoFile);
               }}
-            />
-          </label>
+              className="mt-3 rounded-full bg-indigo-950 px-4 py-2 text-sm text-ivory disabled:opacity-50"
+            >
+              {saving ? "Uploading…" : "Upload photo"}
+            </button>
+          </div>
         )}
       </div>
     </div>,
@@ -840,10 +895,19 @@ function ReviewProofDialog({
           )}
         </div>
         {proof?.imageUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={proof.imageUrl} alt="Proof of payment" className="mt-4 max-h-64 w-full rounded-xl object-contain" />
+          <div className="mt-4">
+            <OrderFileCard orderKey={order.id} kind="proof" title="Proof of payment" />
+          </div>
+        )}
+        {detail?.collectionImageUrl && (
+          <div className="mt-4">
+            <OrderFileCard orderKey={order.id} kind="collection" title="Collection photo" />
+          </div>
         )}
         <h3 className="mt-6 font-display text-2xl text-indigo-950">Review POP</h3>
+        <p className="mt-2 text-sm text-indigo-950/55">
+          View or download the proof before you decide. Decline removes the file, keeps the order on Review POP, and shows your note to the customer.
+        </p>
         <label className="mt-3 block text-sm text-indigo-950/70">
           Note (optional)
           <textarea

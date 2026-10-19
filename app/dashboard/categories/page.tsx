@@ -13,7 +13,12 @@ import BrandLoader from "@/components/ui/BrandLoader";
 
 type CatalogueTypeRow = { id: string; name: string; slug: string };
 type CategoryRow = { id: string; name: string; slug: string; typeId: string; typeName: string };
-type BrandRow = { id: string; name: string; logoUrl: string | null; typeId: string; typeName: string };
+type BrandRow = {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  types: { id: string; name: string; slug: string }[];
+};
 type DialogState =
   | { kind: "type"; mode: "create" }
   | { kind: "brand"; mode: "create" }
@@ -35,6 +40,7 @@ export default function DashboardCategoriesPage() {
   const [draftName, setDraftName] = useState("");
   const [draftSlug, setDraftSlug] = useState("");
   const [draftTypeId, setDraftTypeId] = useState("");
+  const [draftTypeIds, setDraftTypeIds] = useState<string[]>([]);
   const [brandFiles, setBrandFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -108,7 +114,7 @@ export default function DashboardCategoriesPage() {
   const openBrandDialog = (brand?: BrandRow) => {
     setError(null);
     setDraftName(brand?.name ?? "");
-    setDraftTypeId(defaultTypeId(brand?.typeId));
+    setDraftTypeIds(brand?.types.map((type) => type.id) ?? [defaultTypeId()].filter(Boolean));
     setBrandFiles([]);
     setDialog(brand ? { kind: "brand", mode: "edit", brand } : { kind: "brand", mode: "create" });
   };
@@ -126,6 +132,7 @@ export default function DashboardCategoriesPage() {
     setDraftName("");
     setDraftSlug("");
     setDraftTypeId("");
+    setDraftTypeIds([]);
     setBrandFiles([]);
   }, []);
 
@@ -168,7 +175,8 @@ export default function DashboardCategoriesPage() {
     setSaving(true);
     setError(null);
     try {
-      const payload: { name: string; logoUrl?: string; typeId: string } = { name: draftName, typeId: draftTypeId };
+      if (draftTypeIds.length === 0) throw new Error("Choose at least one type");
+      const payload: { name: string; logoUrl?: string; typeIds: string[] } = { name: draftName, typeIds: draftTypeIds };
       if (brandFiles[0]) payload.logoUrl = await uploadLogo(brandFiles[0]);
       const editing = dialog.mode === "edit";
       const res = await fetch(editing ? `/api/brands/${dialog.brand.id}` : "/api/brands", {
@@ -332,7 +340,7 @@ export default function DashboardCategoriesPage() {
               </span>
               <span className="min-w-0 flex-1 truncate text-sm text-indigo-950">
                 {brand.name}
-                <span className="text-indigo-950/40"> · {brand.typeName}</span>
+                <span className="text-indigo-950/40"> · {brand.types.map((type) => type.name).join(", ") || "No type"}</span>
               </span>
               <PillActions
                 label={brand.name}
@@ -452,7 +460,7 @@ export default function DashboardCategoriesPage() {
                 onChange={(e) => setDraftSlug(e.target.value)}
               />
             )}
-            {dialog.kind !== "type" && (
+            {dialog.kind === "category" && (
               <label className="block text-[0.7rem] font-medium uppercase tracking-[0.14em] text-gold-700">
                 Type
                 <select className={`${fieldClass} mt-1.5`} value={draftTypeId} onChange={(e) => setDraftTypeId(e.target.value)}>
@@ -464,6 +472,28 @@ export default function DashboardCategoriesPage() {
                   ))}
                 </select>
               </label>
+            )}
+            {dialog.kind === "brand" && (
+              <fieldset>
+                <legend className="text-[0.7rem] font-medium uppercase tracking-[0.14em] text-gold-700">Types</legend>
+                <div className="mt-2 space-y-2">
+                  {types.map((type) => (
+                    <label key={type.id} className="flex items-center gap-2 text-sm text-indigo-950">
+                      <input
+                        type="checkbox"
+                        checked={draftTypeIds.includes(type.id)}
+                        onChange={() => {
+                          setDraftTypeIds((current) =>
+                            current.includes(type.id) ? current.filter((id) => id !== type.id) : [...current, type.id]
+                          );
+                        }}
+                      />
+                      {type.name}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-indigo-950/45">A brand can belong to more than one type.</p>
+              </fieldset>
             )}
             {dialog.kind === "brand" && (
               <div className="space-y-3">
@@ -498,6 +528,7 @@ export default function DashboardCategoriesPage() {
                     setDraftName("");
                     setDraftSlug("");
                     setDraftTypeId("");
+                    setDraftTypeIds([]);
                     setBrandFiles([]);
                     if (kind === "brand") void loadBrands();
                     else if (kind === "type") void loadTypes();

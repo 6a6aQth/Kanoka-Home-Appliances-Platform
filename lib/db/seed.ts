@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { config } from "dotenv";
 import { eq } from "drizzle-orm";
 import { CATALOGUE_BRANDS } from "../catalogue-brands";
-import { brands, bundleItems, bundles, catalogueTypes, categories, deliveryStations, products } from "./schema";
+import { brandCatalogueTypes, brands, bundleItems, bundles, catalogueTypes, categories, deliveryStations, products } from "./schema";
 import { categories as categorySeed, bundles as bundleSeed, deliveryStations as stationSeed, products as productSeed } from "../data";
 import { deriveStockStatus } from "../stock";
 import { createScriptClient } from "./script-client";
@@ -66,10 +66,16 @@ async function seed() {
   const categoryIdByName = new Map(categoryRows.map((c) => [c.name, c.id]));
 
   for (const name of CATALOGUE_BRANDS) {
-    await db.insert(brands).values({ name, typeId: homeTypeId }).onConflictDoNothing({ target: brands.name });
+    await db.insert(brands).values({ name }).onConflictDoNothing({ target: brands.name });
   }
 
   const brandRows = await db.select({ id: brands.id, name: brands.name }).from(brands);
+  const linked = await db.select({ brandId: brandCatalogueTypes.brandId }).from(brandCatalogueTypes);
+  const linkedIds = new Set(linked.map((row) => row.brandId));
+  for (const brand of brandRows) {
+    if (linkedIds.has(brand.id)) continue;
+    await db.insert(brandCatalogueTypes).values({ brandId: brand.id, typeId: homeTypeId });
+  }
   const brandIdByName = new Map(brandRows.map((b) => [b.name.toLowerCase(), b.id]));
 
   const productRows = productSeed.map((p) => {

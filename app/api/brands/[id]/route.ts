@@ -20,13 +20,13 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
 
   const rec =
     body && typeof body === "object"
-      ? (body as { name?: unknown; logoUrl?: unknown; typeId?: unknown; type_id?: unknown })
+      ? (body as { name?: unknown; logoUrl?: unknown; typeId?: unknown; type_id?: unknown; typeIds?: unknown })
       : {};
-  if (!("name" in rec) && !("logoUrl" in rec) && !("typeId" in rec) && !("type_id" in rec)) {
+  if (!("name" in rec) && !("logoUrl" in rec) && !("typeId" in rec) && !("type_id" in rec) && !("typeIds" in rec)) {
     return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
   }
 
-  const input: { name?: string; logoUrl?: unknown; typeId?: string } = {};
+  const input: { name?: string; logoUrl?: unknown; typeIds?: string[] } = {};
   if ("name" in rec) {
     if (typeof rec.name !== "string") {
       return NextResponse.json({ error: "Brand name is required" }, { status: 400 });
@@ -34,12 +34,18 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
     input.name = rec.name;
   }
   if ("logoUrl" in rec) input.logoUrl = rec.logoUrl;
-  if ("typeId" in rec || "type_id" in rec) {
-    const typeId = rec.typeId ?? rec.type_id;
-    if (typeof typeId !== "string" || !typeId.trim()) {
-      return NextResponse.json({ error: "typeId is required" }, { status: 400 });
+  if ("typeIds" in rec || "typeId" in rec || "type_id" in rec) {
+    const typeIds = Array.isArray(rec.typeIds)
+      ? rec.typeIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+      : typeof rec.typeId === "string"
+        ? [rec.typeId]
+        : typeof rec.type_id === "string"
+          ? [rec.type_id]
+          : [];
+    if (typeIds.length === 0) {
+      return NextResponse.json({ error: "Choose at least one catalogue type" }, { status: 400 });
     }
-    input.typeId = typeId;
+    input.typeIds = typeIds;
   }
 
   try {

@@ -25,7 +25,7 @@ export default function ProductsBrowser({
   products: Product[];
   categories: { name: string; slug: string; typeSlug: string }[];
   types: { id: string; name: string; slug: string }[];
-  brands: { name: string; typeSlug: string }[];
+  brands: { name: string; types: { slug: string }[] }[];
   initialCategory?: string;
 }) {
   const startingType = useMemo(() => {
@@ -58,7 +58,9 @@ export default function ProductsBrowser({
   }, [categories, products, typeSlug]);
 
   const brandNames = useMemo(() => {
-    const names = new Set(brands.filter((row) => row.typeSlug === typeSlug).map((row) => row.name));
+    const names = new Set(
+      brands.filter((row) => row.types.some((type) => type.slug === typeSlug)).map((row) => row.name)
+    );
     for (const product of products) {
       if (product.typeSlug === typeSlug) names.add(product.brand);
     }

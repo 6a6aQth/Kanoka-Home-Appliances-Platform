@@ -10,8 +10,10 @@ import { formatMWK } from "@/lib/format";
 import type { OrderDetail } from "@/lib/order-types";
 import { customerStatusLabel, showsArrivalEstimate } from "@/lib/order-types";
 import { StationMap, StationMapLink } from "@/components/delivery/StationMap";
+import OrderFileCard from "@/components/order/OrderFileCard";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import OrderTimeline from "@/components/order/OrderTimeline";
+import PaymentDetails from "@/components/order/PaymentDetails";
 import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
 import { FileUpload } from "@/components/ui/file-upload";
 import BrandLoader from "@/components/ui/BrandLoader";
@@ -196,40 +198,59 @@ export default function OrderDetailPage() {
       <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
         <p className="eyebrow text-indigo-950/40">Stage history</p>
         <div className="mt-4">
-          <OrderTimeline
-            events={order.events}
-            proof={order.status === "awaiting_balance" ? null : order.latestProof}
-            orderStatus={order.status === "awaiting_balance" ? undefined : order.status}
-          />
+          <OrderTimeline events={order.events} proof={order.latestProof} orderStatus={order.status} />
         </div>
       </section>
 
-      {order.status === "awaiting_balance" && (
+      {(order.status === "awaiting_balance" || order.status === "review_pop" || order.latestProof) && (
         <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
-          <p className="eyebrow text-indigo-950/40">Upload Proof of Payment (POP)</p>
+          <p className="eyebrow text-indigo-950/40">Balance payment</p>
           <div className="mt-4 flex justify-between text-sm">
             <span className="text-indigo-950/60">Balance</span>
             <span className="font-mono text-indigo-950">{formatMWK(order.balanceMwk)}</span>
           </div>
-          <ProofOutcome proof={order.latestProof} />
-          {order.latestProof && order.latestProof.status !== "declined" ? null : (
+          {order.popDeclineNote && !order.latestProof && (
+            <p className="mt-4 rounded-2xl bg-rust/10 px-4 py-3 text-sm text-rust">{order.popDeclineNote}</p>
+          )}
+          {order.latestProof?.status === "pending" && (
+            <p className="mt-4 text-sm text-indigo-950/70">Your proof of payment is waiting for review.</p>
+          )}
+          {order.latestProof?.imageUrl && (
             <div className="mt-4">
-              <FileUpload
-                key={proofFormKey}
-                maxFiles={1}
-                onChange={(files) => setProofFile(files[0] ?? null)}
-              />
-              <button
-                type="button"
-                disabled={uploading || !proofFile}
-                onClick={() => {
-                  if (proofFile) void uploadProof(proofFile);
-                }}
-                className="mt-4 rounded-full bg-indigo-950 px-5 py-2.5 text-sm text-ivory disabled:opacity-50"
-              >
-                {uploading ? "Uploading…" : order.latestProof?.status === "declined" ? "Upload a new proof" : "Upload proof"}
-              </button>
-              {uploadError && <p className="mt-3 text-sm text-rust">{uploadError}</p>}
+              <OrderFileCard orderKey={order.orderNumber} kind="proof" title="Proof of payment" />
+              {order.latestProof.note && order.latestProof.status === "approved" && (
+                <p className="mt-2 text-sm text-indigo-950/70">{order.latestProof.note}</p>
+              )}
+            </div>
+          )}
+          {order.collectionImageUrl && order.latestProof?.imageUrl && (
+            <div className="mt-4">
+              <OrderFileCard orderKey={order.orderNumber} kind="collection" title="Collection photo" />
+            </div>
+          )}
+          {((order.status === "awaiting_balance" || order.status === "review_pop") &&
+            order.latestProof?.status !== "pending" &&
+            order.latestProof?.status !== "approved") && (
+            <div className="mt-4">
+              <PaymentDetails />
+              <div className="mt-4">
+                <FileUpload
+                  key={proofFormKey}
+                  maxFiles={1}
+                  onChange={(files) => setProofFile(files[0] ?? null)}
+                />
+                <button
+                  type="button"
+                  disabled={uploading || !proofFile}
+                  onClick={() => {
+                    if (proofFile) void uploadProof(proofFile);
+                  }}
+                  className="mt-4 rounded-full bg-indigo-950 px-5 py-2.5 text-sm text-ivory disabled:opacity-50"
+                >
+                  {uploading ? "Uploading…" : order.popDeclineNote ? "Upload another proof" : "Upload proof"}
+                </button>
+                {uploadError && <p className="mt-3 text-sm text-rust">{uploadError}</p>}
+              </div>
             </div>
           )}
         </section>
@@ -248,15 +269,16 @@ export default function OrderDetailPage() {
         </section>
       )}
 
-      {(order.status === "ready_for_collection" || order.status === "collected") && order.collectionImageUrl && (
+      {(order.status === "ready_for_collection" || (order.collectionImageUrl && !order.latestProof?.imageUrl)) && (
         <section className="mt-6 rounded-2xl border border-indigo-950/10 bg-white p-6">
-          <p className="eyebrow text-indigo-950/40">Pickup photo</p>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={order.collectionImageUrl}
-            alt="Appliance ready for collection"
-            className="mt-4 max-h-80 w-full rounded-xl object-contain"
-          />
+          {order.collectionImageUrl && !order.latestProof?.imageUrl && (
+            <>
+              <p className="eyebrow text-indigo-950/40">Pickup photo</p>
+              <div className="mt-4">
+                <OrderFileCard orderKey={order.orderNumber} kind="collection" title="Collection photo" />
+              </div>
+            </>
+          )}
           {order.status === "ready_for_collection" && (
             <div className="mt-4">
               <button
@@ -305,22 +327,6 @@ export default function OrderDetailPage() {
         />
         <p className="mt-3 text-xs text-indigo-950/40">Collection district: {order.district}</p>
       </section>
-    </div>
-  );
-}
-
-function ProofOutcome({ proof }: { proof: OrderDetail["latestProof"] }) {
-  if (!proof) return null;
-  const headline =
-    proof.status === "approved" ? "Approved" : proof.status === "declined" ? "Declined" : "Awaiting POP Review";
-  const tone =
-    proof.status === "approved" ? "text-moss" : proof.status === "declined" ? "text-rust" : "text-indigo-950/70";
-  return (
-    <div className="mt-4 space-y-3">
-      <p className={`text-sm font-medium ${tone}`}>{headline}</p>
-      {proof.note && <p className="text-sm text-indigo-950/70">{proof.note}</p>}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={proof.imageUrl} alt="Proof of payment" className="max-h-64 w-full rounded-xl object-contain" />
     </div>
   );
 }

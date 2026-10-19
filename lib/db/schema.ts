@@ -24,6 +24,8 @@ export const orderStatusEnum = pgEnum("order_status", [
   "estimated_arrival",
   "customs_clearance",
   "awaiting_balance",
+  "review_pop",
+  "awaiting_collection",
   "ready_for_collection",
   "collected",
   "payment_failed",
@@ -85,11 +87,22 @@ export const brands = pgTable("brand", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull().unique(),
   logoUrl: text("logo_url"),
-  typeId: uuid("type_id")
-    .notNull()
-    .references(() => catalogueTypes.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** A brand can belong to more than one catalogue type. Dell can be Home Appliances and Office. */
+export const brandCatalogueTypes = pgTable(
+  "brand_catalogue_type",
+  {
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brands.id, { onDelete: "cascade" }),
+    typeId: uuid("type_id")
+      .notNull()
+      .references(() => catalogueTypes.id),
+  },
+  (table) => [primaryKey({ columns: [table.brandId, table.typeId] })]
+);
 
 export const products = pgTable(
   "product",
@@ -196,6 +209,8 @@ export const orders = pgTable(
     shippedAt: timestamp("shipped_at", { withTimezone: true }),
     estimatedReadyAt: timestamp("estimated_ready_at", { withTimezone: true }),
     collectionImageUrl: text("collection_image_url"),
+    /** Set when a proof of payment is declined and the file is removed. Cleared on the next upload. */
+    popDeclineNote: text("pop_decline_note"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [check("orders_order_number_kah", sql`${table.orderNumber} ~ '^KAH[0-9]{5}$'`)]
@@ -345,7 +360,7 @@ export const usersRelations = relations(users, ({ many }) => ({
 
 export const catalogueTypesRelations = relations(catalogueTypes, ({ many }) => ({
   categories: many(categories),
-  brands: many(brands),
+  brandLinks: many(brandCatalogueTypes),
   products: many(products),
 }));
 
@@ -354,9 +369,14 @@ export const categoriesRelations = relations(categories, ({ one, many }) => ({
   products: many(products),
 }));
 
-export const brandsRelations = relations(brands, ({ one, many }) => ({
-  type: one(catalogueTypes, { fields: [brands.typeId], references: [catalogueTypes.id] }),
+export const brandsRelations = relations(brands, ({ many }) => ({
+  types: many(brandCatalogueTypes),
   products: many(products),
+}));
+
+export const brandCatalogueTypesRelations = relations(brandCatalogueTypes, ({ one }) => ({
+  brand: one(brands, { fields: [brandCatalogueTypes.brandId], references: [brands.id] }),
+  type: one(catalogueTypes, { fields: [brandCatalogueTypes.typeId], references: [catalogueTypes.id] }),
 }));
 
 export const productsRelations = relations(products, ({ one, many }) => ({

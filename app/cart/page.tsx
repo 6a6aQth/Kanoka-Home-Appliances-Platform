@@ -259,7 +259,7 @@ export default function CartPage() {
                 <div className="flex min-w-0 flex-1 flex-col gap-3">
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <p className="eyebrow text-indigo-950/40">{l.product.brand}</p>
+                      <p className="brand-label text-indigo-950/40">{l.product.brand}</p>
                       <Link href={`/products/${l.product.slug}`} className="font-display text-base text-indigo-950 hover:text-indigo-700">
                         {l.product.name}
                       </Link>

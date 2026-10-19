@@ -1,5 +1,6 @@
 import {
   ORDER_STATUS_LABEL,
+  stageIndex,
   type BalanceProof,
   type OrderStatus,
   type OrderStatusEvent,
@@ -31,6 +32,11 @@ export default function OrderTimeline({
   orderStatus?: OrderStatus;
 }) {
   const proofNote = orderStatus ? proofTimelineNote(proof ?? null, orderStatus) : null;
+  const ordered = [...events].sort((a, b) => {
+    const time = new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime();
+    if (time !== 0) return time;
+    return stageIndex(a.status) - stageIndex(b.status);
+  });
 
   if (events.length === 0 && !proofNote) {
     return <p className="text-sm text-indigo-950/50">No stage timestamps yet.</p>;
@@ -43,7 +49,7 @@ export default function OrderTimeline({
         <p className="text-sm text-indigo-950/50">No stage timestamps yet.</p>
       ) : (
         <ol className="space-y-4">
-          {events.map((event, index) => (
+          {ordered.map((event, index) => (
             <li key={`${event.status}-${event.occurredAt}-${index}`} className="flex gap-3">
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gold-600" />
               <div>

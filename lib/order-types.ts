@@ -6,6 +6,8 @@ export const CANONICAL_STAGES = [
   "estimated_arrival",
   "customs_clearance",
   "awaiting_balance",
+  "review_pop",
+  "awaiting_collection",
   "ready_for_collection",
   "collected",
 ] as const;
@@ -21,7 +23,9 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   warehouse_awaiting_shipping: "International warehouse awaiting shipping",
   estimated_arrival: "Estimated arrival",
   customs_clearance: "Customs clearance processing",
-  awaiting_balance: "Awaiting Payment",
+  awaiting_balance: "Awaiting Payment, Upload POP",
+  review_pop: "Review POP",
+  awaiting_collection: "Awaiting Collection",
   ready_for_collection: "Ready for collection",
   collected: "Collected",
   payment_failed: "Payment failed",
@@ -52,9 +56,9 @@ export function nextFulfilmentStatus(status: OrderStatus): CanonicalStage | null
   return CANONICAL_STAGES[index + 1] ?? null;
 }
 
-/** Customer-facing label. A pending proof replaces the stage name until admin reviews it. */
+/** Customer-facing label. A proof still waiting on the old payment stage reads as Review POP. */
 export function customerStatusLabel(status: OrderStatus, proofStatus?: BalanceProofStatus | null): string {
-  if (status === "awaiting_balance" && proofStatus === "pending") return "Awaiting POP Review";
+  if (status === "awaiting_balance" && proofStatus === "pending") return ORDER_STATUS_LABEL.review_pop;
   return ORDER_STATUS_LABEL[status];
 }
 
@@ -128,6 +132,7 @@ export type OrderSummary = {
   createdAt: string;
   estimatedReadyAt: string | null;
   collectionImageUrl: string | null;
+  popDeclineNote: string | null;
   latestProofStatus: BalanceProofStatus | null;
   previews: OrderLinePreview[];
   customer?: OrderCustomer;

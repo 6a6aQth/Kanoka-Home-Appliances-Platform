@@ -51,6 +51,7 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
     estimatedReadyAt?: string | null;
     arrivalWindowDays?: unknown;
     collectionImageUrl?: string;
+    clearCollectionImage?: boolean;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -82,6 +83,7 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
       estimatedReadyAt: body.estimatedReadyAt,
       arrivalWindowDays,
       collectionImageUrl: body.collectionImageUrl,
+      clearCollectionImage: body.clearCollectionImage === true,
     });
     return NextResponse.json(detail);
   } catch (err) {

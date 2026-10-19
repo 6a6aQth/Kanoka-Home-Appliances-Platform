@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { createDb } from "@/lib/db";
 import { catalogueTypeExists } from "@/lib/catalogue-types";
 import {
+  brandCatalogueTypes,
   brands,
   bundleItems,
   bundles,
@@ -17,6 +18,7 @@ import {
 import { getProductById, listBundles } from "@/lib/catalogue";
 import { BUNDLE_ICONS, PRODUCT_ICONS } from "@/lib/catalogue-icons";
 import { isDistrict } from "@/lib/districts";
+import { tidyProductName } from "@/lib/product-name";
 import { isGoogleMapsUrl } from "@/lib/maps-url";
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/pg-error";
 import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
@@ -101,15 +103,19 @@ async function assertProductType(typeId: string, categoryId: string, brandId: st
   const db = createDb();
   const [category] = await db.select({ typeId: categories.typeId }).from(categories).where(eq(categories.id, categoryId)).limit(1);
   if (!category) throw new CatalogueError("Category not found", 400);
-  const [brand] = await db.select({ typeId: brands.typeId }).from(brands).where(eq(brands.id, brandId)).limit(1);
+  const [brand] = await db.select({ id: brands.id }).from(brands).where(eq(brands.id, brandId)).limit(1);
   if (!brand) {
     throw new CatalogueError("Choose a brand from the list. Add a new brand on the Categories page first.", 400);
   }
   if (category.typeId !== typeId) {
     throw new CatalogueError("That category belongs to a different catalogue type", 400);
   }
-  if (brand.typeId !== typeId) {
-    throw new CatalogueError("That brand belongs to a different catalogue type", 400);
+  const links = await db
+    .select({ typeId: brandCatalogueTypes.typeId })
+    .from(brandCatalogueTypes)
+    .where(eq(brandCatalogueTypes.brandId, brandId));
+  if (!links.some((link) => link.typeId === typeId)) {
+    throw new CatalogueError("That brand is not listed for this catalogue type", 400);
   }
 }
 
@@ -215,8 +221,10 @@ async function requireProduct(id: string): Promise<typeof products.$inferSelect>
 export async function createProduct(body: unknown): Promise<Product> {
   const rec = asRecord(body);
   rejectRetiredProductFields(rec);
-  const name = requireStr(rec, "name");
-  const slug = str(rec, "slug") ?? slugify(name);
+  const rawName = requireStr(rec, "name");
+  const name = tidyProductName(rawName);
+  const requestedSlug = str(rec, "slug");
+  const slug = !requestedSlug || requestedSlug === slugify(rawName) ? slugify(name) : requestedSlug;
   if (!slug) throw new CatalogueError("slug is required", 400);
   const typeId = await requireTypeId(requireStr(rec, "typeId", "type_id"));
   const brandId = await requireBrandId(requireStr(rec, "brandId", "brand_id"));
@@ -279,8 +287,11 @@ export async function patchProduct(id: string, body: unknown): Promise<Product> 
   const rec = asRecord(body);
   rejectRetiredProductFields(rec);
 
-  const name = str(rec, "name") ?? existing.name;
-  const slug = str(rec, "slug") ?? existing.slug;
+  const rawName = str(rec, "name") ?? existing.name;
+  const name = tidyProductName(rawName);
+  const requestedSlug = str(rec, "slug") ?? existing.slug;
+  const slug =
+    requestedSlug === slugify(rawName) || requestedSlug === slugify(existing.name) ? slugify(name) : requestedSlug;
   const typeId =
     "typeId" in rec || "type_id" in rec
       ? await requireTypeId(requireStr(rec, "typeId", "type_id"))
