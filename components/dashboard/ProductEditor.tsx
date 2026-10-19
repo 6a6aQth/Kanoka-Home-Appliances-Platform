@@ -322,7 +322,13 @@ export default function ProductEditor({
               <div className="order-2 grid min-w-0 flex-1 gap-4 sm:grid-cols-2 md:order-1">
                 <label className={labelClass}>
                   Price (MWK)
-                  <input className={`${fieldClass} font-mono`} inputMode="numeric" value={form.price} onChange={(e) => set("price", e.target.value)} />
+                  <input
+                    className={`${fieldClass} font-mono`}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={form.price}
+                    onChange={(e) => set("price", e.target.value.replace(/\D/g, ""))}
+                  />
                 </label>
                 <label className={labelClass}>
                   Stock

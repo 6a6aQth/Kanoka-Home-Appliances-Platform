@@ -6,7 +6,6 @@ import type { SpecEntry } from "@/lib/db/schema";
 import { isDistrict } from "@/lib/districts";
 import { deriveStockStatus } from "@/lib/stock";
 import { listReviewsForProduct } from "@/lib/reviews";
-import { tidyProductName } from "@/lib/product-name";
 import { isUuid } from "@/lib/uuid";
 import { BUNDLE_ICONS, PRODUCT_ICONS } from "@/lib/catalogue-icons";
 import type { Bundle, Category, DeliveryStation, Product, Review } from "@/lib/types";
@@ -65,7 +64,7 @@ function mapProduct(
     id: row.id,
     slug: row.slug,
     sku: row.sku,
-    name: tidyProductName(row.name),
+    name: row.name,
     brand: brandName,
     brandId: row.brandId,
     type: typeName,

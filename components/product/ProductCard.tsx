@@ -29,7 +29,7 @@ export default function ProductCard({ product }: { product: Product }) {
   const signIn = loginHref(pathname);
 
   return (
-    <div className="group relative flex h-full flex-col">
+    <div className="group relative flex flex-col">
       <div className="relative">
         <Link href={`/products/${product.slug}`} className="block">
           <CatalogueImage
@@ -64,21 +64,19 @@ export default function ProductCard({ product }: { product: Product }) {
         )}
       </div>
 
-      <div className="mt-3 flex flex-1 flex-col">
-        <p className="brand-label block truncate text-indigo-950/50">{product.brand}</p>
-        <div className="mt-1 min-h-[2.75rem] min-w-0">
-          <Link
-            href={`/products/${product.slug}`}
-            className="line-clamp-2 font-display text-base leading-snug text-indigo-950 hover:text-indigo-700"
-          >
-            {product.name}
-          </Link>
-        </div>
+      <div className="mt-3 flex flex-col">
+        <p className="truncate font-mono text-[0.68rem] uppercase text-indigo-950/50">{product.brand}</p>
+        <Link
+          href={`/products/${product.slug}`}
+          className="mt-1 block font-display text-base leading-snug text-indigo-950 hover:text-indigo-700"
+        >
+          {product.name}
+        </Link>
         <div className="mt-2">
           <RatingStars rating={product.rating} reviewCount={product.reviewCount} />
         </div>
 
-        <div className="mt-auto pt-4">
+        <div className="mt-4">
           <div className="flex items-center justify-between gap-3">
             <p className="font-display text-base leading-none text-indigo-950">{formatMWK(product.price)}</p>
             <StockBadge status={product.stockStatus} />

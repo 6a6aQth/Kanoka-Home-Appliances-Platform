@@ -270,7 +270,13 @@ function BundleEditor({
               <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-start">
               <label className={`order-2 min-w-0 flex-1 md:order-1 ${labelClass}`}>
                 Price (MWK)
-                <input className={`${fieldClass} font-mono`} inputMode="numeric" value={bundlePrice} onChange={(e) => setBundlePrice(e.target.value)} />
+                <input
+                  className={`${fieldClass} font-mono`}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={bundlePrice}
+                  onChange={(e) => setBundlePrice(e.target.value.replace(/\D/g, ""))}
+                />
               </label>
               <BundlePreview name={name} tagline={tagline} audience={audience} price={bundlePrice} count={productIds.length} focus="price" />
               </div>

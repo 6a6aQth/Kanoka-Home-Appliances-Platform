@@ -18,7 +18,6 @@ import {
 import { getProductById, listBundles } from "@/lib/catalogue";
 import { BUNDLE_ICONS, PRODUCT_ICONS } from "@/lib/catalogue-icons";
 import { isDistrict } from "@/lib/districts";
-import { tidyProductName } from "@/lib/product-name";
 import { isGoogleMapsUrl } from "@/lib/maps-url";
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/pg-error";
 import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
@@ -221,10 +220,8 @@ async function requireProduct(id: string): Promise<typeof products.$inferSelect>
 export async function createProduct(body: unknown): Promise<Product> {
   const rec = asRecord(body);
   rejectRetiredProductFields(rec);
-  const rawName = requireStr(rec, "name");
-  const name = tidyProductName(rawName);
-  const requestedSlug = str(rec, "slug");
-  const slug = !requestedSlug || requestedSlug === slugify(rawName) ? slugify(name) : requestedSlug;
+  const name = requireStr(rec, "name");
+  const slug = str(rec, "slug") || slugify(name);
   if (!slug) throw new CatalogueError("slug is required", 400);
   const typeId = await requireTypeId(requireStr(rec, "typeId", "type_id"));
   const brandId = await requireBrandId(requireStr(rec, "brandId", "brand_id"));
@@ -287,11 +284,8 @@ export async function patchProduct(id: string, body: unknown): Promise<Product> 
   const rec = asRecord(body);
   rejectRetiredProductFields(rec);
 
-  const rawName = str(rec, "name") ?? existing.name;
-  const name = tidyProductName(rawName);
-  const requestedSlug = str(rec, "slug") ?? existing.slug;
-  const slug =
-    requestedSlug === slugify(rawName) || requestedSlug === slugify(existing.name) ? slugify(name) : requestedSlug;
+  const name = str(rec, "name") ?? existing.name;
+  const slug = str(rec, "slug") ?? existing.slug;
   const typeId =
     "typeId" in rec || "type_id" in rec
       ? await requireTypeId(requireStr(rec, "typeId", "type_id"))

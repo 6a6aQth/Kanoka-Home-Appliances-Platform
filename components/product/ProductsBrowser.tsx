@@ -227,7 +227,7 @@ export default function ProductsBrowser({
         </aside>
 
         {filtered.length > 0 ? (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 items-start gap-x-4 gap-y-8 md:grid-cols-3 xl:grid-cols-4">
             {filtered.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
