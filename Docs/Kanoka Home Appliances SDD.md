@@ -1,12 +1,12 @@
 # Kanoka Home Appliances — System Design Document (SDD)
 
-**Last Updated:** 9 October 2026
-**Version:** v1.5 (catalogue types, balance proof of payment, admin stage edit, customer directory)
+**Last Updated:** 21 October 2026
+**Version:** v1.6 (recorded Direct Charge: mobile money and bank transfer, `KA` order numbers)
 **Owner / Solo Dev:** MidasCreed Technologies
 **Framework:** M.A.S.T.E.R. (Model → Architecture → Scale → Tradeoffs → Execution → Resilience )
 
 **Brief Project Description:**
-A digital showroom and e-commerce platform for Kanoka Group. Customers browse a catalogue split by type (Home Appliances and Office today; admin can add further types), buy individually or via curated bundles, pay a deposit online, upload proof of the remaining balance, track warranty, and leave reviews. Admin staff manage stock, orders, catalogue types, and customers from a dashboard.
+A digital showroom and e-commerce platform for Kanoka Group. Customers browse a catalogue split by type (Home Appliances and Office today; admin can add further types), buy individually or via curated bundles, pay a 20% deposit by mobile money or bank transfer, upload proof of the remaining balance, track warranty, and leave reviews. Admin staff manage stock, orders, catalogue types, and customers from a dashboard.
 
 > **Note on scope:** This is a living document. As features are added (loyalty program, multi-vendor, SMS notifications, etc.), it is revised in place — later sections are intentionally not exhaustive.
 
@@ -14,6 +14,7 @@ A digital showroom and e-commerce platform for Kanoka Group. Customers browse a 
 
 ### Changelog
 
+- **v1.6 (21 Oct 2026):** The deposit is a recorded Paychangu Direct Charge for the server-side `deposit_mwk` (not a fixed site price), by Airtel Money, TNM Mpamba, or a one-off bank transfer. `PAYMENT` is rebuilt around the charge id. Order numbers drop the `H`: `KA` plus five digits (for example `KA00006`). There is no cron and no `CRON_SECRET`. Unwatched charges are checked by Level 1 scheduling (a short sweep after payment traffic, plus an admin Sweep now). Each charge stores Paychangu’s reported fee. A paid bank transfer also stores the payer’s bank, account name, and account number on `bank_details`. Import stages, the 20% split, and the balance proof of payment stay. Cards stay out. Field behaviour follows `Docs/Direct Charge IV.md`, with the Kanoka exceptions in [Direct Charge payments](#direct-charge-payments). The app database is the Neon branch on host `ep-purple-flower-azlo0467` (database `KanokaAppliances`).
 - **v1.5 (9 Oct 2026):** Catalogue rows belong to a `CATALOGUE_TYPE` (seeded `home_appliance` and `office`; admin may add more). Product, category, and brand each require one type; existing rows are Home Appliances. The showroom’s first filter is type. The remaining balance is no longer a second Paychangu Direct Charge: at `awaiting_balance` the customer uploads a proof-of-payment image, and admin approves or declines it. Order actions are Edit (any stage, plus the current stage message), Update (later stages only; Ready for collection stays disabled until the proof is approved), and Delete. Edit may skip the proof; the customer then sees Ready for collection without an approved message, and the timeline shows the proof was not approved. Admin has a customers list (orders, warranties, reviews) and may block a review from the public catalogue. The dashboard sidebar uses `public/Icon Logo.png`. See [Catalogue types](#catalogue-types), [Balance proof of payment](#balance-proof-of-payment), and [Admin customers and reviews](#admin-customers-and-reviews).
 - **v1.4 addendum (2 Oct 2026):** Catalogue photos for products and bundles are Vercel Blob URLs stored on the row (`PRODUCT.image_url` / `image_urls`, `BUNDLE.image_url`). The storefront and admin do not load those from the repo `public` folder. Department photos on the home category grid stay in the codebase, as do the hero, banner, and logo. See [Catalogue images](#catalogue-images).
 - **v1.4 addendum (2 Oct 2026):** Warranty registration still opens only at `ready_for_collection`. The customer supplies the serial; the collection date is the server date of that stage, not a form field. Account lists each registration with days left on the 3-month cover, and still links to register. Admin warranty list does not show order stage. See [Warranty policy](#warranty-policy).
@@ -40,7 +41,7 @@ A digital showroom and e-commerce platform for Kanoka Group. Customers browse a 
 | F4 | Add/remove wishlist items |
 | F5 | Browse and purchase Smart Bundles (Bachelor, Student, Newlywed, Family), each with a marketing tagline and icon |
 | F6 | Create account / sign in, including social login |
-| F7 | Checkout with Paychangu **Direct Charge** (mobile money only) for a **20% deposit** of the order total. The remaining balance is **not** a second Direct Charge. Once the order is `awaiting_balance`, the customer uploads a proof-of-payment image for `balance_mwk`. Admin approves or declines that proof before **Update** can set `ready_for_collection` (see [Order stages and deposit](#order-stages-and-deposit) and [Balance proof of payment](#balance-proof-of-payment)). No hosted Paychangu page and no card payment in this version |
+| F7 | Checkout with Paychangu **Direct Charge** for a **20% deposit** of the order total, paid by **Airtel Money, TNM Mpamba, or bank transfer** on Kanoka’s own screen. The amount is the order’s `deposit_mwk`, computed on the server. The remaining balance is **not** a second Direct Charge. Once the order is `awaiting_balance`, the customer uploads a proof-of-payment image for `balance_mwk`. Admin approves or declines that proof before **Update** can set `ready_for_collection` (see [Order stages and deposit](#order-stages-and-deposit) and [Balance proof of payment](#balance-proof-of-payment)). No hosted Paychangu page and no card payment in this version |
 | F8 | View order history as a **summary list** (order number, date, district, item count, total, current stage). Open an order to see line items, payments, depot, and a stage timeline with timestamps (see [Order numbers and tracking](#order-numbers-and-tracking)) |
 | F9 | Register a purchased unit for the **3-month technical warranty** once the order is `ready_for_collection` (order number and serial number). The collection date is taken from that stage’s timestamp — the customer does not type it. Account lists the customer’s registrations and how many days of cover remain, and still offers registration. The `/warranty` page also states the **5-day technical inspection** that applies to every item on an order without registration (see [Warranty policy](#warranty-policy)) |
 | F10 | Leave a product review (verified purchase only) from the Account **Reviews** card, and only after that order has reached `ready_for_collection`. Review displays the district it was placed from, for localized social proof (e.g. "Lilongwe"). Admin may **block** a review so it is omitted from the public catalogue (see [Admin customers and reviews](#admin-customers-and-reviews)) |
@@ -53,7 +54,7 @@ A digital showroom and e-commerce platform for Kanoka Group. Customers browse a 
 | F17 | Homepage surfaces **Featured** and **New Arrival** product rails, driven by admin-toggleable flags on each product |
 | F18 | Customers can add a **Pre-Order** product to cart and check out ahead of stock arrival |
 | F19 | Customers can view **Delivery Station** (depot) details — address, phone, Google Maps — for the four collection districts, both standalone and on the order. Stations are collection points the client operates, not a door-to-door ETA (see [Delivery stations, estimates, and fees](#delivery-stations-estimates-and-fees)) |
-| F20 | Public **Privacy Policy** (`/privacy`) and **Terms of Sale** (`/terms`) on the storefront, linked from the footer, account signup, and cart. Copy must describe how this platform actually operates (accounts via Neon Auth including Google, Paychangu Direct Charge for the **deposit** so the customer enters a mobile number and operator on Kanoka while the PIN stays on the phone prompt, no card collection, a 20% deposit at checkout, the **remaining balance as an uploaded proof of payment** that Kanoka reviews, four collection stations, the 5-day inspection and 3-month registered technical warranty, Malawi as governing law). Pages are static public routes — no new API or table. |
+| F20 | Public **Privacy Policy** (`/privacy`) and **Terms of Sale** (`/terms`) on the storefront, linked from the footer, account signup, and cart. Copy must describe how this platform actually operates (accounts via Neon Auth including Google, Paychangu Direct Charge for the **deposit** by mobile money or bank transfer on Kanoka’s screen, PIN only on the phone prompt, the one-off bank account shown for a transfer, storage of the payer’s bank account name and number after a paid bank transfer, the Paychangu fee stored on each charge, no card collection, a 20% deposit at checkout, order numbers as `KA` plus five digits, the **remaining balance as an uploaded proof of payment** that Kanoka reviews, four collection stations, the 5-day inspection and 3-month registered technical warranty, Malawi as governing law). Pages are static public routes — no new API or table. |
 | F21 | Admin: create catalogue types beyond the seeded Home Appliances and Office types. Every product, category, and brand belongs to exactly one type (see [Catalogue types](#catalogue-types)) |
 | F22 | Admin: a **Customers** view listing customer accounts. Opening a customer shows that person’s orders, warranty registrations, and reviews. From there admin can block or unblock a review (F10) |
 | F23 | The admin dashboard sidebar mark is the Kanoka icon file `public/Icon Logo.png`, not the woven glyph |
@@ -64,7 +65,7 @@ A digital showroom and e-commerce platform for Kanoka Group. Customers browse a 
 - **Scalability:** must comfortably handle small-business traffic today, with a clear path to scale up without a rewrite (see Scale section)
 - **Latency:** pages should feel instant on typical Malawian mobile connections — prioritize small payload sizes, edge-cached static content
 - **Throughput:** low — see traffic estimation
-- **Security:** authenticated sessions for customers and admin; admin routes gated by role; the **deposit** is mobile money via Paychangu Direct Charge (Kanoka collects the mobile number and operator, never the PIN, and never card data); every terminal **deposit** result comes from Paychangu’s verify API; signed webhooks are a backup and are re-verified before they change an order. The **remaining balance** is a customer-uploaded image reviewed by admin, not a Paychangu charge. Blocked reviews are excluded from public reads
+- **Security:** authenticated sessions for customers and admin; admin routes gated by role; the **deposit** is Paychangu Direct Charge for mobile money or a one-off bank transfer (Kanoka collects the mobile number for mobile money, never the PIN, and never card data; for a bank transfer it shows Paychangu’s receiving account and, once paid, stores the payer’s bank, account name, and account number for admin and refunds). Every terminal **deposit** result comes from Paychangu’s verify API. A timeout, 5xx, or 429 does not change payment state. Signed webhooks are a backup and are re-verified before they change an order. There is no cron. The **remaining balance** is a customer-uploaded image reviewed by admin, not a Paychangu charge. Blocked reviews are excluded from public reads
 - **Compliance:** no special regulatory compliance target in v1 (no health data, no card acceptance, so no PCI card scope). The mobile-money PIN is entered on the provider’s phone prompt, not on Kanoka. The storefront **must** publish Privacy Policy and Terms of Sale (F20) so customers can see how personal information and sales are handled. That publication is not a Data Protection Act certification and is not a substitute for independent legal review (see [Open Items](#open-items)).
 - **Disaster Recovery:** rely on Neon's automatic backups + point-in-time restore; Vercel redeploys from Git are the recovery path for the application itself
 - **Observability:** basic — Vercel's built-in logs/analytics and Neon's built-in monitoring; no dedicated APM in v1
@@ -106,13 +107,13 @@ flowchart TD
     G -->|No| H[Sign in / Sign up incl. social login]
     H --> I[Checkout]
     G -->|Yes| I[Checkout]
-    I --> J[Kanoka screen: operator + mobile for 20% deposit]
-    J --> K[Phone PIN prompt — SWR polls verify]
-    K -->|Success| L[Order confirmation — deposit paid]
+    I --> J[Kanoka screen: mobile money or bank transfer for 20% deposit]
+    J --> K[Phone PIN prompt, or bank details with a 10-minute wait]
+    K -->|Verified success| L[Order confirmation — deposit paid]
     L --> N[Admin moves later stages]
     K -->|Failed| O[Stay on the screen; retry with a new charge]
-    K -->|Tab closed while pending| SW[Reconciliation sweep verifies later]
-    SW --> N
+    K -->|Window ended or cancelled| EX[Payment stays expired and is still checked]
+    EX --> N
     N --> P[Customer may register serials for 3-month technical warranty after collection]
     N --> Q[Customer reviews products only after ready_for_collection]
     N --> R[Customer uploads proof of the remaining balance]
@@ -142,7 +143,6 @@ flowchart LR
 
     PAYCHANGU[Paychangu<br/>Direct Charge]
     RESEND[Resend<br/>Transactional Email]
-    CRON[Vercel Cron<br/>pending-charge sweep]
 
     WEB <-->|SWR fetch/polling| API
     API --> DB
@@ -150,7 +150,6 @@ flowchart LR
     API --> BLOB
     API -->|initialize + verify| PAYCHANGU
     PAYCHANGU -->|webhook backup| API
-    CRON --> API
     API -->|send email| RESEND
 ```
 
@@ -168,18 +167,18 @@ sequenceDiagram
     FE->>API: POST /api/checkout (cart contents)
     API->>DB: Create Order (status: submitted, deposit = 20% of total)
     API-->>FE: orderId, deposit_mwk, balance_mwk — no redirect
-    U->>FE: Choose operator and enter mobile number
+    U->>FE: Choose mobile money or bank transfer
     FE->>API: POST /api/orders/[id]/deposit
-    API->>DB: Insert PAYMENT kind=deposit, status=pending, new charge_id
-    API->>PC: Initialize mobile-money charge for deposit_mwk
-    PC-->>U: PIN prompt on the phone
-    loop Every few seconds while the customer waits
+    API->>DB: Insert PAYMENT first (charge id is the primary key, status pending)
+    API->>PC: Initialize mobile-money or bank charge for deposit_mwk
+    PC-->>U: PIN prompt, or a one-off bank account
+    loop While the customer waits (5s, then 10s)
         FE->>API: GET /api/payments/[chargeId]/status
-        API->>PC: Verify charge
-        API->>DB: On success or failure, apply stage rules — idempotent
+        API->>PC: Verify, at most once per charge every 4 seconds
+        API->>DB: settle — an error does not change state
     end
-    Note over API,DB: A closed tab is covered later by the cron sweep, same rules
-    Note over PC,API: Webhook may also arrive; it re-verifies, then uses the same rules
+    Note over API,DB: After the response, Level 1 checks a few other open charges. No cron
+    Note over PC,API: Webhook may also arrive; it re-verifies, then uses the same settle
     Note over API,DB: Later admin sets stages through to awaiting_balance
     U->>FE: Upload proof of payment for the remaining balance
     FE->>API: POST /api/orders/[id]/balance-proof (image)
@@ -281,14 +280,16 @@ erDiagram
     }
     ORDER {
         uuid id PK
-        string order_number "unique, KAH + 5 digits, e.g. KAH00192"
+        string order_number "unique, KA + 5 digits, e.g. KA00006"
         uuid user_id FK
         string status "see Order stages and deposit"
         int total_mwk
-        int deposit_mwk "20% of total, rounded; charged at checkout"
+        int deposit_mwk "20% of total, rounded; the charge amount"
         int balance_mwk "total_mwk minus deposit_mwk"
         string district
         uuid delivery_station_id FK
+        timestamp payment_expires_at "nullable — end of the current deposit wait"
+        timestamp deposit_paid_at "nullable — when a verified deposit succeeded"
         timestamp shipped_at "nullable — set when estimated_arrival is entered"
         timestamp estimated_ready_at "nullable — 3 to 4 days after shipped_at; shown only from that stage"
         string collection_image_url "nullable — pickup photo on Blob"
@@ -309,12 +310,21 @@ erDiagram
         int unit_price_mwk
     }
     PAYMENT {
-        uuid id PK
-        uuid order_id FK
+        string id PK "charge id: airtel-|tnm-|bank- plus 10 chars"
+        uuid order_id FK "not unique — one open charge per order"
+        string order_number "copy of ORDER.order_number"
+        string customer_name "copy"
         string kind "deposit"
-        string paychangu_ref
-        string status
-        timestamp confirmed_at
+        string method "airtel_money | tnm_mpamba | bank_transfer"
+        string mobile "nullable — normalised number, mobile money only"
+        string status "pending | expired | success | failed | review"
+        jsonb ids "ref, trace, receipt"
+        jsonb bank_details "receiving account, plus payer fields once a bank transfer is paid"
+        int fee_mwk "nullable — Paychangu transaction_charges.amount as reported"
+        string note "nullable — last problem, staff only"
+        timestamp last_verified_at "nullable"
+        timestamp finalized_at "nullable"
+        timestamp created_at
     }
     BALANCE_PROOF {
         uuid id PK
@@ -421,7 +431,7 @@ Canonical stages, in order:
 | # | Stored value | Customer label | Who moves it |
 |---|---|---|---|
 | 1 | `submitted` | Order submitted | System, when the order row is created |
-| 2 | `deposit_paid` | Deposit paid successfully | Verified Direct Charge success (status poll, webhook re-verify, or sweep). Admin may also set this |
+| 2 | `deposit_paid` | Deposit paid successfully | Verified Direct Charge success (status poll, webhook re-verify, or Level 1 sweep). Admin may also set this |
 | 3 | `awaiting_preparation` | Order awaiting preparation | Admin. Leave this stage when the goods are dispatched from Takealot |
 | 4 | `warehouse_awaiting_shipping` | International warehouse awaiting shipping | Admin, once Takealot has dispatched |
 | 5 | `estimated_arrival` | Estimated arrival | Admin, when the international warehouse **departs**. Set `shipped_at` if empty, and `estimated_ready_at` to **3 to 4 days** after `shipped_at` (default 4 days; admin may overwrite within that window). Do not show an arrival date before this stage |
@@ -429,7 +439,7 @@ Canonical stages, in order:
 | 7 | `awaiting_balance` | Awaiting payment, ready for collection | Admin. The customer uploads proof of payment for `balance_mwk`. Admin reviews that proof |
 | 8 | `ready_for_collection` | Ready for collection | Admin **Update**, only when the latest proof is `approved`, together with a pickup photo. **Edit** may set this stage without approval. The customer sees that photo on the order |
 
-`payment_failed` stays as an exception, not a numbered stage. A failed or cancelled **deposit** sets `payment_failed` and does not decrement stock.
+`payment_failed` stays as an exception, not a numbered stage. A Paychangu `failed` result sets `payment_failed` and does not decrement stock. Ending the customer’s wait (cancel, or the 5-minute mobile / 10-minute bank window) does **not** set `payment_failed`. That payment becomes `expired` and the order stays `submitted`, so the same order can be tried again.
 
 Admin order actions, per order, are **Edit**, **Update**, and **Delete**.
 
@@ -439,7 +449,7 @@ Admin order actions, per order, are **Edit**, **Update**, and **Delete**.
 
 Each stage change appends an `ORDER_STATUS_EVENT` with `occurred_at` (server time). System-created `submitted` and payment-driven `deposit_paid` / `payment_failed` also append events (`source = system` or `payment`). The optional `message` is shown on the admin and customer timelines next to that stage. Free-text stage names are not allowed. Stage 8 requires `collection_image_url` (admin upload to Vercel Blob). The photo is how the customer is told they can collect; a Resend message that links to it remains the email follow-up in [Open Items](#open-items).
 
-A verified deposit success records `PAYMENT.kind = deposit` with `status = completed`, sets `deposit_paid` when the current stage is `submitted` or `payment_failed`, decrements stock in that same transaction, and is idempotent on `paychangu_ref`. If admin has already moved the order past `deposit_paid`, a late success records the payment and does not pull the stage backward. There is **no balance Direct Charge**. The remaining balance is a proof-of-payment image (see [Balance proof of payment](#balance-proof-of-payment)). The status poll, the webhook, and the reconciliation sweep all call this deposit fulfillment. None of them trusts the browser or the initialize response.
+A verified deposit success records `PAYMENT.status = success`, sets `deposit_paid` and `deposit_paid_at` when the current stage is `submitted` or `payment_failed`, decrements stock in that same statement, and is idempotent on the charge id (`PAYMENT.id`). If admin has already moved the order past `deposit_paid`, a later success records the payment and does not pull the stage backward. A success whose amount is not exactly `deposit_mwk` is `review` and does not move the order. There is **no balance Direct Charge**. The remaining balance is a proof-of-payment image (see [Balance proof of payment](#balance-proof-of-payment)). The status poll, the webhook, and the Level 1 sweep all call this same settle path. None of them trusts the browser or the initialize response. Stock is still taken only on that success. A `pending` deposit does not reserve stock, so the guide’s “held slot” rule is not used.
 
 #### Balance proof of payment
 
@@ -449,13 +459,13 @@ While the latest proof is `pending`, the admin order **status** control reads **
 
 **Update** to `ready_for_collection` is rejected unless the latest proof is `approved`. **Edit** is not subject to that check. If the order reaches `ready_for_collection` without approval, the customer timeline still shows the proof as not approved (pending, declined, or never submitted) and does not show an approved message.
 
-Deposit Direct Charge is unchanged. `POST /api/orders/[id]/balance` is not the collection gate in v1.5. Existing `PAYMENT` rows with `kind = balance` may remain; do not insert new ones, and do not drop that enum value if old rows still use it.
+The remaining balance stays a proof-of-payment image. `POST /api/orders/[id]/balance` is not the collection gate. New `PAYMENT` rows are deposit charges only. Do not insert `kind = balance`.
 
 Warranty registration is allowed once the order is `ready_for_collection`. Verified-purchase reviews are allowed only from an order at `ready_for_collection` that contains that product. Both are refused for every earlier stage and for `payment_failed`.
 
 #### Order numbers and tracking
 
-`ORDER.id` stays a UUID for FKs and API paths. Customers and admin **see and search** `order_number`: prefix `KAH` plus a zero-padded five-digit sequence, e.g. `KAH00192`. Numbers are assigned at insert from a Postgres sequence and never reused. Warranty lookup accepts `order_number` (and may still accept the UUID).
+`ORDER.id` stays a UUID for FKs and API paths. Customers and admin **see and search** `order_number`: prefix `KA` plus a zero-padded five-digit sequence, e.g. `KA00006` (the old `KAH` prefix with the `H` removed; the five digits stay). Numbers are assigned at insert from a Postgres sequence and never reused. Warranty lookup accepts `order_number` (and may still accept the UUID). The charge id is not this number. The customer quotes `order_number`.
 
 `GET /api/orders` returns a **summary**: `order_number`, `created_at`, district, item count, totals, current status, and (only from `estimated_arrival` onward) `estimated_ready_at`. It does not list line items.
 
@@ -507,21 +517,39 @@ Each station stores `maps_url` (Google Maps place or share link). `/delivery` an
 
 #### Pre-launch commerce wipe
 
-The storefront is not in production. Before the v1.4 schema is treated as live, **delete customer commerce data**: customer `USER` rows (keep the single admin), `ORDER` / `ORDER_ITEM` / `PAYMENT` / `ORDER_STATUS_EVENT`, `CART_ITEM`, `WISHLIST_ITEM`, `REVIEW`, `WARRANTY_REGISTRATION`. Do not delete catalogue (`PRODUCT`, `BRAND`, `CATEGORY`, `BUNDLE`) or delivery stations except the Zomba removal above. Also remove matching Neon Auth customer accounts so they cannot re-upsert a wiped app user. Reset the order-number sequence so the first new order can be `KAH00001`.
+The storefront is not in production. Before the v1.4 schema is treated as live, **delete customer commerce data**: customer `USER` rows (keep the single admin), `ORDER` / `ORDER_ITEM` / `PAYMENT` / `ORDER_STATUS_EVENT`, `CART_ITEM`, `WISHLIST_ITEM`, `REVIEW`, `WARRANTY_REGISTRATION`. Do not delete catalogue (`PRODUCT`, `BRAND`, `CATEGORY`, `BUNDLE`) or delivery stations except the Zomba removal above. Also remove matching Neon Auth customer accounts so they cannot re-upsert a wiped app user. Reset the order-number sequence so the first new order can be `KA00001`.
 
 #### Direct Charge payments
 
-Field reference: `Docs/Paychangu-Direct-Charge-Guide II.md`. This subsection is how that guide sits on Kanoka. It does not change deposit math or import stages. Warranty and review *eligibility* are v1.4 (`ready_for_collection` only). **v1.5 removes the balance Direct Charge.** Only the deposit uses this screen.
+Field reference: `Docs/Direct Charge IV.md`. This subsection is how that guide sits on Kanoka. It does not change deposit math, import stages, or the balance proof. Warranty and review eligibility stay `ready_for_collection` only. **Only the deposit is a Paychangu charge.** The amount is always the order’s `deposit_mwk`. There is no `FIXED_AMOUNT_MWK`.
 
-Kanoka does not redirect to Paychangu. After `POST /api/checkout` creates the `submitted` order, the customer pays the deposit on Kanoka’s checkout screen: choose a mobile-money operator (Airtel Money, TNM Mpamba, or Changu Wallet, loaded from Paychangu), enter the mobile number, and wait while the provider prompts that phone for a PIN. The screen follows the guide’s checkout component (amount, operator, mobile, “check your phone”, success, retry). Card and bank-transfer Direct Charge are out of this version. The remaining balance is an uploaded proof of payment, not this screen.
+Kanoka does not redirect to Paychangu. After `POST /api/checkout` creates the `submitted` order, the customer pays the deposit on Kanoka’s screen. They choose **mobile money** or **bank transfer**.
 
-A charge id is generated by Kanoka, unique per attempt, and stored as `PAYMENT.paychangu_ref`. Reuse of a charge id is not allowed. The row is inserted when initialize succeeds, with `status = pending` and `confirmed_at` null. Fulfillment looks the order up from that row. It does not decode the charge id.
+Mobile money: the number is normalised in one helper. `09` is Airtel Money (`airtel_money`), `08` is TNM Mpamba (`tnm_mpamba`). The prefix must match the operator sent to Paychangu. The customer waits **5 minutes** for the PIN prompt on their phone. Kanoka never sees the PIN.
 
-The initialize response is not a payment result. A terminal result is only `GET /mobile-money/payments/{chargeId}/verify`. Paychangu `success` is stored as `completed`. Paychangu `pending` stays `pending` and does not move the order. Any other verify status, including provider declines (`DECLINED`, `TIMED_OUT`, `INSUFFICIENT_FUNDS`, `EXCEEDED_RETRY_LIMIT`, and the rest), is stored as `failed` and follows the deposit failure rule above. A verified success whose currency is not MWK, or whose amount is not exactly `deposit_mwk`, is refused and does not fulfill. A later failed attempt does not undo a completed deposit and does not pull the stage backward. The mobile number is sent to Paychangu with the charge and is not required to be stored. The PIN never reaches Kanoka.
+Bank transfer: there is no phone number. Paychangu returns a one-off account. The screen shows the bank, account name, account number, the exact `deposit_mwk`, and the order number `KA#####`, with a **10-minute** countdown from the server’s `payment_expires_at`. An “I’ve paid” button only triggers a check. Cancel closes Kanoka’s wait. It cannot recall the account Paychangu already issued.
 
-The customer’s open tab polls `GET /api/payments/[chargeId]/status` about every 4 seconds, and not faster than every couple of seconds. That route verifies, then runs fulfillment. If the tab closes while the charge is still `pending`, `GET /api/cron/reconcile-payments` re-verifies `PAYMENT` rows that have been `pending` for more than a few minutes and runs the same fulfillment. That sweep is required. `POST /api/webhooks/paychangu` is a backup only: the signature header is `Signature`, a bad or missing signature is rejected, and the handler calls verify before fulfillment. It does not trust `status` in the webhook body.
+The charge id is generated by Kanoka and is `PAYMENT.id`: `airtel-`, `tnm-`, or `bank-`, plus 10 lowercase characters from an alphabet with no look-alike characters. It is saved **before** Paychangu is called. A collision retries a new id. Customers never see it. A reused id is a start failure, stored in `note`, and the customer sees a generic message.
 
-`PAYCHANGU_SECRET_KEY` and `PAYCHANGU_WEBHOOK_SECRET` are the payment secrets. `PAYCHANGU_PUBLIC_KEY` and a payment return URL are not used. The sweep route is protected by `CRON_SECRET`.
+Payment status is `pending`, `expired`, `success`, `failed`, or `review`. `expired` means Kanoka stopped waiting. It does **not** mean checking stopped. Open rows (`pending` and `expired`) keep being verified until 24 hours after `created_at`. Paychangu `success` is stored as `success`. Paychangu `pending` stays `pending`. A provider decline is `failed`. A verified success in a currency other than `MK` or `MWK`, or for an amount other than `deposit_mwk`, is `review` and does not fulfill. A later failure does not undo a `success`.
+
+`bank_details` is saved when a bank charge is accepted: `bank`, `name`, and `number` are the account the customer pays **into**. Paychangu stops returning that account once the transfer is paid. When a bank transfer verifies as paid, the same object also stores `payer_bank`, `payer_account_name`, and `payer_account_number` from that verify response. Those payer fields are for admin and for a manual refund. They are not shown as a public profile. This is a deliberate departure from the guide, which does not store the payer account.
+
+`fee_mwk` stores `transaction_charges.amount` as an integer number of kwacha whenever Paychangu returns it, including on a failed charge. It is a snapshot. It is not recomputed from a rate card. A fee on a failed charge is not money taken. This is also a deliberate departure from the guide, which leaves the fee unread so a later rate change cannot rewrite history. Storing the reported figure is what prevents that rewrite.
+
+`ids` stores `ref` and `trace` from the start response, and `receipt` from a successful verify (the operator transaction id, or the bank receipt number). `note` is the last problem, for staff. Customers never see Paychangu’s messages.
+
+The initialize response is not a payment result. Mobile money is verified at `GET /mobile-money/payments/{chargeId}/verify`. A bank transfer is verified on Paychangu’s bank-transfer status endpoint, not the mobile-money one. An error (timeout, 5xx, 429) changes nothing. The server does not call Paychangu more than once per charge in any 4-second span.
+
+The open tab polls every 5 seconds for 2 minutes, then every 10 seconds. The countdown uses `payment_expires_at`, not a browser timer. Cancel runs one last verify first. If that verify is a matching success, the deposit is fulfilled and the route answers already paid. Otherwise the payment becomes `expired` and stays in the 24-hour check set.
+
+There is **no cron job** and no `CRON_SECRET`. Scheduling is **Level 1** from the guide: after a deposit start or a status response is sent, the server checks up to three other open charges (`after`), and admin has **Sweep now**, which runs the same settle in a loop. A customer who pays and never returns is noticed on the next payment on the site, on Sweep now, on the webhook, or in a manual comparison with the Paychangu dashboard. That comparison stays a human task.
+
+A late success while the order is still `submitted` or `payment_failed` fulfills the deposit. Kanoka does not hold stock during the wait, so that money is not an automatic refund. A success after the order is already past `deposit_paid`, or a success for the wrong amount, is recorded and left for a person (`review` when the amount differs). Order statuses `refund` and `refunded` are not added. The import stages stay the order’s status.
+
+`PAYCHANGU_SECRET_KEY` is the Paychangu secret. `PAYCHANGU_WEBHOOK_SECRET` stays for the backup webhook. `PAYCHANGU_PUBLIC_KEY` and a payment return URL are not used. A bad secret key is checked by asking for a charge that does not exist: 404 means the key works, 403 means it does not.
+
+`POST /api/webhooks/paychangu` stays a backup. The signature header is `Signature`. A bad or missing signature is rejected. The handler verifies, then settles. It does not trust `status` in the body.
 
 `DELIVERY_STATION` remains the customer's collection district. These stages describe the import path (Takealot → international warehouse → customs → collection). They do not add a new depot table.
 
@@ -545,10 +573,11 @@ Depots are first-class rows so admin can change address, phone, and Google Maps 
 | `/api/wishlist` | GET, POST, DELETE | Wishlist operations | Customer |
 | `/api/checkout` | POST | Create order at `submitted` with `deposit_mwk` / `balance_mwk`. Does not call Paychangu and does not return a redirect URL | Customer |
 | `/api/paychangu/operators` | GET | Mobile-money operators for the checkout screen (`name`, `ref_id`, `short_code`). The secret key stays on the server | Customer |
-| `/api/orders/[id]/deposit` | POST | Start a deposit Direct Charge (`mobile`, operator ref). Fresh charge id, `PAYMENT` inserted as `pending`. Allowed only when status is `submitted` or `payment_failed` and no completed deposit exists | Customer (own order) |
+| `/api/orders/[id]/deposit` | POST | Start a deposit Direct Charge. Body is either mobile money (`mobile`) or `method: bank_transfer`. Inserts `PAYMENT` before calling Paychangu. Allowed only when status is `submitted` or `payment_failed`, no successful deposit exists, and no charge is still open (`pending`, or `expired` inside 24 hours) | Customer (own order) |
+| `/api/orders/[id]/deposit/cancel` | POST | One last verify, then either fulfill or mark the open deposit `expired` and leave the order `submitted` | Customer (own order) |
 | `/api/orders/[id]/balance-proof` | POST | Upload a proof-of-payment image for `balance_mwk` to Vercel Blob and insert `BALANCE_PROOF` as `pending`. Allowed only while status is `awaiting_balance`. A new upload after `declined` becomes the latest proof | Customer (own order) |
 | `/api/orders/[id]/balance-proof` | PATCH | Approve or decline the latest proof. Optional `note`. Admin only | Admin |
-| `/api/payments/[chargeId]/status` | GET | Poll. Server verifies the **deposit** charge with Paychangu and, on a terminal result, applies [Direct Charge payments](#direct-charge-payments) | Customer (own order) |
+| `/api/payments/[chargeId]/status` | GET | Poll. Verifies that deposit charge (mobile-money or bank endpoint), enforces the 4-second gap, then settles. After the response, checks up to three other open charges | Customer (own order) |
 | `/api/orders` | GET | List own orders as **summaries** (customer) / all orders (admin). Include `order_number` and current status; omit line items | Customer / Admin |
 | `/api/orders/[id]` | GET, PATCH | Full order (UUID or `order_number`). GET includes lines, depot+maps, deposit payments, latest balance proof, `events[]` with timestamps and `message`. PATCH = admin only. Body distinguishes **Update** (later stage only; `ready_for_collection` requires an `approved` proof and a pickup photo) from **Edit** (optional current-stage `message`, and/or any canonical stage, including when the proof is not approved). Records `ORDER_STATUS_EVENT`. See [Order stages and deposit](#order-stages-and-deposit) | Customer read own / Admin update |
 | `/api/catalogue-types` | GET, POST | List types / create a type (`name`, `slug`) | GET public, POST admin |
@@ -556,7 +585,7 @@ Depots are first-class rows so admin can change address, phone, and Google Maps 
 | `/api/customers/[id]` | GET | That customer’s orders, warranties, and reviews | Admin |
 | `/api/reviews/[id]` | PATCH | Set `blocked` true or false | Admin |
 | `/api/webhooks/paychangu` | POST | Backup **deposit** notice. Verifies the `Signature` header, then re-verifies the charge and applies [Direct Charge payments](#direct-charge-payments). Does not trust the body status. Not used for the remaining balance | Verified via signature, not user auth |
-| `/api/cron/reconcile-payments` | GET | Re-verify `PAYMENT` rows still `pending` for more than a few minutes. Same fulfillment rules | `CRON_SECRET`, not user auth |
+| `/api/admin/payments/sweep` | POST | Admin **Sweep now**. Re-verifies open deposit charges (`pending` or `expired`, created within 24 hours) with the same settle path. No cron secret | Admin |
 | `/api/warranty` | POST | Register a serial on the caller’s `ready_for_collection` order. Server sets `delivery_date` from that order’s collection event. The client does not send a date | Customer |
 | `/api/account/warranties` | GET | The caller’s registrations with collection date, cover end, and days remaining (Account Warranties) | Customer |
 | `/api/reviews` | GET, POST | List/submit reviews — `district` snapshotted server-side from a `ready_for_collection` source order, not client-supplied. Public GET omits `blocked` rows | GET public, POST customer |
@@ -619,11 +648,11 @@ flowchart TD
 - **Database sharding / partitioning:** **not needed at this scale** — explicitly deferred
 - **Read replicas:** **not needed at this scale** — Neon supports adding them later without a schema change if read load ever becomes a bottleneck
 - **CDN caching:** handled automatically by Vercel's edge network for static assets and cached pages
-- **API gateway throttling / rate limiting:** basic rate limiting on `/api/checkout`, `/api/orders/[id]/deposit`, `/api/orders/[id]/balance-proof`, `/api/payments/[chargeId]/status`, `/api/paychangu/operators`, and `/api/webhooks/paychangu` — lightweight middleware-based limiter, not a dedicated gateway. The reconciliation route is gated by `CRON_SECRET` instead
+- **API gateway throttling / rate limiting:** basic rate limiting on `/api/checkout`, `/api/orders/[id]/deposit`, `/api/orders/[id]/deposit/cancel`, `/api/orders/[id]/balance-proof`, `/api/payments/[chargeId]/status`, `/api/paychangu/operators`, `/api/admin/payments/sweep`, and `/api/webhooks/paychangu` — lightweight middleware-based limiter, not a dedicated gateway. Paychangu itself is also limited: the server never verifies one charge more than once in any 4-second span
 
 ### 4. Bottleneck Identification
 
-At current scale, the realistic bottleneck is not infrastructure — it's **data correctness under concurrency**: two admins editing stock at once, or the status poll, the webhook, and the reconciliation sweep all observing the same charge. Fulfillment is **idempotent** (keyed on Paychangu's charge id) rather than trusting which path arrives first. Revisit this section once real usage data exists; today it would be premature to optimize for a database or network bottleneck that traffic doesn't come close to triggering.
+At current scale, the realistic bottleneck is not infrastructure — it's **data correctness under concurrency**: two admins editing stock at once, or the status poll, the webhook, and a Level 1 sweep all observing the same charge. Fulfillment is **idempotent** (keyed on the charge id) rather than trusting which path arrives first. Revisit this section once real usage data exists; today it would be premature to optimize for a database or network bottleneck that traffic doesn't come close to triggering.
 
 ---
 
@@ -637,7 +666,7 @@ At current scale, the realistic bottleneck is not infrastructure — it's **data
 | ORM | Drizzle ORM (recommended) | Lightweight, edge/serverless-friendly, low cold-start overhead on Vercel functions — Prisma is a valid alternative if the dev prefers its DX, noted as an open choice |
 | Auth | **Neon Auth** (built on Stack Auth) — email/password + social login | Ships auth + user table integrated directly with the Neon database, avoiding a separate auth vendor and separate user sync problem |
 | API Protocol | REST via Route Handlers | Simplest option for a solo dev; GraphQL/gRPC would add complexity with no benefit at this scale |
-| Payments | **Paychangu — Direct Charge** (mobile money only) for the **20% deposit** at checkout. The **remaining balance** is a customer-uploaded proof of payment that admin approves or declines before the order can be updated to ready for collection | Drops the hosted page for the deposit, so a debit cannot disagree with a redirect. The customer authorizes the deposit on their phone; Kanoka verifies server-side. The balance is evidence Kanoka reviews, not a second charge. Cards are out of this version (see [Open Items](#open-items)). Each deposit attempt is its own `PAYMENT` row |
+| Payments | **Paychangu — Direct Charge** for the **20% deposit** (`deposit_mwk`), by mobile money or bank transfer, on Kanoka’s screen. The **remaining balance** is a customer-uploaded proof of payment that admin approves or declines before the order can be updated to ready for collection. Each charge is one `PAYMENT` row whose primary key is the charge id. The reported Paychangu fee is stored on that row. A paid bank transfer also stores the payer account on `bank_details` | The browser never decides that a deposit is paid. Cards stay out (see [Open Items](#open-items)). There is no cron: Level 1 scheduling covers charges nobody is watching |
 | Real-time strategy | **SWR polling** (not WebSockets/SSE) | Solves the exact problem the dev flagged (order/stock status not reflecting live) with a simple, well-understood pattern — no persistent connection infrastructure to operate. WebSockets would be over-engineering at this scale and adds real operational cost on serverless (connection state doesn't fit the model well) |
 | Image storage | **Vercel Blob** | Same platform as deployment — no extra vendor, works natively with `next/image` |
 | Email | **Resend** | Modern, developer-friendly transactional email API; specific trigger events to be defined (see Open Items) |
@@ -674,7 +703,7 @@ Strong consistency preferred over eventual consistency for stock counts and orde
 Not used in v1 — nothing to codify beyond what Vercel/Neon project settings already capture in their dashboards. Revisit only if infrastructure complexity grows meaningfully.
 
 ### Security
-- Secrets (`PAYCHANGU_SECRET_KEY`, `PAYCHANGU_WEBHOOK_SECRET`, `CRON_SECRET`, Resend API key, Neon connection string) stored as **Vercel environment variables**, never committed to Git. `PAYCHANGU_PUBLIC_KEY` is not a payment secret in this version
+- Secrets (`PAYCHANGU_SECRET_KEY`, `PAYCHANGU_WEBHOOK_SECRET`, Resend API key, Neon connection string) stored as **Vercel environment variables**, never committed to Git. `PAYCHANGU_PUBLIC_KEY` is not a payment secret. `CRON_SECRET` is not used
 - Paychangu webhook requests verified via the `Signature` header, then re-verified against Paychangu, before being trusted
 - Admin routes protected by role check against Neon Auth session (`role: admin`)
 - HTTPS enforced by default on Vercel
@@ -688,9 +717,9 @@ Not used in v1 — nothing to codify beyond what Vercel/Neon project settings al
 
 ### Reliability
 - Vercel and Neon both handle their own infrastructure-level failover — nothing for the solo dev to build here
-- **Idempotent fulfillment** for Paychangu (keyed on charge id) so a poll, a retried webhook, and the sweep never double-fulfill an order. The initialize call is not treated as success or failure
-- A scheduled sweep re-verifies charges still `pending` after the customer leaves, because Direct Charge has no redirect to report the result
-- Retry/backoff on outbound calls to Paychangu (operators, initialize, verify) and Resend — simple retry wrapper, not a full circuit breaker at this scale
+- **Idempotent fulfillment** for Paychangu (keyed on charge id) so a poll, a retried webhook, and a Level 1 sweep never double-fulfill an order. The initialize call is not treated as success or failure. A failed verify does not expire or fail the payment
+- Unwatched charges are re-checked from payment traffic (`after`) and from admin Sweep now, for 24 hours after the charge is created. There is no scheduled cron
+- Retry/backoff on outbound calls to Paychangu (operators, initialize, verify) and Resend — simple retry wrapper, not a full circuit breaker at this scale. A 403 on the secret key is not retried
 
 ### Observability
 - Vercel's built-in request logs and analytics
@@ -720,6 +749,7 @@ Not applicable at this stage — explicitly deferred.
 - [ ] Decide the `LOW_STOCK_THRESHOLD` value used to derive `"Low Stock"` (proposed default: 4, matching the current frontend dummy data's implicit threshold)
 - [x] Confirm collection stations: Blantyre Clock Tower Mall, Lilongwe Grand Business Park, Mzuzu Clock Tower Mall, Mangochi Bus Station. Zomba is not a station. Google Maps URLs are required on each row (v1.4)
 - [ ] Counsel review of `/privacy` and `/terms` copy (v1 text is an operational draft aligned to how the platform works; it is not independently signed legal advice)
-- [ ] Card and bank-transfer Direct Charge (`POST /direct-charge/card` and the bank-transfer endpoints). v1.3 is mobile money only. A later version can add them without bringing Standard Checkout back
+- [ ] Card Direct Charge. Bank transfer is in v1.6. Cards stay out until a later version, and Standard Checkout stays removed
+- [x] Bank-transfer Direct Charge — closed by v1.6. One-off account on Kanoka’s deposit screen. Payer account name and number are stored on `bank_details` when the transfer is verified paid
 - [x] Out-of-station delivery fee — **no fixed MWK amount**. Station collection is free of delivery fee; address delivery is discussable and location-dependent. Closed 1 Oct 2026 (v1.4 addendum). Show with minimal copy only; no shipping line
 - [x] Drop leftover `product.sub_category` (and `compare_at_price_mwk`, `warranty_days`) — contracted in v1.4, implemented with roadmap 16.0
