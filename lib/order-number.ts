@@ -1,6 +1,6 @@
 import { isUuid } from "@/lib/uuid";
 
-const ORDER_NUMBER = /^KAH[0-9]{5}$/i;
+const ORDER_NUMBER = /^KA[0-9]{5}$/i;
 
 export function normalizeOrderNumber(value: string): string | null {
   const trimmed = value.trim().toUpperCase();

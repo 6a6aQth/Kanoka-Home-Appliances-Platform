@@ -99,7 +99,7 @@ async function resolveOwnedOrder(userId: string, orderKey: string) {
 
   const parsed = parseOrderKey(key);
   if (!parsed) {
-    throw new WarrantyError("Use the order number from your confirmation (for example KAH00001).", 400);
+    throw new WarrantyError("Use the order number from your confirmation (for example KA00001).", 400);
   }
 
   const [row] =

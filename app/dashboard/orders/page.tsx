@@ -38,6 +38,43 @@ export default function DashboardOrdersPage() {
   const [pendingDelete, setPendingDelete] = useState<OrderSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [sweeping, setSweeping] = useState(false);
+  const [sweepMsg, setSweepMsg] = useState<string | null>(null);
+  const [keyChecking, setKeyChecking] = useState(false);
+  const [keyMsg, setKeyMsg] = useState<string | null>(null);
+
+  const handleSweep = async () => {
+    setSweeping(true);
+    setSweepMsg(null);
+    try {
+      const res = await fetch("/api/admin/payments/sweep", { method: "POST" });
+      const data = await res.json();
+      setSweepMsg(`Sweep checked ${data.checked ?? 0} charges.`);
+      await load();
+    } catch {
+      setSweepMsg("Sweep failed.");
+    } finally {
+      setSweeping(false);
+      setTimeout(() => setSweepMsg(null), 5000);
+    }
+  };
+
+  const handleKeyCheck = async () => {
+    setKeyChecking(true);
+    setKeyMsg(null);
+    try {
+      const res = await fetch("/api/admin/payments/key-check");
+      const data = await res.json();
+      if (data.status === "ok") setKeyMsg("Key healthy (404 on missing charge)");
+      else if (data.status === "bad_key") setKeyMsg("Key invalid (403 forbidden)");
+      else setKeyMsg("Paychangu unreachable");
+    } catch {
+      setKeyMsg("Check failed.");
+    } finally {
+      setKeyChecking(false);
+      setTimeout(() => setKeyMsg(null), 6000);
+    }
+  };
 
   const load = useCallback(async () => {
     setError(null);
@@ -248,8 +285,29 @@ export default function DashboardOrdersPage() {
             onValueChange={setQuery}
             expandedWidth={168}
           />
+          <button
+            type="button"
+            onClick={() => void handleSweep()}
+            disabled={sweeping}
+            className="rounded-full border border-indigo-950/15 bg-white px-3.5 py-2 text-xs font-medium text-indigo-950 hover:bg-stone-150 transition disabled:opacity-50"
+          >
+            {sweeping ? "Sweeping..." : "Sweep now"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleKeyCheck()}
+            disabled={keyChecking}
+            className="rounded-full border border-indigo-950/15 bg-white px-3.5 py-2 text-xs font-medium text-indigo-950 hover:bg-stone-150 transition disabled:opacity-50"
+          >
+            {keyChecking ? "Checking..." : "Key check"}
+          </button>
         </div>
       </div>
+      {(sweepMsg || keyMsg) && (
+        <p className="mt-2 text-xs font-medium text-gold-600">
+          {sweepMsg || keyMsg}
+        </p>
+      )}
       {!loading && (
         <p className="mt-1 text-sm text-indigo-950/50">
           {openCount} open · {orders.length} {orders.length === 1 ? "order" : "orders"}
@@ -543,6 +601,86 @@ function TimestampsDialog({ order, onClose, onChanged }: { order: OrderSummary; 
           <DialogClose onClick={onClose} />
         </div>
         <OrderDetailsBlock order={order} />
+        {detail && detail.payments && detail.payments.length > 0 && (
+          <div className="mt-6 rounded-2xl border border-indigo-950/10 bg-stone-150/50 p-4">
+            <h4 className="font-display text-lg text-indigo-950">Deposit Payment</h4>
+            <div className="mt-3 space-y-2">
+              {detail.payments.map((p) => (
+                <div key={p.id} className="rounded-xl border border-indigo-950/10 bg-white p-3 text-xs text-indigo-950 shadow-sm">
+                  <div className="flex items-center justify-between border-b border-indigo-950/10 pb-1.5">
+                    <span className="font-semibold uppercase tracking-wider text-indigo-950/70">
+                      {p.method.replace("_", " ")}
+                    </span>
+                    <span className={`rounded-full px-2 py-0.5 text-[0.65rem] font-semibold ${
+                      p.status === "success"
+                        ? "bg-moss/10 text-moss"
+                        : p.status === "pending"
+                        ? "bg-gold-500/10 text-gold-700"
+                        : "bg-rust/10 text-rust"
+                    }`}>
+                      {p.status}
+                    </span>
+                  </div>
+                  <dl className="mt-2 space-y-1">
+                    {p.mobile && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Mobile</dt>
+                        <dd className="font-mono">{p.mobile}</dd>
+                      </div>
+                    )}
+                    {p.feeMwk != null && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Fee</dt>
+                        <dd className="font-mono">{formatMWK(p.feeMwk)}</dd>
+                      </div>
+                    )}
+                    {p.ids?.ref && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Ref</dt>
+                        <dd className="font-mono truncate" title={p.ids.ref}>{p.ids.ref}</dd>
+                      </div>
+                    )}
+                    {p.ids?.trace && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Trace</dt>
+                        <dd className="font-mono truncate" title={p.ids.trace}>{p.ids.trace}</dd>
+                      </div>
+                    )}
+                    {p.ids?.receipt && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Receipt</dt>
+                        <dd className="font-mono truncate" title={p.ids.receipt}>{p.ids.receipt}</dd>
+                      </div>
+                    )}
+                    {p.bankDetails?.payer_account_name && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Payer Name</dt>
+                        <dd className="font-medium truncate">{p.bankDetails.payer_account_name}</dd>
+                      </div>
+                    )}
+                    {p.bankDetails?.payer_account_number && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Payer Account</dt>
+                        <dd className="font-mono">{p.bankDetails.payer_account_number}</dd>
+                      </div>
+                    )}
+                    {p.bankDetails?.payer_bank && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Payer Bank</dt>
+                        <dd className="truncate">{p.bankDetails.payer_bank}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  {p.note && (
+                    <p className="mt-2 border-t border-indigo-950/10 pt-1 text-[0.7rem] text-rust">
+                      <span className="font-medium">Note:</span> {p.note}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <h3 className="mt-6 font-display text-2xl text-indigo-950">Stage timestamps</h3>
         <div className="mt-3 rounded-2xl border border-indigo-950/10 bg-stone-150/60 p-4">
           {!ready ? (
@@ -889,6 +1027,86 @@ function ReviewProofDialog({
           <DialogClose onClick={() => !saving && onClose()} />
         </div>
         <OrderDetailsBlock order={order} />
+        {detail && detail.payments && detail.payments.length > 0 && (
+          <div className="mt-6 rounded-2xl border border-indigo-950/10 bg-stone-150/50 p-4">
+            <h4 className="font-display text-lg text-indigo-950">Deposit Payment</h4>
+            <div className="mt-3 space-y-2">
+              {detail.payments.map((p) => (
+                <div key={p.id} className="rounded-xl border border-indigo-950/10 bg-white p-3 text-xs text-indigo-950 shadow-sm">
+                  <div className="flex items-center justify-between border-b border-indigo-950/10 pb-1.5">
+                    <span className="font-semibold uppercase tracking-wider text-indigo-950/70">
+                      {p.method.replace("_", " ")}
+                    </span>
+                    <span className={`rounded-full px-2 py-0.5 text-[0.65rem] font-semibold ${
+                      p.status === "success"
+                        ? "bg-moss/10 text-moss"
+                        : p.status === "pending"
+                        ? "bg-gold-500/10 text-gold-700"
+                        : "bg-rust/10 text-rust"
+                    }`}>
+                      {p.status}
+                    </span>
+                  </div>
+                  <dl className="mt-2 space-y-1">
+                    {p.mobile && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Mobile</dt>
+                        <dd className="font-mono">{p.mobile}</dd>
+                      </div>
+                    )}
+                    {p.feeMwk != null && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Fee</dt>
+                        <dd className="font-mono">{formatMWK(p.feeMwk)}</dd>
+                      </div>
+                    )}
+                    {p.ids?.ref && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Ref</dt>
+                        <dd className="font-mono truncate" title={p.ids.ref}>{p.ids.ref}</dd>
+                      </div>
+                    )}
+                    {p.ids?.trace && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Trace</dt>
+                        <dd className="font-mono truncate" title={p.ids.trace}>{p.ids.trace}</dd>
+                      </div>
+                    )}
+                    {p.ids?.receipt && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Receipt</dt>
+                        <dd className="font-mono truncate" title={p.ids.receipt}>{p.ids.receipt}</dd>
+                      </div>
+                    )}
+                    {p.bankDetails?.payer_account_name && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Payer Name</dt>
+                        <dd className="font-medium truncate">{p.bankDetails.payer_account_name}</dd>
+                      </div>
+                    )}
+                    {p.bankDetails?.payer_account_number && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Payer Account</dt>
+                        <dd className="font-mono">{p.bankDetails.payer_account_number}</dd>
+                      </div>
+                    )}
+                    {p.bankDetails?.payer_bank && (
+                      <div className="flex justify-between">
+                        <dt className="text-indigo-950/50">Payer Bank</dt>
+                        <dd className="truncate">{p.bankDetails.payer_bank}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  {p.note && (
+                    <p className="mt-2 border-t border-indigo-950/10 pt-1 text-[0.7rem] text-rust">
+                      <span className="font-medium">Note:</span> {p.note}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {error && <p className="mt-4 text-sm text-rust">{error}</p>}
         <h3 className="mt-6 font-display text-2xl text-indigo-950">Stage timestamps</h3>
         <div className="mt-3 rounded-2xl border border-indigo-950/10 bg-stone-150/60 p-4">

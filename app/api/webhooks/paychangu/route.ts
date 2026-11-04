@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { fulfillVerifiedCharge, PaymentFulfillError } from "@/lib/payment-fulfill";
 import { paychanguSignatureHeader, verifyPaychanguSignature } from "@/lib/paychangu-signature";
+import { settle } from "@/lib/payments";
 import { rateLimit } from "@/lib/rate-limit";
-import { PaychanguHttpError } from "@/lib/retry";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,18 +57,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await fulfillVerifiedCharge(chargeId);
-    return NextResponse.json({ message: "Processed", ...result }, { status: 200 });
+    await settle(chargeId);
+    return NextResponse.json({ message: "Processed", chargeId }, { status: 200 });
   } catch (err) {
-    if (err instanceof PaymentFulfillError && (err.status === 404 || err.status === 409)) {
-      return NextResponse.json({ message: err.message, chargeId }, { status: 200 });
-    }
-    if (err instanceof PaymentFulfillError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
-    }
-    if (err instanceof PaychanguHttpError) {
-      return NextResponse.json({ error: "Verify failed" }, { status: 502 });
-    }
-    throw err;
+    console.error("webhook settle error", chargeId, err);
+    return NextResponse.json({ error: "Settle failed" }, { status: 500 });
   }
 }

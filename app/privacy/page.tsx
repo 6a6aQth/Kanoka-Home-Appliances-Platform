@@ -25,7 +25,7 @@ const sections: LegalSection[] = [
     bullets: [
       "Identity and contact details: name, email address, phone number, and delivery district (Lilongwe, Blantyre, Mzuzu, or Mangochi).",
       "Account details: password (stored by our authentication provider, not in readable form on our catalogue database) and sign-in method (email or Google).",
-      "Order and delivery details: items purchased, quantities, prices in Malawi Kwacha, the public order number (KAH plus five digits), the deposit and balance, delivery district, dated order stages and any stage message, a proof-of-payment image for the balance, estimated collection date once goods have left the international warehouse, and a pickup photo when the order is ready.",
+      "Order and delivery details: items purchased, quantities, prices in Malawi Kwacha, the public order number (KA plus five digits), the deposit and balance, delivery district, dated order stages and any stage message, a proof-of-payment image for the balance, estimated collection date once goods have left the international warehouse, and a pickup photo when the order is ready.",
       "Warranty details: order number, product, serial number, and delivery date, if you register the 3-month technical cover.",
       "Reviews: the text and rating you submit, shown with your district for social proof.",
       "Technical data: cookies and similar session tokens needed to keep you signed in, remember your cart and wishlist on this device, and keep the Site secure.",

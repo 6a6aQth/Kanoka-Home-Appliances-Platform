@@ -4,13 +4,8 @@ import { CartError, clearCartForUser, getCart } from "@/lib/cart";
 import { listDeliveryStations } from "@/lib/catalogue";
 import { splitDeposit } from "@/lib/deposit";
 import { createDb } from "@/lib/db";
-import { orders, orderItems, payments, users } from "@/lib/db/schema";
-import { getOrderRowByKey, recordOrderStatusEvent } from "@/lib/orders";
-import { operatorRefForNetwork, parseMalawiMobileMoney } from "@/lib/mobile-money-number";
-import { fulfillVerifiedCharge } from "@/lib/payment-fulfill";
-import { chargeMobileMoney, getMobileMoneyOperators } from "@/lib/paychangu-direct";
-import { splitPersonName } from "@/lib/person-name";
-import { PaychanguHttpError } from "@/lib/retry";
+import { orders, orderItems } from "@/lib/db/schema";
+import { recordOrderStatusEvent } from "@/lib/orders";
 import type { CustomerRow } from "@/lib/auth/customer";
 import type { CartLine } from "@/lib/cart-types";
 
@@ -25,7 +20,6 @@ export class CheckoutError extends Error {
 }
 
 type SnapshotLine = { productId: string; quantity: number; unitPriceMwk: number };
-type ChargeKind = "deposit" | "balance";
 
 function explodeAndMerge(lines: CartLine[]): SnapshotLine[] {
   const buckets = new Map<string, { quantity: number; unitPriceMwk: number }>();
@@ -146,116 +140,5 @@ export async function checkoutFromCart(
     if (err instanceof CheckoutError || err instanceof CartError) throw err;
     const message = err instanceof Error ? err.message : "Checkout failed";
     throw new CheckoutError(message, 500);
-  }
-}
-
-export async function startDirectCharge(input: {
-  userId: string;
-  orderId: string;
-  kind: ChargeKind;
-  mobile: string;
-}): Promise<{ chargeId: string; orderId: string }> {
-  if (input.kind !== "deposit") {
-    throw new CheckoutError("The balance is a proof of payment, not a mobile-money charge.", 410);
-  }
-  const parsed = parseMalawiMobileMoney(input.mobile);
-  if (!parsed) {
-    throw new CheckoutError("Invalid Mobile Money Number", 400);
-  }
-  const mobile = parsed.mobile;
-
-  const db = createDb();
-  const order = await getOrderRowByKey(input.orderId);
-  if (!order || order.userId !== input.userId) {
-    throw new CheckoutError("Order not found", 404);
-  }
-
-  if (order.status !== "submitted" && order.status !== "payment_failed") {
-    throw new CheckoutError("The deposit can only be paid while the order is awaiting it.", 409);
-  }
-
-  const amountMwk = order.depositMwk;
-  if (amountMwk <= 0) {
-    throw new CheckoutError("This order has no deposit due.", 409);
-  }
-
-  const [completed] = await db
-    .select({ id: payments.id })
-    .from(payments)
-    .where(and(eq(payments.orderId, order.id), eq(payments.kind, input.kind), eq(payments.status, "completed")))
-    .limit(1);
-  if (completed) {
-    throw new CheckoutError("The deposit is already paid.", 409);
-  }
-
-  const [customer] = await db.select().from(users).where(eq(users.id, input.userId)).limit(1);
-  if (!customer) {
-    throw new CheckoutError("Account not found", 404);
-  }
-
-  const pending = await db
-    .select({ paychanguRef: payments.paychanguRef })
-    .from(payments)
-    .where(and(eq(payments.orderId, order.id), eq(payments.kind, input.kind), eq(payments.status, "pending")));
-  for (const row of pending) {
-    try {
-      const result = await fulfillVerifiedCharge(row.paychanguRef);
-      if (result.clientStatus === "success") {
-        throw new CheckoutError("The deposit is already paid.", 409);
-      }
-    } catch (err) {
-      if (err instanceof CheckoutError) throw err;
-    }
-  }
-
-  let operatorRef: string;
-  try {
-    operatorRef = operatorRefForNetwork(parsed.network, await getMobileMoneyOperators()) ?? "";
-  } catch {
-    throw new CheckoutError("Mobile money is unavailable right now.", 503);
-  }
-  if (!operatorRef) {
-    throw new CheckoutError("Invalid Mobile Money Number", 400);
-  }
-
-  const chargeId = crypto.randomUUID();
-  await db.insert(payments).values({
-    orderId: order.id,
-    kind: input.kind,
-    paychanguRef: chargeId,
-    status: "pending",
-    confirmedAt: null,
-  });
-
-  const { first_name, last_name } = splitPersonName(customer.name, customer.email);
-
-  try {
-    const started = await chargeMobileMoney({
-      mobile,
-      mobileMoneyOperatorRefId: operatorRef,
-      amount: amountMwk,
-      chargeId,
-      email: customer.email,
-      firstName: first_name,
-      lastName: last_name,
-    });
-    if (started.chargeId !== chargeId) {
-      await db
-        .update(payments)
-        .set({ paychanguRef: started.chargeId })
-        .where(eq(payments.paychanguRef, chargeId));
-    }
-    return { chargeId: started.chargeId, orderId: order.id };
-  } catch (err) {
-    if (err instanceof PaychanguHttpError && err.status >= 400 && err.status < 500) {
-      await db
-        .update(payments)
-        .set({ status: "failed", confirmedAt: new Date() })
-        .where(and(eq(payments.paychanguRef, chargeId), eq(payments.status, "pending")));
-      throw err;
-    }
-    // The prompt may already have been sent. Keep the pending row and let the client poll it.
-    console.error("Paychangu initialize did not confirm", chargeId);
-    return { chargeId, orderId: order.id };
   }
 }

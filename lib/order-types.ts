@@ -95,9 +95,21 @@ export type BalanceProof = {
 };
 
 export type OrderPayment = {
-  kind: "deposit" | "balance";
+  id: string;
+  method: string;
+  mobile: string | null;
   status: string;
-  paychanguRef: string;
+  feeMwk: number | null;
+  note: string | null;
+  ids?: { ref?: string | null; trace?: string | null; receipt?: string | null } | null;
+  bankDetails?: {
+    bank?: string;
+    name?: string;
+    number?: string;
+    payer_bank?: string;
+    payer_account_name?: string;
+    payer_account_number?: string;
+  } | null;
   createdAt: string;
 };
 

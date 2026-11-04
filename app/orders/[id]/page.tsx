@@ -71,17 +71,29 @@ export default function OrderDetailPage() {
     };
   }, [ready, user, params.id]);
 
-  async function startOrderCharge(orderId: string, input: { mobile: string }) {
+  async function startOrderCharge(orderId: string, input: { channel: "mobile" | "bank"; mobile?: string }) {
     const res = await fetch(`/api/orders/${orderId}/deposit`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mobile: input.mobile }),
+      body: JSON.stringify({ channel: input.channel, mobile: input.mobile }),
     });
-    const body = (await res.json().catch(() => null)) as { chargeId?: string; error?: string; message?: string } | null;
+    const body = (await res.json().catch(() => null)) as {
+      chargeId?: string;
+      method?: string;
+      expiresAt?: string;
+      account?: { bank: string; name: string; number: string };
+      error?: string;
+      message?: string;
+    } | null;
     if (!res.ok || !body?.chargeId) {
       throw new Error(body?.error ?? body?.message ?? "Could not start the payment");
     }
-    return { chargeId: body.chargeId };
+    return {
+      chargeId: body.chargeId,
+      method: body.method,
+      expiresAt: body.expiresAt,
+      account: body.account,
+    };
   }
 
   async function reloadOrder() {
@@ -148,6 +160,8 @@ export default function OrderDetailPage() {
             reassurance={`20% Deposit ${formatMWK(order.depositMwk)}`}
             fieldId="order-deposit-mobile"
             resumeChargeId={order.pendingChargeId}
+            orderNumber={order.orderNumber}
+            exactAmountMwk={order.depositMwk}
             startCharge={(input) => startOrderCharge(order.orderNumber, input)}
             onSuccess={() => router.push(`/orders/${order.orderNumber}/confirmation`)}
             onCancel={() => router.push("/orders")}

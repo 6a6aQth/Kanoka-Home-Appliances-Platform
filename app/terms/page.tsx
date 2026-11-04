@@ -36,7 +36,7 @@ const sections: LegalSection[] = [
     id: "orders",
     title: "Orders and pricing",
     paragraphs: [
-      "An order is an offer to buy the listed items at the prices shown in MWK. We accept that offer when the deposit is confirmed and the order moves to deposit paid. Your confirmation and account show a public order number in the form KAH followed by five digits (for example KAH00001). Use that number for warranty and support; the internal database id is not what you need to quote.",
+      "An order is an offer to buy the listed items at the prices shown in MWK. We accept that offer when the deposit is confirmed and the order moves to deposit paid. Your confirmation and account show a public order number in the form KA followed by five digits (for example KA00001). Use that number for warranty and support; the internal database id is not what you need to quote.",
       "We may refuse or cancel an order if an item is out of stock, priced in error, or we cannot complete delivery to the address given. If we have already taken payment in that case, we will refund the affected amount through the original payment method where the processor allows it.",
       "Strike-through or compare-at prices are previous or recommended prices we use for merchandising; they are not a promise that the item was sold at that price in your district.",
     ],

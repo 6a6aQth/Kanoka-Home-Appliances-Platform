@@ -1,15 +1,27 @@
-import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getOptionalCustomer } from "@/lib/auth/customer";
-import { createDb } from "@/lib/db";
-import { orders, payments } from "@/lib/db/schema";
-import { fulfillVerifiedCharge, PaymentFulfillError } from "@/lib/payment-fulfill";
+import { getPaymentView, reconcile } from "@/lib/payments";
 import { rateLimit } from "@/lib/rate-limit";
-import { PaychanguHttpError } from "@/lib/retry";
 
 export const dynamic = "force-dynamic";
 
 type RouteCtx = { params: { chargeId: string } };
+
+function runBackgroundSweep(limit = 3) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const nextServer = require("next/server");
+    if (typeof nextServer.after === "function") {
+      nextServer.after(() => reconcile(limit));
+      return;
+    }
+    if (typeof nextServer.unstable_after === "function") {
+      nextServer.unstable_after(() => reconcile(limit));
+      return;
+    }
+  } catch {}
+  void reconcile(limit).catch((err) => console.error("background sweep error", err));
+}
 
 export async function GET(_request: Request, { params }: RouteCtx) {
   const customer = await getOptionalCustomer();
@@ -22,7 +34,7 @@ export async function GET(_request: Request, { params }: RouteCtx) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const limited = rateLimit(`payment-status:${customer.id}`, { limit: 40, windowMs: 60 * 1000 });
+  const limited = rateLimit(`payment-status:${customer.id}`, { limit: 60, windowMs: 60 * 1000 });
   if (!limited.ok) {
     return NextResponse.json(
       { error: "Too many status checks. Try again shortly." },
@@ -30,30 +42,17 @@ export async function GET(_request: Request, { params }: RouteCtx) {
     );
   }
 
-  const db = createDb();
-  const [payment] = await db.select().from(payments).where(eq(payments.paychanguRef, chargeId)).limit(1);
-  if (!payment) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-  const [order] = await db.select({ userId: orders.userId }).from(orders).where(eq(orders.id, payment.orderId)).limit(1);
-  if (!order || order.userId !== customer.id) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
   try {
-    const result = await fulfillVerifiedCharge(chargeId);
-    return NextResponse.json({
-      status: result.clientStatus,
-      orderId: result.orderId,
-      outcome: result.outcome,
-    });
+    const view = await getPaymentView(chargeId, customer.id);
+    if (!view) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
+    runBackgroundSweep(3);
+
+    return NextResponse.json(view);
   } catch (err) {
-    if (err instanceof PaymentFulfillError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
-    }
-    if (err instanceof PaychanguHttpError) {
-      return NextResponse.json({ error: "Payment status is unavailable right now." }, { status: 502 });
-    }
-    throw err;
+    console.error("status route error", err);
+    return NextResponse.json({ error: "Payment status is unavailable right now." }, { status: 502 });
   }
 }

@@ -91,7 +91,7 @@ export default function CartPage() {
     l.kind === "bundle" ? l.products.some((p) => p.stockStatus === "Out of Stock") : l.product.stockStatus === "Out of Stock"
   );
 
-  async function startDepositCharge(input: { mobile: string }) {
+  async function startDepositCharge(input: { channel: "mobile" | "bank"; mobile?: string }) {
     let order = placedRef.current;
     if (!order) {
       const res = await fetch("/api/checkout", {
@@ -124,13 +124,25 @@ export default function CartPage() {
     const res = await fetch(`/api/orders/${order.orderId}/deposit`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mobile: input.mobile }),
+      body: JSON.stringify({ channel: input.channel, mobile: input.mobile }),
     });
-    const body = (await res.json().catch(() => null)) as { chargeId?: string; error?: string; message?: string } | null;
+    const body = (await res.json().catch(() => null)) as {
+      chargeId?: string;
+      method?: string;
+      expiresAt?: string;
+      account?: { bank: string; name: string; number: string };
+      error?: string;
+      message?: string;
+    } | null;
     if (!res.ok || !body?.chargeId) {
       throw new Error(body?.error ?? body?.message ?? "Could not start the payment");
     }
-    return { chargeId: body.chargeId };
+    return {
+      chargeId: body.chargeId,
+      method: body.method,
+      expiresAt: body.expiresAt,
+      account: body.account,
+    };
   }
 
   if (!ready || isPending || !user || (isLoading && lines.length === 0 && !placed)) {
@@ -367,6 +379,8 @@ export default function CartPage() {
                   ? "Remove out-of-stock items before paying."
                   : undefined
             }
+            orderNumber={placed?.orderNumber}
+            exactAmountMwk={depositMwk}
             startCharge={startDepositCharge}
             onSuccess={() => {
               const orderNumber = placedRef.current?.orderNumber;

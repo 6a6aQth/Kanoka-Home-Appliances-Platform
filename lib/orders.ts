@@ -26,6 +26,7 @@ import {
   type OrderDeliveryStation,
   type OrderDetail,
   type OrderLinePreview,
+  type OrderPayment,
   type OrderStatus,
   type OrderStatusEventSource,
   type OrderSummary,
@@ -376,22 +377,27 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
   const itemCount = lines.reduce((sum, l) => sum + l.quantity, 0);
   const payRows = await db
     .select({
-      kind: payments.kind,
+      id: payments.id,
+      method: payments.method,
+      mobile: payments.mobile,
       status: payments.status,
-      paychanguRef: payments.paychanguRef,
+      ids: payments.ids,
+      bankDetails: payments.bankDetails,
+      feeMwk: payments.feeMwk,
+      note: payments.note,
       createdAt: payments.createdAt,
     })
     .from(payments)
     .where(eq(payments.orderId, id));
-  const balancePaid = payRows.some((pay) => pay.kind === "balance" && pay.status === "completed");
-  const payableKind = row.status === "submitted" || row.status === "payment_failed" ? "deposit" : null;
-  const pendingChargeId = payableKind
-    ? (payRows
-        .filter((pay) => pay.kind === payableKind && pay.status === "pending")
-        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.paychanguRef ?? null)
-    : null;
 
   const latestProof = await latestProofForOrder(id);
+  const balancePaid = latestProof?.status === "approved";
+  const pendingChargeId =
+    row.status === "submitted" || row.status === "payment_failed"
+      ? (payRows
+          .filter((pay) => pay.status === "pending")
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.id ?? null)
+      : null;
 
   const eventRows = await db
     .select({
@@ -418,9 +424,14 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
     pendingChargeId,
     latestProof,
     payments: payRows.map((pay) => ({
-      kind: pay.kind,
+      id: pay.id,
+      method: pay.method,
+      mobile: pay.mobile,
       status: pay.status,
-      paychanguRef: pay.paychanguRef,
+      feeMwk: pay.feeMwk,
+      note: pay.note,
+      ids: pay.ids as OrderPayment["ids"],
+      bankDetails: pay.bankDetails as OrderPayment["bankDetails"],
       createdAt: pay.createdAt.toISOString(),
     })),
     events: eventRows
