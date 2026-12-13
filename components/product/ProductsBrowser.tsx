@@ -126,32 +126,17 @@ export default function ProductsBrowser({
     <div className="space-y-6 lg:space-y-8">
       <div>
         <p className="mb-3 eyebrow text-indigo-950/40">Category</p>
-        <div className="lg:hidden">
-          <PillSelect
-            id="showroom-category"
-            ariaLabel="Category"
-            fullWidth
-            value={category}
-            onChange={setCategory}
-            options={["All", ...categoryNames].map((name) => ({
-              value: name,
-              label: name === "All" ? "All categories" : name,
-            }))}
-          />
-        </div>
-        <div className="hidden space-y-1 lg:block">
-          {["All", ...categoryNames].map((c) => (
-            <button
-              key={c}
-              onClick={() => setCategory(c)}
-              className={`block w-full rounded-lg px-3 py-2 text-left text-sm transition ${
-                category === c ? "bg-indigo-950 text-ivory" : "text-indigo-950/70 hover:bg-indigo-950/5"
-              }`}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
+        <PillSelect
+          id="showroom-category"
+          ariaLabel="Category"
+          fullWidth
+          value={category}
+          onChange={setCategory}
+          options={["All", ...categoryNames].map((name) => ({
+            value: name,
+            label: name === "All" ? "All Categories" : name,
+          }))}
+        />
       </div>
 
       <div>
