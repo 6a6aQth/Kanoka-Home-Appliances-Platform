@@ -2,85 +2,27 @@
 
 import { usePathname } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
-import { Sparkles, X, Send, WashingMachine } from "lucide-react";
-import { products } from "@/lib/data";
+import { Sparkles, X, Send, WashingMachine, Layers } from "lucide-react";
 import { formatMWK } from "@/lib/format";
 import { OPEN_ASSISTANT_EVENT } from "@/lib/open-assistant";
+import { buildAssistantReply, type AssistantKnowledge } from "@/lib/assistant-engine";
+import type { Bundle, DeliveryStation, Product } from "@/lib/types";
 import Link from "next/link";
 
 interface Message {
   id: string;
   role: "user" | "assistant";
   text: string;
-  productSlugs?: string[];
+  products?: Product[];
+  bundles?: Bundle[];
 }
 
 const starterPrompts = [
-  "Best washing machine under MWK 1.5m",
-  "What suits a bachelor flat?",
-  "Compare Defy vs LG front loaders",
-  "Is the 65\" Samsung TV in stock?",
+  "Washing machine under MWK 1.5m",
+  "What bundles do you have?",
+  "Where are your collection stations?",
+  "How does warranty work?",
 ];
-
-function simulateReply(input: string): Message {
-  const q = input.toLowerCase();
-
-  if (q.includes("bachelor") || q.includes("student") || q.includes("flat")) {
-    return {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      text: "For a compact space I'd point you to the Bachelor Bundle — a 6kg Midea front loader, a Hisense microwave and a 32\" Samsung TV, bundled below the sum of the parts. If you'd rather build your own, the Defy 6kg front loader is the most compact washer in stock.",
-      productSlugs: ["midea-6kg-front-loader-white", "defy-6kg-front-loader-grey"],
-    };
-  }
-  if (q.includes("under") && (q.includes("1.5") || q.includes("1,5") || q.includes("million"))) {
-    return {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      text: "Under MWK 1.5m, the Defy 6kg Grey Front Loader and the Midea 6kg Inverter are your best value — both A+++ rated and currently in stock.",
-      productSlugs: ["defy-6kg-front-loader-grey", "midea-6kg-front-loader-white"],
-    };
-  }
-  if (q.includes("compare") && q.includes("defy") && q.includes("lg")) {
-    return {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      text: "Defy's SteamCure line focuses on hygiene and creasing — strong for daily loads. LG's Direct Drive front loaders remove the belt for a quieter, longer-lived motor and add AI load-sensing. If quiet operation matters most, go LG; if steam hygiene matters most, go Defy.",
-      productSlugs: ["defy-9kg-front-loader-steamcure", "lg-8kg-front-loader-inverter-steam-black"],
-    };
-  }
-  if (q.includes("65") && q.includes("samsung")) {
-    const p = products.find((p) => p.slug === "samsung-65-144hz-miniled-ai");
-    return {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      text: p
-        ? `The Samsung 65" 144Hz MiniLED is currently ${p.stockStatus} — ${p.stockCount} units left across our depots. I'd move quickly on this one.`
-        : "Let me check our depots for that model.",
-      productSlugs: ["samsung-65-144hz-miniled-ai"],
-    };
-  }
-  if (q.includes("warranty")) {
-    return {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      text: "Check every item on an order for technical problems in the first 5 days after collection. You do not need to register for that. Registering a serial on the Warranty page, with your order number, is only for the 3-month technical warranty. Physical damage is not covered.",
-    };
-  }
-  if (q.includes("deliver")) {
-    return {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      text: "You collect from four stations: Lilongwe (Grand Business Park), Blantyre (Clock Tower Mall), Mzuzu (Clock Tower Mall), and Mangochi (Bus Station). Collection there has no delivery fee. Delivery to a specific address can be arranged; fees vary by location and are confirmed with Kanoka.",
-    };
-  }
-  return {
-    id: crypto.randomUUID(),
-    role: "assistant",
-    text: "Here's what's trending in the showroom right now — the Defy 9kg SteamCure front loader and the Samsung 43\" Crystal UHD are both popular this month. Tell me your budget or the room you're furnishing and I'll narrow it down.",
-    productSlugs: ["defy-9kg-front-loader-steamcure", "samsung-43-4k-crystal-uhd"],
-  };
-}
 
 export default function AIAssistant() {
   const pathname = usePathname();
@@ -94,6 +36,8 @@ export default function AIAssistant() {
     },
   ]);
   const [typing, setTyping] = useState(false);
+  const [knowledge, setKnowledge] = useState<AssistantKnowledge>({ products: [], bundles: [], stations: [] });
+  const loadedRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -101,10 +45,43 @@ export default function AIAssistant() {
   }, [messages, typing]);
 
   useEffect(() => {
-    const open = () => setOpen(true);
-    window.addEventListener(OPEN_ASSISTANT_EVENT, open);
-    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, open);
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_ASSISTANT_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpen);
   }, []);
+
+  useEffect(() => {
+    if (!open || loadedRef.current) return;
+    loadedRef.current = true;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [pRes, bRes, sRes] = await Promise.all([
+          fetch("/api/products"),
+          fetch("/api/bundles"),
+          fetch("/api/delivery-stations"),
+        ]);
+        const [pData, bData, sData] = await Promise.all([
+          pRes.ok ? (pRes.json() as Promise<Product[]>) : Promise.resolve([]),
+          bRes.ok ? (bRes.json() as Promise<Array<Bundle & { bundle_price_mwk?: number }>>) : Promise.resolve([]),
+          sRes.ok ? (sRes.json() as Promise<DeliveryStation[]>) : Promise.resolve([]),
+        ]);
+        if (cancelled) return;
+        setKnowledge({
+          products: Array.isArray(pData) ? pData : [],
+          bundles: Array.isArray(bData)
+            ? bData.map((b) => ({ ...b, bundlePrice: b.bundlePrice ?? b.bundle_price_mwk ?? 0 }))
+            : [],
+          stations: Array.isArray(sData) ? sData : [],
+        });
+      } catch {
+        loadedRef.current = false;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   if (pathname?.startsWith("/dashboard")) return null;
 
@@ -115,9 +92,19 @@ export default function AIAssistant() {
     setInput("");
     setTyping(true);
     window.setTimeout(() => {
-      setMessages((prev) => [...prev, simulateReply(text)]);
+      const reply = buildAssistantReply(text, knowledge);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          text: reply.text,
+          products: reply.products,
+          bundles: reply.bundles,
+        },
+      ]);
       setTyping(false);
-    }, 900);
+    }, 350);
   };
 
   return (
@@ -139,8 +126,8 @@ export default function AIAssistant() {
                 <Sparkles className="h-4 w-4 text-gold-400" />
               </span>
               <div className="leading-tight">
-                <p className="text-sm font-medium text-ivory">Kanoka AI Assistant</p>
-                <p className="text-[0.65rem] text-ivory/50">Simulated for demo purposes</p>
+                <p className="text-sm font-medium text-ivory">Kanoka Assistant</p>
+                <p className="text-[0.65rem] text-ivory/50">Live catalogue &amp; depot guide</p>
               </div>
             </div>
             <button onClick={() => setOpen(false)} aria-label="Close assistant" className="text-ivory/60 hover:text-ivory">
@@ -157,28 +144,56 @@ export default function AIAssistant() {
                   }`}
                 >
                   {m.text}
-                  {m.productSlugs && (
+                  {m.products && m.products.length > 0 && (
                     <div className="mt-3 space-y-2">
-                      {m.productSlugs.map((slug) => {
-                        const p = products.find((p) => p.slug === slug);
-                        if (!p) return null;
-                        return (
-                          <Link
-                            key={slug}
-                            href={`/products/${slug}`}
-                            onClick={() => setOpen(false)}
-                            className="flex items-center gap-3 rounded-xl border border-indigo-950/10 bg-ivory px-3 py-2 transition hover:border-gold-500"
-                          >
-                            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-950">
+                      {m.products.map((p) => (
+                        <Link
+                          key={p.id}
+                          href={`/products/${p.slug}`}
+                          onClick={() => setOpen(false)}
+                          className="flex items-center gap-3 rounded-xl border border-indigo-950/10 bg-ivory px-3 py-2 transition hover:border-gold-500"
+                        >
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-indigo-950">
+                            {p.imageUrl ? (
+                              <img src={p.imageUrl} alt="" className="h-full w-full object-cover" />
+                            ) : (
                               <WashingMachine className="h-4 w-4 text-gold-400" />
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-medium text-indigo-950">{p.name}</span>
+                            <span className="block font-mono text-[0.7rem] text-indigo-950/60">
+                              {formatMWK(p.price)} · {p.stockStatus}
                             </span>
-                            <span className="flex-1">
-                              <span className="block text-xs font-medium text-indigo-950 line-clamp-1">{p.name}</span>
-                              <span className="block font-mono text-[0.7rem] text-indigo-950/60">{formatMWK(p.price)}</span>
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                  {m.bundles && m.bundles.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      {m.bundles.map((b) => (
+                        <Link
+                          key={b.id}
+                          href="/bundles"
+                          onClick={() => setOpen(false)}
+                          className="flex items-center gap-3 rounded-xl border border-gold-500/30 bg-ivory px-3 py-2 transition hover:border-gold-500"
+                        >
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-indigo-950">
+                            {b.imageUrl ? (
+                              <img src={b.imageUrl} alt="" className="h-full w-full object-cover" />
+                            ) : (
+                              <Layers className="h-4 w-4 text-gold-400" />
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-medium text-indigo-950">{b.name}</span>
+                            <span className="block font-mono text-[0.7rem] text-indigo-950/60">
+                              {formatMWK(b.bundlePrice)} · {b.productIds.length} items
                             </span>
-                          </Link>
-                        );
-                      })}
+                          </span>
+                        </Link>
+                      ))}
                     </div>
                   )}
                 </div>

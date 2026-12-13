@@ -1,7 +1,7 @@
 import { put } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
-import { CatalogueError, attachProductImage } from "@/lib/admin-catalogue";
+import { CatalogueError, attachProductImage, patchBundle } from "@/lib/admin-catalogue";
 import "@/lib/db/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
@@ -63,7 +63,9 @@ export async function POST(request: Request) {
   if (file.size > MAX_BYTES) {
     return NextResponse.json({ error: "Image must be 4MB or smaller" }, { status: 400 });
   }
-  const brandLogo = form.get("purpose") === "brand";
+  const purpose = form.get("purpose");
+  const brandLogo = purpose === "brand";
+  const bundlePhoto = purpose === "bundle";
   const type = imageType(file, brandLogo);
   if (!type) {
     return NextResponse.json(
@@ -77,9 +79,14 @@ export async function POST(request: Request) {
   if (productId && !isUuid(productId)) {
     return NextResponse.json({ error: "productId must be a UUID" }, { status: 400 });
   }
+  const bundleIdRaw = form.get("bundleId");
+  const bundleId = typeof bundleIdRaw === "string" ? bundleIdRaw.trim() : "";
+  if (bundleId && !isUuid(bundleId)) {
+    return NextResponse.json({ error: "bundleId must be a UUID" }, { status: 400 });
+  }
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 80) || "image";
-  const folder = brandLogo ? "brands" : "products";
+  const folder = brandLogo ? "brands" : bundlePhoto || bundleId ? "bundles" : "products";
   let blob: { url: string };
   try {
     blob = await put(`${folder}/${Date.now()}-${safeName}`, file, {
@@ -98,6 +105,19 @@ export async function POST(request: Request) {
       const product = await attachProductImage(productId, blob.url);
       revalidateCatalogue();
       return NextResponse.json({ url: blob.url, product });
+    } catch (err) {
+      if (err instanceof CatalogueError) {
+        return NextResponse.json({ error: err.message, url: blob.url }, { status: err.status });
+      }
+      throw err;
+    }
+  }
+
+  if (bundleId) {
+    try {
+      const bundle = await patchBundle(bundleId, { imageUrl: blob.url });
+      revalidateCatalogue();
+      return NextResponse.json({ url: blob.url, bundle });
     } catch (err) {
       if (err instanceof CatalogueError) {
         return NextResponse.json({ error: err.message, url: blob.url }, { status: err.status });

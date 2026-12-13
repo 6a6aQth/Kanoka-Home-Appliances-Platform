@@ -5,6 +5,11 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 ## Recent Activity Index
 
+- 13 December 2026 — F2.0 Bundle image upload and attachment on Vercel Blob. Tests deferred. See capsule log.
+- 13 December 2026 — F1.0 Admin overview dashboard live data and canonical stages. Tests deferred. See capsule log.
+- 13 December 2026 — 27.0 Remove showroom Max Price filter (against SDD v1.6 addendum). Not started.
+- 13 December 2026 — 26.0 Bundle editor product search and price auto-calculate. Tests deferred. See capsule log.
+- 13 December 2026 — 11.4 (and 11.1–11.3) AI Shopping Assistant live catalogue grounding & deterministic matching. Tests deferred. See capsule log.
 - 21 October 2026 — 25.0 Recorded Direct Charge (mobile money and bank transfer) against SDD v1.6. Not started.
 - 9 October 2026 — 24.0 Admin sidebar logo. Tests deferred. See capsule log.
 - 9 October 2026 — 23.0 Admin customers and review blocking. Tests deferred. Migration applied. See capsule log.
@@ -153,9 +158,10 @@ No Resend, no rate-limit middleware beyond checkout/reviews called out above, no
 
 The floating assistant already matches SDD v1 (rule-based). It still imports `lib/data.ts` and will go stale once the catalogue is in Neon.
 
-- [ ] 11.1 Keep the assistant rule-based / simulated — do not add a live LLM in this parent (SDD open item, deferred).
-- [ ] 11.2 Ground stock, bundle, and delivery replies on the live catalogue/delivery-station APIs (or a shared server helper) instead of `lib/data.ts`.
-- [ ] 11.3 Continue hiding the assistant on `/dashboard`.
+- [x] 11.1 Keep the assistant rule-based / simulated — do not add a live LLM in this parent (SDD open item, deferred).
+- [x] 11.2 Ground stock, bundle, and delivery replies on the live catalogue/delivery-station APIs (or a shared server helper) instead of `lib/data.ts`.
+- [x] 11.3 Continue hiding the assistant on `/dashboard`.
+- [x] 11.4 Upgrade deterministic matching without an LLM (against SDD v1.6 addendum): match live products and bundles by keywords, category, brand, and budget/price expressions; render clickable bundle cards alongside product cards; replace `"Simulated for demo purposes"` with accurate live-catalogue copy and live starter prompts.
 
 ### 12.0 Privacy Policy & Terms of Sale (generated against SDD v1.1 F20 addendum)
 
@@ -292,6 +298,19 @@ The dashboard sidebar uses the woven mark.
 - [x] 25.7 Order number `KA` + five digits everywhere the customer or admin sees it: schema default, check constraint, `lib/order-number.ts`, warranty example, privacy, and terms. `KAH00006` becomes `KA00006`. Charge ids stay off those screens.
 - [x] 25.8 Admin order detail shows method, status, fee, `ids.ref`, `ids.trace`, `note`, and, for a paid bank transfer, the payer account name and number. Add a key check an admin can run: a missing charge returns 404 for a good key and 403 for a bad one.
 
+### 26.0 Bundle editor product search and price auto-calculate (generated against SDD v1.6 addendum)
+
+Admin currently scrolls an unfiltered list of all products in Step 3 of `BundleEditor` (`app/dashboard/bundles/page.tsx`) and enters the bundle price manually in Step 2 without seeing the combined item total.
+
+- [x] 26.1 In `BundleEditor` (`app/dashboard/bundles/page.tsx`), add a search input in the product-selection step that filters products by name, brand, category, or SKU, while keeping already-selected items visible/easy to review.
+- [x] 26.2 Compute the combined price of the selected products in `BundleEditor` and display it in the price step/preview, with an auto-calculate / apply-total control (and auto-fill when creating a new bundle or toggling items unless the admin has manually overridden the price).
+
+### 27.0 Remove showroom Max Price filter (generated against SDD v1.6 addendum)
+
+The showroom (`components/product/ProductsBrowser.tsx`) currently renders a `Max Price` range slider (`maxPrice`) that filters out products above the slider value.
+
+- [ ] 27.1 Remove the `Max Price` slider, `maxPrice` state, and price-cap filtering from `components/product/ProductsBrowser.tsx` (and any mobile filter drawer / reset state referencing it), keeping catalogue type, category, brand, stock status, and sort intact.
+
 ---
 
 ## Reactive Log
@@ -303,3 +322,21 @@ The dashboard sidebar uses the woven mark.
 - **Not in this pass:** No schema migration, no seed rewrite, no new capsule. Neon may still have `product.sub_category` (notNull, still seeded). Tracked as an SDD open item.
 - **Roadmap:** 3.6 marked declined/complete relative to the new contract. Run `@tasklist` if a numeric maint item is wanted to `DROP COLUMN`.
 - **Next:** Implementers follow the addendum. Do not add `?subCategory=` or admin sub-category fields in 9.0.
+
+### F1.0 — 13 December 2026 — Admin overview dashboard uses static seed data and obsolete order statuses [RESOLVED]
+
+- **Symptom:** `/dashboard` (`components/dashboard/Overview.tsx`) displays hardcoded prototype numbers (`"Good Evening, Gift Saka"`, `"+12.4% vs last week"`, `"Across 34 SKUs"`, `"3 dispatched today"`), static seed `products` and `orders` from `lib/data.ts`, and checks `o.status !== "Delivered"` instead of canonical v1.6 order stages.
+- **Affected Area:** `components/dashboard/Overview.tsx`, `app/dashboard/page.tsx` (and live data fetching from Neon / `lib/catalogue` + orders).
+- **Root Cause:** `Overview.tsx` was never migrated off `lib/data.ts` when catalogue and orders moved to Neon in `3.0`, `6.0`, and `13.0`–`25.0`.
+- **Security-relevant:** No
+- **Priority:** High
+- **Capsule Log:** `F1.0-admin-overview-live-data.md`
+
+### F2.0 — 13 December 2026 — Bundle image upload and attachment missing in admin and API [RESOLVED]
+
+- **Symptom:** Admin cannot upload or attach an image when creating or editing a Smart Bundle, even though `BUNDLE.image_url` is in the schema, SDD v1.4 addendum, and `GET /api/bundles` / bundle list display.
+- **Affected Area:** `app/dashboard/bundles/page.tsx` (`BundleEditor`), `app/api/upload/route.ts`, `lib/admin-catalogue.ts` (`createBundle`, `patchBundle`, `attachBundleImage`).
+- **Root Cause:** `createBundle` and `patchBundle` do not accept/persist `imageUrl`, `/api/upload` only handles `productId` and `purpose=brand`, and `BundleEditor` has no image upload field.
+- **Security-relevant:** No
+- **Priority:** Medium
+- **Capsule Log:** `F2.0-bundle-image-upload.md`

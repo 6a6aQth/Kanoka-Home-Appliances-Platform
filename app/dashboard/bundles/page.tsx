@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Bundle, Product } from "@/lib/types";
 import { formatMWK } from "@/lib/format";
 import { slugify } from "@/lib/slugify";
 import { OrganicButton } from "@/components/ui/organic-button";
 import { Onboarding } from "@/components/ui/onboarding";
-import { Plus } from "lucide-react";
+import { FileUpload } from "@/components/ui/file-upload";
+import { Plus, Search } from "lucide-react";
 import { ConfirmDialog, RowActions } from "@/components/dashboard/RowActions";
 import BrandLoader from "@/components/ui/BrandLoader";
 import { DialogClose } from "@/components/dashboard/DialogClose";
@@ -182,12 +183,68 @@ function BundleEditor({
   const [tagline, setTagline] = useState(bundle?.tagline ?? "");
   const [audience, setAudience] = useState(bundle?.audience ?? "");
   const [bundlePrice, setBundlePrice] = useState(String(bundle?.bundlePrice ?? ""));
+  const [priceEdited, setPriceEdited] = useState(Boolean(bundle));
   const [productIds, setProductIds] = useState<string[]>(bundle?.productIds ?? []);
+  const [productQuery, setProductQuery] = useState("");
+  const [imageUrl, setImageUrl] = useState<string | null>(bundle?.imageUrl ?? null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const uploadedKeys = useRef<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const productsById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  const combinedTotal = useMemo(
+    () => productIds.reduce((sum, id) => sum + (productsById.get(id)?.price ?? 0), 0),
+    [productIds, productsById]
+  );
+
+  const filteredProducts = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.brand.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        (p.sku ?? "").toLowerCase().includes(q)
+    );
+  }, [products, productQuery]);
+
   const toggle = (id: string) => {
-    setProductIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setProductIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      if (!priceEdited) {
+        const nextTotal = next.reduce((sum, pid) => sum + (productsById.get(pid)?.price ?? 0), 0);
+        setBundlePrice(next.length > 0 ? String(nextTotal) : "");
+      }
+      return next;
+    });
+  };
+
+  const handleImageUpload = async (files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    const key = `${file.name}:${file.size}:${file.lastModified}`;
+    if (uploadedKeys.current.has(key)) return;
+    uploadedKeys.current.add(key);
+    setUploadingImage(true);
+    setError(null);
+    try {
+      const data = new FormData();
+      data.set("file", file);
+      data.set("purpose", "bundle");
+      if (bundle?.id) data.set("bundleId", bundle.id);
+      const res = await fetch("/api/upload", { method: "POST", body: data });
+      const body = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+      if (!res.ok || !body?.url) throw new Error(body?.error ?? "Upload failed");
+      setImageUrl(body.url);
+    } catch (err) {
+      uploadedKeys.current.delete(key);
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploadingImage(false);
+    }
   };
 
   const save = async () => {
@@ -201,6 +258,7 @@ function BundleEditor({
       icon: bundle?.icon ?? "family",
       bundlePrice: Number(bundlePrice),
       productIds,
+      imageUrl,
     };
     try {
       const res = await fetch(bundle ? `/api/bundles/${bundle.id}` : "/api/bundles", {
@@ -219,6 +277,8 @@ function BundleEditor({
   };
 
   const priceReady = bundlePrice.trim() !== "" && !Number.isNaN(Number(bundlePrice));
+  const numericPrice = Number(bundlePrice);
+  const savings = priceReady && combinedTotal > numericPrice ? combinedTotal - numericPrice : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-indigo-950/50 p-0 sm:items-center sm:p-6">
@@ -227,9 +287,10 @@ function BundleEditor({
         <Onboarding
           totalSteps={3}
           canGoNext={(step) => {
-            if (saving) return false;
+            if (saving || uploadingImage) return false;
             if (step === 1) return name.trim().length > 0;
-            if (step === 2) return priceReady;
+            if (step === 2) return productIds.length > 0;
+            if (step === 3) return priceReady && productIds.length > 0;
             return true;
           }}
           onComplete={save}
@@ -241,61 +302,142 @@ function BundleEditor({
             <DialogClose onClick={onClose} />
           </div>
           {error && <p className="mb-4 text-sm text-rust">{error}</p>}
-          <div className="min-h-0 flex-1 overflow-y-auto sm:min-h-[220px]">
+          <div className="min-h-0 flex-1 overflow-y-auto sm:min-h-[260px]">
             <Onboarding.Step step={1}>
               <Onboarding.Header
                 title={bundle ? "Edit the bundle" : "Add a bundle"}
-                description="The name customers see, and who it is for."
+                description="The name customers see, who it is for, and an optional bundle photo."
               />
               <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-start">
-              <div className="order-2 grid min-w-0 flex-1 gap-4 md:order-1">
-                <label className={labelClass}>
-                  Name
-                  <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} />
-                </label>
-                <label className={labelClass}>
-                  Tagline
-                  <input className={fieldClass} value={tagline} onChange={(e) => setTagline(e.target.value)} />
-                </label>
-                <label className={labelClass}>
-                  Audience
-                  <input className={fieldClass} value={audience} onChange={(e) => setAudience(e.target.value)} />
-                </label>
-              </div>
-              <BundlePreview name={name} tagline={tagline} audience={audience} price={bundlePrice} count={productIds.length} focus="story" />
+                <div className="order-2 grid min-w-0 flex-1 gap-4 md:order-1">
+                  <label className={labelClass}>
+                    Name
+                    <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} />
+                  </label>
+                  <label className={labelClass}>
+                    Tagline
+                    <input className={fieldClass} value={tagline} onChange={(e) => setTagline(e.target.value)} />
+                  </label>
+                  <label className={labelClass}>
+                    Audience
+                    <input className={fieldClass} value={audience} onChange={(e) => setAudience(e.target.value)} />
+                  </label>
+                  <div>
+                    <span className={labelClass}>Bundle image (optional)</span>
+                    {imageUrl ? (
+                      <div className="mt-2 flex items-center gap-3">
+                        <img src={imageUrl} alt="" className="h-16 w-24 rounded-xl border border-indigo-950/10 object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setImageUrl(null)}
+                          className="rounded-full border border-indigo-950/15 px-3 py-1.5 text-xs text-indigo-950/70 transition hover:border-rust hover:text-rust"
+                        >
+                          Remove image
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-2 max-w-xs overflow-hidden rounded-2xl border border-dashed border-indigo-950/15 bg-ivory">
+                        <FileUpload maxFiles={1} onChange={(files) => void handleImageUpload(files)} />
+                      </div>
+                    )}
+                    {uploadingImage && <p className="mt-1.5 text-xs text-indigo-950/50">Uploading image…</p>}
+                  </div>
+                </div>
+                <BundlePreview
+                  name={name}
+                  tagline={tagline}
+                  audience={audience}
+                  price={bundlePrice}
+                  count={productIds.length}
+                  imageUrl={imageUrl}
+                  focus="story"
+                />
               </div>
             </Onboarding.Step>
             <Onboarding.Step step={2}>
-              <Onboarding.Header title="Bundle price" description="The price for the set, in MWK." />
-              <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-start">
-              <label className={`order-2 min-w-0 flex-1 md:order-1 ${labelClass}`}>
-                Price (MWK)
-                <input
-                  className={`${fieldClass} font-mono`}
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  value={bundlePrice}
-                  onChange={(e) => setBundlePrice(e.target.value.replace(/\D/g, ""))}
-                />
-              </label>
-              <BundlePreview name={name} tagline={tagline} audience={audience} price={bundlePrice} count={productIds.length} focus="price" />
+              <Onboarding.Header title="Products in the set" description="Search and select the items included in this bundle." />
+              <div className="mt-4">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-950/40" />
+                  <input
+                    type="search"
+                    value={productQuery}
+                    onChange={(e) => setProductQuery(e.target.value)}
+                    placeholder="Search by name, brand, category, or SKU..."
+                    className="w-full rounded-2xl border border-indigo-950/10 bg-white py-2.5 pl-10 pr-4 text-sm text-indigo-950 outline-none transition focus:border-gold-500 focus:ring-2 focus:ring-gold-500/30"
+                  />
+                </div>
+                <div className="mt-3 max-h-60 space-y-2 overflow-y-auto pr-1">
+                  {filteredProducts.length === 0 ? (
+                    <p className="py-6 text-center text-sm text-indigo-950/50">No products match &ldquo;{productQuery}&rdquo;.</p>
+                  ) : (
+                    filteredProducts.map((p) => {
+                      const on = productIds.includes(p.id);
+                      return (
+                        <label
+                          key={p.id}
+                          className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-2xl border px-3 py-2 text-sm text-indigo-950 ${on ? "border-gold-500 bg-gold-50" : "border-indigo-950/10 bg-white"}`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <input type="checkbox" checked={on} onChange={() => toggle(p.id)} />
+                            <span className="truncate">{p.name}</span>
+                            <span className="hidden shrink-0 text-xs text-indigo-950/40 sm:inline">· {p.brand}</span>
+                          </span>
+                          <span className="shrink-0 font-mono text-xs text-indigo-950/70">{formatMWK(p.price)}</span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+                <div className="mt-3 flex items-center justify-between rounded-xl bg-stone-150 px-3.5 py-2 text-xs text-indigo-950/70">
+                  <span>{productIds.length} selected</span>
+                  <span className="font-mono font-medium text-indigo-950">Combined total: {formatMWK(combinedTotal)}</span>
+                </div>
               </div>
             </Onboarding.Step>
             <Onboarding.Step step={3}>
-              <Onboarding.Header title="Products in the set" description="Choose what belongs in this bundle." />
-              <div className="mt-5 max-h-64 space-y-2 overflow-y-auto pr-1">
-                {products.map((p) => {
-                  const on = productIds.includes(p.id);
-                  return (
-                    <label
-                      key={p.id}
-                      className={`flex min-h-11 items-center gap-2 rounded-2xl border px-3 py-2 text-sm text-indigo-950 ${on ? "border-gold-500 bg-gold-50" : "border-indigo-950/10 bg-white"}`}
+              <Onboarding.Header title="Bundle price" description="Auto-calculated from selected items, or set a custom bundle price in MWK." />
+              <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-start">
+                <div className="order-2 min-w-0 flex-1 space-y-3 md:order-1">
+                  <label className={`block ${labelClass}`}>
+                    Price (MWK)
+                    <input
+                      className={`${fieldClass} font-mono`}
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={bundlePrice}
+                      onChange={(e) => {
+                        setPriceEdited(true);
+                        setBundlePrice(e.target.value.replace(/\D/g, ""));
+                      }}
+                    />
+                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-950/10 bg-white px-4 py-3 text-xs text-indigo-950/70">
+                    <span>
+                      Combined items total: <strong className="font-mono text-indigo-950">{formatMWK(combinedTotal)}</strong>
+                      {savings > 0 && <span className="ml-2 text-emerald-700">(Saves {formatMWK(savings)})</span>}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPriceEdited(false);
+                        setBundlePrice(String(combinedTotal));
+                      }}
+                      className="font-medium text-gold-700 underline-offset-2 hover:underline"
                     >
-                      <input type="checkbox" checked={on} onChange={() => toggle(p.id)} />
-                      {p.name}
-                    </label>
-                  );
-                })}
+                      Use combined total
+                    </button>
+                  </div>
+                </div>
+                <BundlePreview
+                  name={name}
+                  tagline={tagline}
+                  audience={audience}
+                  price={bundlePrice}
+                  count={productIds.length}
+                  imageUrl={imageUrl}
+                  focus="price"
+                />
               </div>
             </Onboarding.Step>
           </div>
@@ -312,6 +454,7 @@ function BundlePreview({
   audience,
   price,
   count,
+  imageUrl,
   focus,
 }: {
   name: string;
@@ -319,6 +462,7 @@ function BundlePreview({
   audience: string;
   price: string;
   count: number;
+  imageUrl: string | null;
   focus: "story" | "price";
 }) {
   const amount = Number(price);
@@ -326,6 +470,7 @@ function BundlePreview({
     <aside className="order-1 w-full shrink-0 md:order-2 md:w-72">
       <div className="rounded-2xl border border-gold-500/30 bg-indigo-950 p-5 text-ivory">
         <p className="text-[0.65rem] font-medium uppercase tracking-[0.16em] text-gold-400">On the bundles page</p>
+        {imageUrl && <img src={imageUrl} alt="" className="mt-3 h-28 w-full rounded-xl object-cover" />}
         <p className="mt-2 font-display text-2xl">{name || "Bundle name"}</p>
         <p className="mt-2 text-sm text-ivory/75">{tagline || "Tagline"}</p>
         <p className="mt-3 text-xs uppercase tracking-[0.14em] text-gold-300">{audience || "Audience"}</p>

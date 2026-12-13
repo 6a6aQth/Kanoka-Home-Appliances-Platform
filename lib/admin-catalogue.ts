@@ -143,25 +143,27 @@ function parseSpecs(raw: unknown): SpecEntry[] {
 
 const MAX_PRODUCT_IMAGES = 5;
 
+function requireHttpsUrl(entry: unknown, label: string): string {
+  if (typeof entry !== "string") throw new CatalogueError(`${label} must be an https URL`, 400);
+  const trimmed = entry.trim();
+  if (!trimmed) throw new CatalogueError(`${label} must be an https URL`, 400);
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    throw new CatalogueError(`${label} must be an https URL`, 400);
+  }
+  if (url.protocol !== "https:") throw new CatalogueError(`${label} must be an https URL`, 400);
+  return url.toString();
+}
+
 function parseImageUrls(raw: unknown): string[] | undefined {
   if (raw == null) return undefined;
   if (!Array.isArray(raw)) throw new CatalogueError("imageUrls must be an array", 400);
   if (raw.length > MAX_PRODUCT_IMAGES) {
     throw new CatalogueError(`A product can have at most ${MAX_PRODUCT_IMAGES} images`, 400);
   }
-  return raw.map((entry, i) => {
-    if (typeof entry !== "string") throw new CatalogueError(`imageUrls[${i}] must be an https URL`, 400);
-    const trimmed = entry.trim();
-    if (!trimmed) throw new CatalogueError(`imageUrls[${i}] must be an https URL`, 400);
-    let url: URL;
-    try {
-      url = new URL(trimmed);
-    } catch {
-      throw new CatalogueError(`imageUrls[${i}] must be an https URL`, 400);
-    }
-    if (url.protocol !== "https:") throw new CatalogueError(`imageUrls[${i}] must be an https URL`, 400);
-    return url.toString();
-  });
+  return raw.map((entry, i) => requireHttpsUrl(entry, `imageUrls[${i}]`));
 }
 
 function coverAndGallery(imageUrl: string | null, imageUrls: string[] | undefined, fallback: string[] = []) {
@@ -438,6 +440,8 @@ export async function createBundle(body: unknown): Promise<Bundle> {
   const bundlePrice = int(rec, "bundlePrice", "bundle_price_mwk");
   if (bundlePrice == null || bundlePrice < 0) throw new CatalogueError("bundlePrice must be a non-negative integer", 400);
   const audience = requireStr(rec, "audience");
+  const rawImageUrl = str(rec, "imageUrl", "image_url");
+  const imageUrl = rawImageUrl ? requireHttpsUrl(rawImageUrl, "imageUrl") : null;
   const productIds = parseProductIds(rec.productIds ?? rec.product_ids);
   if (productIds.length === 0) throw new CatalogueError("productIds must include at least one product", 400);
 
@@ -452,6 +456,7 @@ export async function createBundle(body: unknown): Promise<Bundle> {
         icon,
         bundlePriceMwk: bundlePrice,
         audience,
+        imageUrl,
       })
       .returning({ id: bundles.id });
     await replaceBundleItems(inserted.id, productIds);
@@ -480,11 +485,16 @@ export async function patchBundle(id: string, body: unknown): Promise<Bundle> {
   const bundlePrice = int(rec, "bundlePrice", "bundle_price_mwk") ?? existing.bundlePriceMwk;
   if (bundlePrice < 0) throw new CatalogueError("bundlePrice must be a non-negative integer", 400);
   const audience = str(rec, "audience") ?? existing.audience;
+  let imageUrl = existing.imageUrl;
+  if ("imageUrl" in rec || "image_url" in rec) {
+    const rawImageUrl = str(rec, "imageUrl", "image_url");
+    imageUrl = rawImageUrl ? requireHttpsUrl(rawImageUrl, "imageUrl") : null;
+  }
 
   try {
     await db
       .update(bundles)
-      .set({ name, slug, tagline, icon, bundlePriceMwk: bundlePrice, audience })
+      .set({ name, slug, tagline, icon, bundlePriceMwk: bundlePrice, audience, imageUrl })
       .where(eq(bundles.id, id));
   } catch (err) {
     if (isUniqueViolation(err)) throw new CatalogueError("Bundle slug already exists", 409);
