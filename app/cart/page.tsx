@@ -314,7 +314,7 @@ export default function CartPage() {
         </section>
         )}
 
-        <aside className={`w-full shrink-0 lg:sticky lg:top-28 lg:w-[380px] ${lines.length === 0 ? "lg:ml-auto" : ""}`}>
+        <aside className={`w-full shrink-0 lg:sticky lg:top-28 ${lines.length === 0 ? "lg:mx-auto lg:w-[440px]" : "lg:w-[380px]"}`}>
         <div className="rounded-3xl bg-indigo-950 p-8 text-ivory">
           <p className="font-display text-lg">Order Summary</p>
           <div className="mt-6 space-y-3 text-sm">
