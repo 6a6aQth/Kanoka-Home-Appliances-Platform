@@ -12,14 +12,15 @@
  */
 
 import { randomInt } from "crypto";
+import { OPTIONS, holdMinutes as configHoldMinutes } from "@/lib/payments-config";
 
 const BASE_URL = "https://api.paychangu.com";
 
 export type Method = "airtel_money" | "tnm_mpamba" | "bank_transfer";
 export const isBank = (m: Method) => m === "bank_transfer";
-export const holdMinutes = (m: Method) => (isBank(m) ? 10 : 5);
+export const holdMinutes = (m: Method) => configHoldMinutes(isBank(m));
 /** How long expired payments keep being checked after creation. */
-export const TRACK_HOURS = 24;
+export const TRACK_HOURS = OPTIONS.trackHours;
 
 const CHARGE_PREFIX: Record<Method, string> = {
   airtel_money: "airtel",
@@ -253,6 +254,7 @@ export type StatusResult =
       ok: true;
       state: ChargeState;
       amount: number | null;
+      currency: string | null;
       feeMwk: number | null;
       completedAt: string | null;
       lastLog: string | null;
@@ -338,6 +340,7 @@ export async function getChargeStatus(
     ok: true,
     state: classifyState(tx.status),
     amount: tx.amount != null ? Number(tx.amount) : null,
+    currency: typeof tx.currency === "string" ? tx.currency : null,
     feeMwk,
     completedAt: typeof tx.completed_at === "string" ? tx.completed_at : null,
     lastLog: last?.message ?? null,

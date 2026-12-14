@@ -14,7 +14,7 @@ export const CANONICAL_STAGES = [
 
 export type CanonicalStage = (typeof CANONICAL_STAGES)[number];
 
-export type OrderStatus = CanonicalStage | "payment_failed";
+export type OrderStatus = CanonicalStage | "payment_failed" | "review";
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   submitted: "Order submitted",
@@ -29,9 +29,10 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   ready_for_collection: "Ready for collection",
   collected: "Collected",
   payment_failed: "Payment failed",
+  review: "Under staff review",
 };
 
-export const ORDER_STATUSES: OrderStatus[] = [...CANONICAL_STAGES, "payment_failed"];
+export const ORDER_STATUSES: OrderStatus[] = [...CANONICAL_STAGES, "payment_failed", "review"];
 
 /** Deposit paid and every later canonical stage. Excludes submitted and payment_failed. */
 export const POST_DEPOSIT_STAGES: CanonicalStage[] = CANONICAL_STAGES.filter((stage) => stage !== "submitted");
@@ -45,7 +46,7 @@ export function isCanonicalStage(value: string): value is CanonicalStage {
 }
 
 export function stageIndex(status: OrderStatus): number {
-  if (status === "payment_failed") return -1;
+  if (status === "payment_failed" || status === "review") return -1;
   return CANONICAL_STAGES.indexOf(status);
 }
 
@@ -98,11 +99,14 @@ export type OrderPayment = {
   id: string;
   method: string;
   mobile: string | null;
+  amount?: number;
   status: string;
   feeMwk: number | null;
   note: string | null;
   ids?: { ref?: string | null; trace?: string | null; receipt?: string | null } | null;
   bankDetails?: {
+    ours?: { bank?: string | null; name?: string | null; number?: string | null };
+    payer?: { bank?: string | null; name?: string | null; number?: string | null };
     bank?: string;
     name?: string;
     number?: string;

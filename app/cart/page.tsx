@@ -335,7 +335,7 @@ export default function CartPage() {
               <span className="font-display">{formatMWK(orderTotal)}</span>
             </div>
             <div className="flex justify-between gap-4 text-ivory/70">
-              <span>Deposit (20%):</span>
+              <span>Deposit (25%):</span>
               <span className="font-mono text-gold-300">{formatMWK(depositMwk)}</span>
             </div>
           </div>

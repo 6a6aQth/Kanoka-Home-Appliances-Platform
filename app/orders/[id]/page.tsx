@@ -152,20 +152,68 @@ export default function OrderDetailPage() {
         <h1 className="font-display text-3xl text-indigo-950">{order.orderNumber}</h1>
         <OrderStatusBadge status={order.status} proofStatus={order.latestProofStatus} />
       </div>
-      {(order.status === "submitted" || order.status === "payment_failed") && (
+      {order.status === "review" && (
+        <section className="mt-8 rounded-2xl border border-gold-400/40 bg-gold-400/10 p-6">
+          <p className="eyebrow text-gold-600">Under review</p>
+          <p className="mt-2 text-sm text-indigo-950/80">
+            Your deposit payment for <span className="font-mono font-medium">{order.orderNumber}</span> was received after the payment window closed and is currently under manual staff review.
+          </p>
+        </section>
+      )}
+      {order.status === "payment_failed" && (
+        <section className="mt-8 rounded-2xl border border-rust/30 bg-rust/5 p-6">
+          <p className="eyebrow text-rust">Payment failed</p>
+          <p className="mt-2 text-sm text-indigo-950/80">
+            The deposit for <span className="font-mono font-medium">{order.orderNumber}</span> was not completed. Failed payments are final for this order — you can restore these items to your cart and place a new order.
+          </p>
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await fetch(`/api/orders/${order.orderNumber}/retry`, { method: "POST" });
+              if (res.ok) router.push("/cart");
+            }}
+            className="mt-4 rounded-full bg-indigo-950 px-5 py-2.5 text-xs font-medium text-ivory hover:bg-indigo-900"
+          >
+            Try again (restore cart)
+          </button>
+        </section>
+      )}
+      {order.status === "submitted" && (
         <section className="mt-8 rounded-2xl border border-indigo-950/10 bg-white p-6">
           <p className="eyebrow text-indigo-950/40">Deposit</p>
-          <MobileMoneyForm
-            payLabel="Pay deposit"
-            reassurance={`20% Deposit ${formatMWK(order.depositMwk)}`}
-            fieldId="order-deposit-mobile"
-            resumeChargeId={order.pendingChargeId}
-            orderNumber={order.orderNumber}
-            exactAmountMwk={order.depositMwk}
-            startCharge={(input) => startOrderCharge(order.orderNumber, input)}
-            onSuccess={() => router.push(`/orders/${order.orderNumber}/confirmation`)}
-            onCancel={() => router.push("/orders")}
-          />
+          {order.payments.length > 0 && !order.pendingChargeId ? (
+            <div className="mt-3">
+              <p className="text-sm text-indigo-950/70">
+                The payment window for <span className="font-mono font-medium">{order.orderNumber}</span> has ended. Restore your items to the cart to start a fresh order.
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch(`/api/orders/${order.orderNumber}/retry`, { method: "POST" });
+                  if (res.ok) router.push("/cart");
+                }}
+                className="mt-4 rounded-full bg-indigo-950 px-5 py-2.5 text-xs font-medium text-ivory hover:bg-indigo-900"
+              >
+                Try again (restore cart)
+              </button>
+            </div>
+          ) : (
+            <MobileMoneyForm
+              payLabel="Pay deposit"
+              reassurance={`25% Deposit ${formatMWK(order.depositMwk)}`}
+              fieldId="order-deposit-mobile"
+              resumeChargeId={order.pendingChargeId}
+              orderNumber={order.orderNumber}
+              exactAmountMwk={order.depositMwk}
+              startCharge={(input) => startOrderCharge(order.orderNumber, input)}
+              onSuccess={() => router.push(`/orders/${order.orderNumber}/confirmation`)}
+              onCancel={() => router.push("/orders")}
+              onRetryNewOrder={async () => {
+                const res = await fetch(`/api/orders/${order.orderNumber}/retry`, { method: "POST" });
+                if (res.ok) router.push("/cart");
+              }}
+            />
+          )}
         </section>
       )}
       {(order.customer?.name || user.name) && (

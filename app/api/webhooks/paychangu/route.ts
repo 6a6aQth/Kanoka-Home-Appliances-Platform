@@ -21,6 +21,22 @@ function extractChargeId(body: unknown): string | null {
   return null;
 }
 
+function runWebhookSettle(chargeId: string) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const nextServer = require("next/server");
+    if (typeof nextServer.after === "function") {
+      nextServer.after(() => settle(chargeId));
+      return;
+    }
+    if (typeof nextServer.unstable_after === "function") {
+      nextServer.unstable_after(() => settle(chargeId));
+      return;
+    }
+  } catch {}
+  void settle(chargeId).catch((err) => console.error("webhook settle error", chargeId, err));
+}
+
 export async function POST(request: Request) {
   const limited = rateLimit(`paychangu-webhook:${clientKey(request)}`, {
     limit: 60,
@@ -53,14 +69,10 @@ export async function POST(request: Request) {
 
   const chargeId = extractChargeId(parsed);
   if (!chargeId) {
-    return NextResponse.json({ message: "Ignored: no charge_id" }, { status: 200 });
+    return NextResponse.json({ ok: true, message: "Ignored: no charge_id" }, { status: 200 });
   }
 
-  try {
-    await settle(chargeId);
-    return NextResponse.json({ message: "Processed", chargeId }, { status: 200 });
-  } catch (err) {
-    console.error("webhook settle error", chargeId, err);
-    return NextResponse.json({ error: "Settle failed" }, { status: 500 });
-  }
+  // Nudge-only: answer 200 quickly, then re-verify and settle via after().
+  runWebhookSettle(chargeId);
+  return NextResponse.json({ ok: true, chargeId }, { status: 200 });
 }

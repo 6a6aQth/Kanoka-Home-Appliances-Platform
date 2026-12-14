@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { LayoutGrid, Boxes, ClipboardList, ShieldCheck, Loader2, Package, Tags, MapPin, Users } from "lucide-react";
+import { LayoutGrid, Boxes, ClipboardList, ShieldCheck, Loader2, Package, Tags, MapPin, Users, CreditCard } from "lucide-react";
 
 const groups = [
   {
@@ -24,6 +24,7 @@ const groups = [
     links: [
       { href: "/dashboard/depots", label: "Depots", icon: MapPin },
       { href: "/dashboard/orders", label: "Orders", icon: ClipboardList },
+      { href: "/dashboard/payments", label: "Payments", icon: CreditCard },
       { href: "/dashboard/warranty", label: "Warranty", icon: ShieldCheck },
       { href: "/dashboard/customers", label: "Customers", icon: Users },
     ],

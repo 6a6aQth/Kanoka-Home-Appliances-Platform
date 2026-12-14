@@ -45,7 +45,7 @@ const sections: LegalSection[] = [
     id: "payment",
     title: "Payment",
     paragraphs: [
-      "Checkout charges a deposit of 20% of the merchandise total by mobile money on this Site (Paychangu Direct Charge). You enter a mobile number here; 08 is TNM and 09 is Airtel. The remaining balance is not charged the same way. Once the order is awaiting that balance, you upload a proof of payment and Kanoka approves or declines it. Kanoka does not collect card numbers. The PIN for the deposit is entered only on the prompt on your phone.",
+      "Checkout charges a 25% upfront deposit of the order total via Paychangu Direct Charge on this Site (Airtel Money, TNM Mpamba, or one-off bank transfer). Failed payments are final and mark the order failed; late successful payments are placed under manual staff review. The remaining 75% balance is handled outside Paychangu: once your order reaches Awaiting Balance, you make an independent bank transfer and upload Proof of Payment (POP) for staff verification before collection. Kanoka does not collect card numbers, and mobile-money PINs are entered only on the prompt on your phone.",
       "You authorise the deposit shown at checkout. A failed or cancelled deposit does not reserve stock; you can send a new prompt from the order. A declined proof of payment leaves the order awaiting the balance, and you can upload another image. Collection is from your delivery station; when the order is ready we show a pickup photo on the order.",
     ],
   },

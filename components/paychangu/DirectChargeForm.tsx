@@ -5,7 +5,7 @@ import { CheckCircle2, Copy, Check, Smartphone, Building2 } from "lucide-react";
 import { parseMalawiMobileMoney } from "@/lib/mobile-money-number";
 import BrandLoader from "@/components/ui/BrandLoader";
 
-type ChargeState = "form" | "pending" | "success";
+type ChargeState = "form" | "pending" | "success" | "review";
 type Channel = "mobile" | "bank";
 
 export type StartChargeInput = {
@@ -28,6 +28,7 @@ export function DirectChargeForm({
   startCharge,
   onSuccess,
   onCancel,
+  onRetryNewOrder,
   resumeChargeId,
   disabled = false,
   disabledReason,
@@ -42,6 +43,7 @@ export function DirectChargeForm({
   startCharge: (input: StartChargeInput) => Promise<StartChargeResult>;
   onSuccess?: () => void;
   onCancel?: () => void;
+  onRetryNewOrder?: () => void;
   resumeChargeId?: string | null;
   disabled?: boolean;
   disabledReason?: string;
@@ -61,6 +63,12 @@ export function DirectChargeForm({
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [manualChecking, setManualChecking] = useState(false);
   const [manualNote, setManualNote] = useState<string | null>(null);
+  const [activeOrderNumber, setActiveOrderNumber] = useState<string | undefined>(orderNumber);
+  const [terminalLocked, setTerminalLocked] = useState(false);
+
+  useEffect(() => {
+    if (orderNumber) setActiveOrderNumber(orderNumber);
+  }, [orderNumber]);
 
   const onSuccessRef = useRef(onSuccess);
   const startChargeRef = useRef(startCharge);
@@ -106,6 +114,9 @@ export function DirectChargeForm({
       });
       if (!started.chargeId) throw new Error("Could not start payment.");
       setChargeId(started.chargeId);
+      if ((started as { orderNumber?: string }).orderNumber) {
+        setActiveOrderNumber((started as { orderNumber?: string }).orderNumber);
+      }
       if (started.account) setBankAccount(started.account);
       if (started.expiresAt) setExpiresAt(started.expiresAt);
     } catch (err) {
@@ -145,26 +156,35 @@ export function DirectChargeForm({
 
         if (data.status === "success") {
           stopped = true;
-          setState("success");
-          onSuccessRef.current?.();
+          if ((data as { orderStatus?: string }).orderStatus === "review") {
+            setState("review");
+          } else {
+            setState("success");
+            onSuccessRef.current?.();
+          }
         } else if (data.status === "failed") {
           stopped = true;
+          setTerminalLocked(true);
           setError(
             channel === "bank"
-              ? "The transfer wasn't completed. Please try again."
-              : "The payment wasn't completed. Check your PIN and balance, then try again."
+              ? "The transfer wasn't completed. Please place a new order to try again."
+              : "The payment wasn't completed. Check your PIN and balance, then place a new order to try again."
           );
           setState("form");
           setChargeId(null);
         } else if (data.status === "expired") {
           stopped = true;
-          setError("This payment session has ended. Please start again.");
+          setTerminalLocked(true);
+          setError(
+            channel === "bank"
+              ? "This payment window has ended. If you sent a different amount, it will be refunded automatically. Place a new order to try again."
+              : "This payment window has ended. Please place a new order to try again."
+          );
           setState("form");
           setChargeId(null);
         } else if (data.status === "review") {
           stopped = true;
-          setError("We received a payment that doesn't match the amount due. Please contact Kanoka.");
-          setState("form");
+          setState("review");
           setChargeId(null);
         }
       } catch {
@@ -236,6 +256,7 @@ export function DirectChargeForm({
     setChargeId(null);
     setBankAccount(null);
     setExpiresAt(null);
+    setTerminalLocked(true);
     setError("Payment cancelled.");
     onCancel?.();
   };
@@ -248,13 +269,28 @@ export function DirectChargeForm({
 
   return (
     <div className="mt-6">
-      {reassurance && state !== "success" && (
+      {reassurance && state !== "success" && state !== "review" && (
         <p className={`font-display text-lg ${navy ? "text-gold-300" : "text-indigo-950"}`}>{reassurance}</p>
+      )}
+      {activeOrderNumber && (
+        <p className={`mt-1 font-mono text-xs ${navy ? "text-ivory/60" : "text-indigo-950/50"}`}>
+          Reference: {activeOrderNumber}
+        </p>
+      )}
+
+      {/* REVIEW STATE (late success or amount mismatch) */}
+      {state === "review" && (
+        <div className="mt-3 rounded-2xl bg-gold-400/15 p-4 text-center">
+          <p className="font-display text-base text-indigo-950">Payment received — under review</p>
+          <p className="mt-1 text-xs text-indigo-950/70">
+            Our team is reviewing your deposit and will update your order shortly.
+          </p>
+        </div>
       )}
 
       {/* SUCCESS STATE */}
       {state === "success" && (
-        <div className="rounded-2xl bg-ivory/70 p-4 text-center">
+        <div className="mt-3 rounded-2xl bg-ivory/70 p-4 text-center">
           <CheckCircle2 className="mx-auto h-6 w-6 text-moss" />
           <p className="mt-3 font-display text-lg text-indigo-950">Payment received</p>
         </div>
@@ -435,16 +471,28 @@ export function DirectChargeForm({
           {error && <p className="mt-3 text-sm text-rust">{error}</p>}
           {disabled && disabledReason && <p className="mt-3 text-center text-xs text-rust">{disabledReason}</p>}
 
-          <button
-            type="button"
-            className={`mt-4 w-full rounded-full py-3.5 text-sm font-medium tracking-wide disabled:opacity-50 ${
-              navy ? "bg-gold-400 text-indigo-950 hover:bg-gold-300" : "bg-indigo-950 text-ivory hover:bg-indigo-900"
-            }`}
-            disabled={disabled || (channel === "mobile" && !parsed)}
-            onClick={() => void handleStart()}
-          >
-            {payLabel}
-          </button>
+          {terminalLocked && onRetryNewOrder ? (
+            <button
+              type="button"
+              className={`mt-4 w-full rounded-full py-3.5 text-sm font-medium tracking-wide ${
+                navy ? "bg-gold-400 text-indigo-950 hover:bg-gold-300" : "bg-indigo-950 text-ivory hover:bg-indigo-900"
+              }`}
+              onClick={onRetryNewOrder}
+            >
+              Try again (new order)
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`mt-4 w-full rounded-full py-3.5 text-sm font-medium tracking-wide disabled:opacity-50 ${
+                navy ? "bg-gold-400 text-indigo-950 hover:bg-gold-300" : "bg-indigo-950 text-ivory hover:bg-indigo-900"
+              }`}
+              disabled={disabled || terminalLocked || (channel === "mobile" && !parsed)}
+              onClick={() => void handleStart()}
+            >
+              {payLabel}
+            </button>
+          )}
         </div>
       )}
 

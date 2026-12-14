@@ -106,7 +106,7 @@ export function buildAssistantReply(input: string, knowledge: AssistantKnowledge
 
   if (q.includes("deposit") || q.includes("pay") || q.includes("balance") || q.includes("airtel") || q.includes("mpamba") || q.includes("bank")) {
     return {
-      text: "Checkout takes a 20% deposit via Paychangu Direct Charge (Airtel Money, TNM Mpamba, or bank transfer) on our screen. Once your order reaches Awaiting Balance, you upload your proof of payment on the order page for admin approval before collection.",
+      text: "Checkout takes a 25% deposit via Paychangu Direct Charge (Airtel Money, TNM Mpamba, or bank transfer) on our screen. Once your order reaches Awaiting Balance, you make a bank transfer for the remaining 75% and upload your proof of payment on the order page for staff approval before collection.",
     };
   }
 

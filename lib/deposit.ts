@@ -1,6 +1,6 @@
 /** Half-up to whole kwacha for positive totals. `balance + deposit` always equals `total`. */
 export function splitDeposit(totalMwk: number): { depositMwk: number; balanceMwk: number } {
-  const depositMwk = Math.round(totalMwk * 0.2);
+  const depositMwk = Math.round(totalMwk * 0.25);
   return { depositMwk, balanceMwk: totalMwk - depositMwk };
 }
 

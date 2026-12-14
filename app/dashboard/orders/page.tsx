@@ -34,7 +34,7 @@ export default function DashboardOrdersPage() {
   const [needsPhoto, setNeedsPhoto] = useState(false);
   const [needsArrivalWindow, setNeedsArrivalWindow] = useState(false);
   const [query, setQuery] = useState("");
-  const [listFilter, setListFilter] = useState<"open" | "all" | "closed">("open");
+  const [listFilter, setListFilter] = useState<"open" | "review" | "failed" | "all" | "closed">("open");
   const [pendingDelete, setPendingDelete] = useState<OrderSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -238,12 +238,16 @@ export default function DashboardOrdersPage() {
   };
 
   const openCount = orders.filter((order) => order.status !== "collected").length;
+  const reviewCount = orders.filter((order) => order.status === "review").length;
+  const failedCount = orders.filter((order) => order.status === "payment_failed").length;
 
   const visibleOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
     return orders.filter((order) => {
       if (listFilter === "open" && order.status === "collected") return false;
       if (listFilter === "closed" && order.status !== "collected") return false;
+      if (listFilter === "review" && order.status !== "review") return false;
+      if (listFilter === "failed" && order.status !== "payment_failed") return false;
       if (!q) return true;
       const hay = [
         order.orderNumber,
@@ -272,9 +276,11 @@ export default function DashboardOrdersPage() {
             id="order-list-filter"
             ariaLabel="Order list"
             value={listFilter}
-            onChange={(value) => setListFilter(value as "open" | "all" | "closed")}
+            onChange={(value) => setListFilter(value as "open" | "review" | "failed" | "all" | "closed")}
             options={[
               { value: "open", label: "Open orders" },
+              { value: "review", label: `Under review (${reviewCount})` },
+              { value: "failed", label: `Payment failed (${failedCount})` },
               { value: "all", label: "All orders" },
               { value: "closed", label: "Closed orders" },
             ]}
@@ -309,9 +315,33 @@ export default function DashboardOrdersPage() {
         </p>
       )}
       {!loading && (
-        <p className="mt-1 text-sm text-indigo-950/50">
-          {openCount} open · {orders.length} {orders.length === 1 ? "order" : "orders"}
-        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-indigo-950/50">
+            {openCount} open · {orders.length} {orders.length === 1 ? "order" : "orders"}
+          </span>
+          {reviewCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setListFilter(listFilter === "review" ? "open" : "review")}
+              className={`rounded-full px-2.5 py-0.5 font-medium transition ${
+                listFilter === "review" ? "bg-gold-400 text-indigo-950" : "bg-gold-400/20 text-indigo-950 hover:bg-gold-400/35"
+              }`}
+            >
+              Under review: {reviewCount}
+            </button>
+          )}
+          {failedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setListFilter(listFilter === "failed" ? "open" : "failed")}
+              className={`rounded-full px-2.5 py-0.5 font-medium transition ${
+                listFilter === "failed" ? "bg-rust text-white" : "bg-rust/10 text-rust hover:bg-rust/20"
+              }`}
+            >
+              Payment failed: {failedCount}
+            </button>
+          )}
+        </div>
       )}
       {error && !stageTarget && <p className="mt-4 text-sm text-rust">{error}</p>}
 
@@ -601,6 +631,50 @@ function TimestampsDialog({ order, onClose, onChanged }: { order: OrderSummary; 
           <DialogClose onClick={onClose} />
         </div>
         <OrderDetailsBlock order={order} />
+        {order.status === "review" && (
+          <div className="mt-4 rounded-2xl border border-gold-400/40 bg-gold-400/10 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-950">Manual Review Required</p>
+            <p className="mt-1 text-xs text-indigo-950/70">
+              Confirm this deposit to move the order to Deposit Paid (decrements stock), or close it as Payment Failed after issuing a manual refund.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch(`/api/admin/orders/${order.id}/resolve-review`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "confirm" }),
+                  });
+                  if (res.ok) {
+                    onClose();
+                    window.location.reload();
+                  }
+                }}
+                className="rounded-full bg-indigo-950 px-4 py-1.5 text-xs font-medium text-ivory hover:bg-indigo-900"
+              >
+                Confirm deposit
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch(`/api/admin/orders/${order.id}/resolve-review`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "close" }),
+                  });
+                  if (res.ok) {
+                    onClose();
+                    window.location.reload();
+                  }
+                }}
+                className="rounded-full border border-rust/40 px-4 py-1.5 text-xs font-medium text-rust hover:bg-rust/10"
+              >
+                Close as failed
+              </button>
+            </div>
+          </div>
+        )}
         {detail && detail.payments && detail.payments.length > 0 && (
           <div className="mt-6 rounded-2xl border border-indigo-950/10 bg-stone-150/50 p-4">
             <h4 className="font-display text-lg text-indigo-950">Deposit Payment</h4>
@@ -652,22 +726,22 @@ function TimestampsDialog({ order, onClose, onChanged }: { order: OrderSummary; 
                         <dd className="font-mono truncate" title={p.ids.receipt}>{p.ids.receipt}</dd>
                       </div>
                     )}
-                    {p.bankDetails?.payer_account_name && (
+                    {(p.bankDetails?.payer?.name ?? p.bankDetails?.payer_account_name) && (
                       <div className="flex justify-between">
                         <dt className="text-indigo-950/50">Payer Name</dt>
-                        <dd className="font-medium truncate">{p.bankDetails.payer_account_name}</dd>
+                        <dd className="font-medium truncate">{p.bankDetails?.payer?.name ?? p.bankDetails?.payer_account_name}</dd>
                       </div>
                     )}
-                    {p.bankDetails?.payer_account_number && (
+                    {(p.bankDetails?.payer?.number ?? p.bankDetails?.payer_account_number) && (
                       <div className="flex justify-between">
                         <dt className="text-indigo-950/50">Payer Account</dt>
-                        <dd className="font-mono">{p.bankDetails.payer_account_number}</dd>
+                        <dd className="font-mono">{p.bankDetails?.payer?.number ?? p.bankDetails?.payer_account_number}</dd>
                       </div>
                     )}
-                    {p.bankDetails?.payer_bank && (
+                    {(p.bankDetails?.payer?.bank ?? p.bankDetails?.payer_bank) && (
                       <div className="flex justify-between">
                         <dt className="text-indigo-950/50">Payer Bank</dt>
-                        <dd className="truncate">{p.bankDetails.payer_bank}</dd>
+                        <dd className="truncate">{p.bankDetails?.payer?.bank ?? p.bankDetails?.payer_bank}</dd>
                       </div>
                     )}
                   </dl>
@@ -1027,6 +1101,50 @@ function ReviewProofDialog({
           <DialogClose onClick={() => !saving && onClose()} />
         </div>
         <OrderDetailsBlock order={order} />
+        {order.status === "review" && (
+          <div className="mt-4 rounded-2xl border border-gold-400/40 bg-gold-400/10 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-950">Manual Review Required</p>
+            <p className="mt-1 text-xs text-indigo-950/70">
+              Confirm this deposit to move the order to Deposit Paid (decrements stock), or close it as Payment Failed after issuing a manual refund.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch(`/api/admin/orders/${order.id}/resolve-review`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "confirm" }),
+                  });
+                  if (res.ok) {
+                    onClose();
+                    window.location.reload();
+                  }
+                }}
+                className="rounded-full bg-indigo-950 px-4 py-1.5 text-xs font-medium text-ivory hover:bg-indigo-900"
+              >
+                Confirm deposit
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch(`/api/admin/orders/${order.id}/resolve-review`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "close" }),
+                  });
+                  if (res.ok) {
+                    onClose();
+                    window.location.reload();
+                  }
+                }}
+                className="rounded-full border border-rust/40 px-4 py-1.5 text-xs font-medium text-rust hover:bg-rust/10"
+              >
+                Close as failed
+              </button>
+            </div>
+          </div>
+        )}
         {detail && detail.payments && detail.payments.length > 0 && (
           <div className="mt-6 rounded-2xl border border-indigo-950/10 bg-stone-150/50 p-4">
             <h4 className="font-display text-lg text-indigo-950">Deposit Payment</h4>
@@ -1078,22 +1196,22 @@ function ReviewProofDialog({
                         <dd className="font-mono truncate" title={p.ids.receipt}>{p.ids.receipt}</dd>
                       </div>
                     )}
-                    {p.bankDetails?.payer_account_name && (
+                    {(p.bankDetails?.payer?.name ?? p.bankDetails?.payer_account_name) && (
                       <div className="flex justify-between">
                         <dt className="text-indigo-950/50">Payer Name</dt>
-                        <dd className="font-medium truncate">{p.bankDetails.payer_account_name}</dd>
+                        <dd className="font-medium truncate">{p.bankDetails?.payer?.name ?? p.bankDetails?.payer_account_name}</dd>
                       </div>
                     )}
-                    {p.bankDetails?.payer_account_number && (
+                    {(p.bankDetails?.payer?.number ?? p.bankDetails?.payer_account_number) && (
                       <div className="flex justify-between">
                         <dt className="text-indigo-950/50">Payer Account</dt>
-                        <dd className="font-mono">{p.bankDetails.payer_account_number}</dd>
+                        <dd className="font-mono">{p.bankDetails?.payer?.number ?? p.bankDetails?.payer_account_number}</dd>
                       </div>
                     )}
-                    {p.bankDetails?.payer_bank && (
+                    {(p.bankDetails?.payer?.bank ?? p.bankDetails?.payer_bank) && (
                       <div className="flex justify-between">
                         <dt className="text-indigo-950/50">Payer Bank</dt>
-                        <dd className="truncate">{p.bankDetails.payer_bank}</dd>
+                        <dd className="truncate">{p.bankDetails?.payer?.bank ?? p.bankDetails?.payer_bank}</dd>
                       </div>
                     )}
                   </dl>

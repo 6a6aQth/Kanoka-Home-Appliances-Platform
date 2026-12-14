@@ -13,6 +13,7 @@ export function MobileMoneyForm(props: {
   startCharge: (input: any) => Promise<any>;
   onSuccess?: () => void;
   onCancel?: () => void;
+  onRetryNewOrder?: () => void;
   resumeChargeId?: string | null;
   disabled?: boolean;
   disabledReason?: string;

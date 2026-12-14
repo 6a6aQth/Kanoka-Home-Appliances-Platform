@@ -5,6 +5,7 @@ This file combines the planned development roadmap and the reactive work log (fi
 
 ## Recent Activity Index
 
+- 14 December 2026 — 28.0 Direct Charge X (25% deposit, 1:1 payment, Level 2 scheduling, late-payment review). Tests deferred. Migration pending apply. See capsule log.
 - 13 December 2026 — F2.0 Bundle image upload and attachment on Vercel Blob. Tests deferred. See capsule log.
 - 13 December 2026 — F1.0 Admin overview dashboard live data and canonical stages. Tests deferred. See capsule log.
 - 13 December 2026 — 27.0 Remove showroom Max Price filter (against SDD v1.6 addendum). Not started.
@@ -285,7 +286,7 @@ The dashboard sidebar uses the woven mark.
 
 - [x] 24.1 Replace that glyph with `public/Icon Logo.png` in the admin sidebar. Leave the storefront logo as it is.
 
-### 25.0 Recorded Direct Charge — mobile money, bank transfer, and `KA` order numbers (generated against SDD v1.6)
+### 25.0 Recorded Direct Charge — mobile money, bank transfer, and `KA` order numbers (generated against SDD v1.6) [SUPERSEDED BY 28.0]
 
 14.0 records a mobile-money deposit as a UUID in `paychangu_ref`, treats Paychangu `success` as `completed`, and relies on a Vercel cron. v1.6 replaces that payment record with `Docs/Direct Charge IV.md`, adds bank transfer on the same deposit screen, stores the reported fee and the payer’s bank account on a paid transfer, drops the cron, and changes `order_number` from `KAH#####` to `KA#####`. Deposit math, import stages, stock-on-success, balance proof, warranty, and reviews stay as 21.0 left them. The payable is still `orders`. Guide statuses `confirmed`, `refund`, and `refunded` are not order stages.
 
@@ -310,6 +311,16 @@ Admin currently scrolls an unfiltered list of all products in Step 3 of `BundleE
 The showroom (`components/product/ProductsBrowser.tsx`) currently renders a `Max Price` range slider (`maxPrice`) that filters out products above the slider value.
 
 - [ ] 27.1 Remove the `Max Price` slider, `maxPrice` state, and price-cap filtering from `components/product/ProductsBrowser.tsx` (and any mobile filter drawer / reset state referencing it), keeping catalogue type, category, brand, stock status, and sort intact.
+
+### 28.0 Direct Charge X — 25% deposit, 1:1 payment, Level 2 scheduling, and late-payment review (generated against SDD v1.7)
+
+Supersedes `25.0` where payment behaviour, deposit percentage, scheduling, and order-payment cardinality change to match `Docs/Direct Charge X.md` and SDD v1.7. `KA#####` order numbers, import stages, stock-on-success, warranty, reviews, and the manual 75% POP workflow stay.
+
+- [x] 28.1 Add `lib/payments-config.ts` matching `Docs/Direct Charge X.md` (`methods`: Airtel Money, TNM Mpamba, bank transfer; `amount.mode: "custom"`; `contact`: name and email required; `windowMinutes: { mobile: 5, bank: 10 }`; `trackHours: 48`; `lateSuccess: "review"`; `failedPayments: "final"`; `webhooks: "nudge_with_polling"`; `alerts: { console: false, notify: false }`) and update `lib/deposit.ts` (`splitDeposit`) to compute a **25% deposit** (`round(total × 0.25)`) and **75% balance** (`total - deposit`).
+- [x] 28.2 Drizzle schema & migration: enforce `UNIQUE (order_id)` on `payment` (1:1 order-to-payment; resuming the same payable is excluded initially), add `payment.amount` integer snapshot (`deposit_mwk` at charge start), update `bank_details` shape to `{ ours, payer }`, and add `review` to `order_status` enum so late successful payments and amount mismatches move the order to `review`.
+- [x] 28.3 Update `lib/paychangu-direct.ts` and `lib/payments.ts` (`startPayment`, `settle`, `reconcile`): retrieve customer name and email from the logged-in `users` row (required); block starting a second payment on an order that already has a `payment` row (new attempt starts a new order); send late verified successes (completed after window + 30s grace or on closed/expired/failed orders) to `ORDER.status = review` while recording `PAYMENT.status = success`; treat Paychangu `failed` as final (`PAYMENT.status = failed`, `ORDER.status = payment_failed`, no reopen); enforce `pageCheckGapMs()` (15s with `nudge_with_polling`, 5s without); disable alerts (`alerts` disabled).
+- [x] 28.4 Implement Level 2 scheduling and nudge webhooks: add `GET /api/cron/reconcile` (protected by `CRON_SECRET`, triggered once daily by `cron-job.org` — keep `vercel.json` without Vercel Crons) alongside existing `after(() => reconcile(3))` traffic sweeps and admin `POST /api/admin/payments/sweep`; update `POST /api/webhooks/paychangu` to verify `Signature`, answer `200` quickly, and run `after(() => settle(chargeId))` (keeping `OPTIONS.webhooks` as `"none"` until Paychangu webhook registration is wired, then `"nudge_with_polling"`); add `CRON_SECRET` to `.env.example`.
+- [x] 28.5 Update storefront, admin, and legal copy: show 25% deposit / 75% balance across cart, checkout, order detail, `/privacy`, and `/terms`; display the payable reference (`order_number`) on every payment screen (waiting, confirmed, failed, expired, cancelled, generic start error); add a "Try again" action on failed/expired deposits that re-populates the customer's cart from the order's items for a fresh order; add a quick filter/badge and manual resolution controls for `review` and `payment_failed` orders on `/dashboard/orders`; add the Staff Payments dashboard (`/dashboard/payments`, plus `/api/admin/payments` lookup/day-list/on-demand Paychangu check) to look up payments, see a day's transactions, and check Paychangu on demand. Exclude auto-cleaning of old records initially.
 
 ---
 

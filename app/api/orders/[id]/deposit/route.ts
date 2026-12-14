@@ -3,7 +3,6 @@ import { getOptionalCustomer } from "@/lib/auth/customer";
 import { rateLimit } from "@/lib/rate-limit";
 import { getOrderRowByKey } from "@/lib/orders";
 import { startPayment, reconcile } from "@/lib/payments";
-import { splitPersonName } from "@/lib/person-name";
 
 export const dynamic = "force-dynamic";
 
@@ -53,16 +52,12 @@ export async function POST(request: Request, { params }: RouteCtx) {
 
   const channel = body.channel === "bank" ? "bank" : "mobile";
   const mobile = typeof body.mobile === "string" ? body.mobile : undefined;
-  const nameParts = splitPersonName(customer.name, customer.email);
 
   const result = await startPayment({
     orderId: order.id,
     userId: customer.id,
     channel,
     mobile,
-    email: customer.email,
-    firstName: nameParts.first_name,
-    lastName: nameParts.last_name,
   });
 
   if (!result.ok) {
@@ -74,6 +69,7 @@ export async function POST(request: Request, { params }: RouteCtx) {
   return NextResponse.json({
     ok: true,
     chargeId: result.chargeId,
+    orderNumber: result.orderNumber,
     method: result.method,
     expiresAt: result.expiresAt,
     account: result.account,

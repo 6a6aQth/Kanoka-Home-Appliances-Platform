@@ -13,6 +13,7 @@ const statusStyles: Record<OrderStatus, string> = {
   ready_for_collection: "bg-moss/10 text-moss",
   collected: "bg-indigo-950/10 text-indigo-950",
   payment_failed: "bg-rust/15 text-rust",
+  review: "bg-gold-50 text-gold-700",
 };
 
 export default function OrderStatusBadge({

@@ -56,7 +56,7 @@ const sections: LegalSection[] = [
     id: "payments",
     title: "Payments",
     paragraphs: [
-      "The 20% deposit is mobile money through Paychangu Direct Charge. On this Site you enter the mobile number that should receive the prompt. A number starting 08 is sent to TNM, and 09 to Airtel. Kanoka does not collect card numbers. The PIN is entered only on the prompt on your phone, and it never reaches this Site. Paychangu processes that payment under its own terms and privacy policy. We confirm the result with Paychangu so we can update your order. The mobile number is sent with the charge and is not kept as an account field. The remaining balance is not a second mobile-money charge. When the order is awaiting that balance, you upload a proof-of-payment image. We store that image and an optional review note, and show you whether it was approved or declined. The pickup photo is stored with the order so you can see it when collection is ready.",
+      "The 25% deposit is collected through Paychangu Direct Charge (Airtel Money, TNM Mpamba, or a one-off bank transfer) on this Site. Your name and email are taken from your signed-in account. For mobile money you enter the number that should receive the prompt (08 for TNM, 09 for Airtel). Kanoka does not collect card numbers, and your PIN is entered only on the prompt on your phone. For bank transfer, we show a one-off receiving account and, once paid, store the payer account details for reconciliation and refunds. The remaining 75% balance is handled outside Paychangu: you make an independent bank transfer and upload a proof-of-payment image on the order page for manual staff verification.",
     ],
   },
   {
