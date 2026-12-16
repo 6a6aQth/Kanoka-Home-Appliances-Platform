@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
 import { requireDatabaseUrl } from "@/lib/db/env";
-import { isPaymentStatus } from "@/lib/order-types";
+import { ADMIN_SELECTABLE_PAYMENT_STATUSES } from "@/lib/order-types";
 import { LOW_STOCK_THRESHOLD } from "@/lib/stock";
 import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
 
@@ -26,13 +26,13 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  if (typeof body.status !== "string" || !isPaymentStatus(body.status)) {
+  if (typeof body.status !== "string" || !(ADMIN_SELECTABLE_PAYMENT_STATUSES as string[]).includes(body.status)) {
     return NextResponse.json(
       { error: "status must be one of: pending, success, failed, expired, review" },
       { status: 400 }
     );
   }
-  const newStatus = body.status;
+  const newStatus = body.status as (typeof ADMIN_SELECTABLE_PAYMENT_STATUSES)[number];
   const note = typeof body.note === "string" ? body.note.trim() : "";
   if (note.length < 3) {
     return NextResponse.json(
@@ -63,9 +63,14 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
   const orderStatus = String(row.order_status);
   const preDepositStages = ["order_pending", "submitted", "payment_failed", "review"];
 
-  if (previousStatus === "success" && newStatus !== "success" && !preDepositStages.includes(orderStatus) && orderStatus !== "deposit_paid") {
+  if (
+    (previousStatus === "success" || previousStatus === "settled") &&
+    newStatus !== "success" &&
+    !preDepositStages.includes(orderStatus) &&
+    orderStatus !== "deposit_paid"
+  ) {
     return NextResponse.json(
-      { error: "Cannot revert a successful payment once the order has progressed past Deposit Paid." },
+      { error: "Cannot revert payment status once the order has progressed past Deposit Paid." },
       { status: 409 }
     );
   }
@@ -125,7 +130,7 @@ export async function PATCH(request: Request, { params }: RouteCtx) {
         WHERE i.order_id = ${row.order_id} AND p.id = i.product_id`;
       revalidateCatalogue();
     }
-  } else if (previousStatus === "success" && newStatus !== "success" && orderStatus === "deposit_paid") {
+  } else if ((previousStatus === "success" || previousStatus === "settled") && newStatus !== "success" && orderStatus === "deposit_paid") {
     await db`
       WITH ord AS (
         UPDATE orders

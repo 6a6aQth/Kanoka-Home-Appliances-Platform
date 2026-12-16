@@ -12,22 +12,35 @@ function stripOwner(detail: NonNullable<Awaited<ReturnType<typeof getOrderDetail
   return rest;
 }
 
-export async function GET(_request: Request, { params }: RouteCtx) {
+export async function GET(request: Request, { params }: RouteCtx) {
   if (!parseOrderKey(params.id)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const customer = await getOptionalCustomer();
-  if (customer) {
+  const adminView = new URL(request.url).searchParams.get("admin") === "1";
+  if (adminView) {
+    const admin = await requireAdmin();
+    if (!isAdminGuard(admin)) return admin;
     const detail = await getOrderDetail(params.id);
-    if (!detail || detail.userId !== customer.id) {
+    if (!detail) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
     return NextResponse.json(stripOwner(detail));
   }
 
+  const customer = await getOptionalCustomer();
+  if (customer) {
+    const detail = await getOrderDetail(params.id);
+    if (detail && detail.userId === customer.id) {
+      return NextResponse.json(stripOwner(detail));
+    }
+  }
+
   const admin = await requireAdmin();
-  if (!isAdminGuard(admin)) return admin;
+  if (!isAdminGuard(admin)) {
+    if (customer) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return admin;
+  }
 
   const detail = await getOrderDetail(params.id);
   if (!detail) {

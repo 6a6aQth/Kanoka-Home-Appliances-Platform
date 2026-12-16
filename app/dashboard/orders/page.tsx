@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatK, formatMWK } from "@/lib/format";
 import {
+  ADMIN_SELECTABLE_PAYMENT_STATUSES,
+  isPaymentClearedForStages,
   ORDER_STATUS_LABEL,
   PAYMENT_STATUSES,
   PAYMENT_STATUS_LABEL,
@@ -18,7 +20,6 @@ import {
 } from "@/lib/order-types";
 import OrderFileCard from "@/components/order/OrderFileCard";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
-import PaymentStatusBadge from "@/components/order/PaymentStatusBadge";
 import OrderTimeline from "@/components/order/OrderTimeline";
 import { FileUpload } from "@/components/ui/file-upload";
 import BrandLoader, { TableLoadingRow } from "@/components/ui/BrandLoader";
@@ -39,6 +40,7 @@ export default function DashboardOrdersPage() {
   const [needsPhoto, setNeedsPhoto] = useState(false);
   const [needsArrivalWindow, setNeedsArrivalWindow] = useState(false);
   const [query, setQuery] = useState("");
+  const [filterBy, setFilterBy] = useState<"scope" | "payment" | "stage">("scope");
   const [listFilter, setListFilter] = useState<"open" | "all" | "closed">("open");
   const [paymentFilter, setPaymentFilter] = useState<"all" | "unpaid" | PaymentStatus>("all");
   const [stageFilter, setStageFilter] = useState<"all" | OrderStatus>("all");
@@ -247,31 +249,46 @@ export default function DashboardOrdersPage() {
           <p className="eyebrow text-gold-600">Fulfilment</p>
           <h1 className="mt-3 font-display text-3xl text-indigo-950">Orders</h1>
         </div>
-        <div className="flex w-full flex-col gap-2.5 lg:w-auto lg:flex-row lg:items-center">
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <div className="flex w-full flex-col gap-2.5 sm:flex-row sm:items-center lg:w-auto">
+          <div className="flex flex-wrap items-center gap-2">
             <PillSelect
-              id="order-list-filter"
-              ariaLabel="Order scope"
-              value={listFilter}
-              onChange={(value) => setListFilter(value as "open" | "all" | "closed")}
+              id="filter-by-dimension"
+              ariaLabel="Filter by"
+              value={filterBy}
+              onChange={(value) => setFilterBy(value as "scope" | "payment" | "stage")}
               options={[
-                { value: "open", label: "Open orders" },
-                { value: "closed", label: "Closed orders" },
-                { value: "all", label: "All orders" },
+                { value: "scope", label: "Filter by: Scope" },
+                { value: "payment", label: "Filter by: Payment" },
+                { value: "stage", label: "Filter by: Stage" },
               ]}
             />
-            <PillSelect
-              id="payment-status-filter"
-              ariaLabel="Payment status"
-              value={paymentFilter}
-              onChange={(value) => setPaymentFilter(value as "all" | "unpaid" | PaymentStatus)}
-              options={[
-                { value: "all", label: "All payments" },
-                ...PAYMENT_STATUSES.map((s) => ({ value: s, label: `Pay: ${PAYMENT_STATUS_LABEL[s]}` })),
-                { value: "unpaid", label: "Pay: Unpaid" },
-              ]}
-            />
-            <div className="col-span-2 sm:col-span-1">
+            {filterBy === "scope" && (
+              <PillSelect
+                id="order-list-filter"
+                ariaLabel="Order scope"
+                value={listFilter}
+                onChange={(value) => setListFilter(value as "open" | "all" | "closed")}
+                options={[
+                  { value: "open", label: "Open orders" },
+                  { value: "closed", label: "Closed orders" },
+                  { value: "all", label: "All orders" },
+                ]}
+              />
+            )}
+            {filterBy === "payment" && (
+              <PillSelect
+                id="payment-status-filter"
+                ariaLabel="Payment status"
+                value={paymentFilter}
+                onChange={(value) => setPaymentFilter(value as "all" | "unpaid" | PaymentStatus)}
+                options={[
+                  { value: "all", label: "All payments" },
+                  ...PAYMENT_STATUSES.map((s) => ({ value: s, label: PAYMENT_STATUS_LABEL[s] })),
+                  { value: "unpaid", label: "Unpaid" },
+                ]}
+              />
+            )}
+            {filterBy === "stage" && (
               <PillSelect
                 id="order-stage-filter"
                 ariaLabel="Order stage"
@@ -284,7 +301,7 @@ export default function DashboardOrdersPage() {
                   ...POST_DEPOSIT_STAGES.map((s) => ({ value: s, label: ORDER_STATUS_LABEL[s] })),
                 ]}
               />
-            </div>
+            )}
           </div>
           <div className="w-full sm:w-auto">
             <GooeyInput
@@ -301,6 +318,46 @@ export default function DashboardOrdersPage() {
           <span className="text-indigo-950/50">
             {openCount} open · {orders.length} {orders.length === 1 ? "order" : "orders"}
           </span>
+          {listFilter !== "open" && (
+            <button
+              type="button"
+              onClick={() => setListFilter("open")}
+              className="rounded-full bg-indigo-950/10 px-2.5 py-0.5 font-medium text-indigo-950 hover:bg-indigo-950/15"
+            >
+              Scope: {listFilter === "closed" ? "Closed" : "All"} ×
+            </button>
+          )}
+          {paymentFilter !== "all" && (
+            <button
+              type="button"
+              onClick={() => setPaymentFilter("all")}
+              className="rounded-full bg-indigo-950/10 px-2.5 py-0.5 font-medium text-indigo-950 hover:bg-indigo-950/15"
+            >
+              Payment: {paymentFilter === "unpaid" ? "Unpaid" : PAYMENT_STATUS_LABEL[paymentFilter]} ×
+            </button>
+          )}
+          {stageFilter !== "all" && (
+            <button
+              type="button"
+              onClick={() => setStageFilter("all")}
+              className="rounded-full bg-indigo-950/10 px-2.5 py-0.5 font-medium text-indigo-950 hover:bg-indigo-950/15"
+            >
+              Stage: {ORDER_STATUS_LABEL[stageFilter]} ×
+            </button>
+          )}
+          {(listFilter !== "open" || paymentFilter !== "all" || stageFilter !== "all") && (
+            <button
+              type="button"
+              onClick={() => {
+                setListFilter("open");
+                setPaymentFilter("all");
+                setStageFilter("all");
+              }}
+              className="text-indigo-950/50 underline hover:text-indigo-950"
+            >
+              Clear filters
+            </button>
+          )}
           {reviewCount > 0 && (
             <button
               type="button"
@@ -348,9 +405,6 @@ export default function DashboardOrdersPage() {
                     }}
                   />
                 </div>
-              </div>
-              <div className="mt-2">
-                <PaymentStatusBadge status={o.paymentStatus} />
               </div>
               <h2 className="mt-3 font-display text-xl tracking-tight text-indigo-950">{o.customer?.name ?? "—"}</h2>
               <p className="mt-1 text-xs text-indigo-950/40">{o.customer?.email}</p>
@@ -415,10 +469,7 @@ export default function DashboardOrdersPage() {
                 <td className="px-6 py-4 text-sm text-indigo-950">{formatK(o.depositMwk)}</td>
                 <td className="px-6 py-4 text-sm text-indigo-950">{formatK(o.balanceMwk)}</td>
                 <td className="px-6 py-4">
-                  <div className="flex flex-col items-start gap-1.5">
-                    <StatusButton order={o} onOpen={openTimestamps} onReview={setReviewTarget} />
-                    <PaymentStatusBadge status={o.paymentStatus} />
-                  </div>
+                  <StatusButton order={o} onOpen={openTimestamps} onReview={setReviewTarget} />
                   {showsArrivalEstimate(o.status) && o.estimatedReadyAt && (
                     <p className="mt-2 text-xs text-indigo-950/50">
                       Ready {new Date(o.estimatedReadyAt).toLocaleDateString("en-GB")}
@@ -484,6 +535,10 @@ export default function DashboardOrdersPage() {
           onMessage={(message) => void save(stageTarget.id, { intent: "edit", message }).then((saved) => saved && closeStage())}
           onArrivalWindow={(days) => void pickArrivalWindow(days)}
           onPhoto={(file) => void uploadPhoto(stageTarget.id, file, stageMode)}
+          onPaymentUnlocked={(newStatus) => {
+            setStageTarget((prev) => (prev ? { ...prev, paymentStatus: newStatus } : prev));
+            void load();
+          }}
         />
       )}
     </div>
@@ -657,7 +712,7 @@ function DepositPaymentDetailsSection({
                         setErr(null);
                       } else {
                         setEditingId(p.id);
-                        setNextStatus((PAYMENT_STATUSES.includes(p.status as PaymentStatus) ? p.status : "success") as PaymentStatus);
+                        setNextStatus((ADMIN_SELECTABLE_PAYMENT_STATUSES.includes(p.status as PaymentStatus) ? p.status : "success") as PaymentStatus);
                         setNote("");
                         setErr(null);
                       }
@@ -733,7 +788,7 @@ function DepositPaymentDetailsSection({
                       disabled={saving}
                       className="mt-1 w-full rounded-xl border border-indigo-950/15 bg-white px-2.5 py-1.5 text-xs text-indigo-950"
                     >
-                      {PAYMENT_STATUSES.map((s) => (
+                      {ADMIN_SELECTABLE_PAYMENT_STATUSES.map((s) => (
                         <option key={s} value={s}>
                           {PAYMENT_STATUS_LABEL[s]}
                         </option>
@@ -816,7 +871,7 @@ function TimestampsDialog({ order, onClose, onChanged }: { order: OrderSummary; 
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/orders/${order.id}`);
+        const res = await fetch(`/api/orders/${order.id}?admin=1`);
         if (!res.ok) return;
         const body = (await res.json()) as OrderDetail;
         if (!cancelled) setDetail(body);
@@ -892,7 +947,7 @@ function TimestampsDialog({ order, onClose, onChanged }: { order: OrderSummary; 
           onUpdated={() => {
             onChanged();
             void (async () => {
-              const res = await fetch(`/api/orders/${order.id}`);
+              const res = await fetch(`/api/orders/${order.id}?admin=1`);
               if (res.ok) setDetail((await res.json()) as OrderDetail);
             })();
           }}
@@ -968,6 +1023,7 @@ function StageDialog({
   onMessage,
   onArrivalWindow,
   onPhoto,
+  onPaymentUnlocked,
 }: {
   order: OrderSummary;
   mode: "update" | "edit";
@@ -980,17 +1036,20 @@ function StageDialog({
   onMessage: (message: string) => void;
   onArrivalWindow: (days: 3 | 4) => void;
   onPhoto: (file: File) => void;
+  onPaymentUnlocked: (paymentStatus: PaymentStatus | null) => void;
 }) {
   const [message, setMessage] = useState("");
   const [messageReady, setMessageReady] = useState(mode !== "edit");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
   const proofApproved = order.latestProofStatus === "approved";
 
   useEffect(() => {
     if (mode !== "edit") return;
     let cancelled = false;
     (async () => {
-      const res = await fetch(`/api/orders/${order.id}`);
+      const res = await fetch(`/api/orders/${order.id}?admin=1`);
       if (!res.ok) {
         if (!cancelled) setMessageReady(true);
         return;
@@ -1006,12 +1065,31 @@ function StageDialog({
       cancelled = true;
     };
   }, [mode, order.id, order.status]);
-  const paymentConfirmed = order.paymentStatus === "success" && order.status !== "order_pending" && order.status !== "review";
+  const paymentConfirmed = isPaymentClearedForStages(order.paymentStatus) && order.status !== "review";
   const stages = !paymentConfirmed
     ? []
     : mode === "edit"
     ? [...POST_DEPOSIT_STAGES]
     : POST_DEPOSIT_STAGES.filter((stage) => stageIndex(stage) > stageIndex(order.status));
+
+  const toggleSettled = async (settled: boolean) => {
+    setUnlocking(true);
+    setUnlockError(null);
+    try {
+      const res = await fetch(`/api/admin/orders/${order.id}/unlock-stages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settled }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string; paymentStatus?: PaymentStatus } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Could not update stage lock");
+      onPaymentUnlocked(body?.paymentStatus ?? (settled ? "settled" : null));
+    } catch (err) {
+      setUnlockError(err instanceof Error ? err.message : "Could not update stage lock");
+    } finally {
+      setUnlocking(false);
+    }
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1077,11 +1155,42 @@ function StageDialog({
             {ORDER_STATUS_LABEL[order.status]} (current)
           </p>
         )}
+        {mode === "edit" && order.paymentStatus !== "success" && (
+          <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-indigo-950/10 bg-stone-150/60 px-4 py-3">
+            <div>
+              <p className="text-xs font-semibold text-indigo-950">Unlock order stages</p>
+              <p className="mt-0.5 text-[0.7rem] text-indigo-950/60">
+                {order.paymentStatus === "settled"
+                  ? "Payment status is Settled. Order stages are unlocked."
+                  : "Mark payment as Settled to unlock stages without changing the order stage."}
+              </p>
+              {unlockError && <p className="mt-1 text-[0.7rem] text-rust">{unlockError}</p>}
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={order.paymentStatus === "settled"}
+              disabled={unlocking || (order.paymentStatus === "settled" && order.status !== "order_pending")}
+              onClick={() => void toggleSettled(order.paymentStatus !== "settled")}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
+                order.paymentStatus === "settled" ? "bg-indigo-950" : "bg-indigo-950/20"
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                  order.paymentStatus === "settled" ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </button>
+          </div>
+        )}
         {!paymentConfirmed ? (
           <div className="mt-5 rounded-2xl border border-rust/25 bg-rust/5 p-4 text-sm text-indigo-950">
             <p className="font-medium text-rust">Order stages locked</p>
             <p className="mt-1 text-xs text-indigo-950/75">
-              This order cannot move to fulfilment stages until its deposit payment status is updated to <span className="font-semibold">Success</span>. Open the order&apos;s details to update the deposit payment status first.
+              {mode === "edit"
+                ? "Toggle \"Unlock order stages\" above to mark payment as Settled, or update the deposit payment status to Success in Order Details."
+                : "This order cannot move to fulfilment stages until its deposit payment is Success or Settled. Use Edit order to unlock stages or update payment in Order Details."}
             </p>
           </div>
         ) : stages.length === 0 ? (
@@ -1204,7 +1313,7 @@ function ReviewProofDialog({
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/orders/${order.id}`);
+        const res = await fetch(`/api/orders/${order.id}?admin=1`);
         if (!res.ok) return;
         const body = (await res.json()) as OrderDetail;
         if (!cancelled) setDetail(body);
@@ -1301,7 +1410,7 @@ function ReviewProofDialog({
           onUpdated={() => {
             onReviewed();
             void (async () => {
-              const res = await fetch(`/api/orders/${order.id}`);
+              const res = await fetch(`/api/orders/${order.id}?admin=1`);
               if (res.ok) setDetail((await res.json()) as OrderDetail);
             })();
           }}

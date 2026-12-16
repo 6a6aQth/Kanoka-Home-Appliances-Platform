@@ -16,17 +16,25 @@ export type CanonicalStage = (typeof CANONICAL_STAGES)[number];
 
 export type OrderStatus = CanonicalStage | "order_pending" | "payment_failed" | "review";
 
-export type PaymentStatus = "pending" | "success" | "failed" | "expired" | "review";
+export type PaymentStatus = "pending" | "success" | "settled" | "failed" | "expired" | "review";
 
-export const PAYMENT_STATUSES: PaymentStatus[] = ["pending", "success", "failed", "expired", "review"];
+export const PAYMENT_STATUSES: PaymentStatus[] = ["pending", "success", "settled", "failed", "expired", "review"];
+
+/** Statuses an admin can set directly from Deposit Payment Details. `settled` is only set via Edit Order unlock toggle. */
+export const ADMIN_SELECTABLE_PAYMENT_STATUSES: PaymentStatus[] = ["pending", "success", "failed", "expired", "review"];
 
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
   pending: "Pending",
   success: "Success",
+  settled: "Settled",
   failed: "Failed",
   expired: "Expired",
   review: "Review",
 };
+
+export function isPaymentClearedForStages(status: PaymentStatus | null | undefined): boolean {
+  return status === "success" || status === "settled";
+}
 
 export function isPaymentStatus(value: string): value is PaymentStatus {
   return (PAYMENT_STATUSES as string[]).includes(value);

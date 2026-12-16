@@ -19,6 +19,7 @@ import { parseOrderKey } from "@/lib/order-number";
 import {
   CANONICAL_STAGES,
   isCanonicalStage,
+  isPaymentClearedForStages,
   showsArrivalEstimate,
   stageIndex,
   type BalanceProof,
@@ -623,8 +624,8 @@ export async function patchOrderStage(key: string, input: StagePatch): Promise<O
   }
 
   const nextStatus = input.status ?? current.status;
-  if (input.status && current.paymentStatus !== "success") {
-    throw new OrderError("Deposit payment must be marked as Success before advancing order stages", 409);
+  if (input.status && !isPaymentClearedForStages(current.paymentStatus)) {
+    throw new OrderError("Deposit payment must be Success or Settled before advancing order stages", 409);
   }
   if (input.status && current.status === "review") {
     throw new OrderError("Confirm the deposit payment from manual review before advancing order stages", 409);
