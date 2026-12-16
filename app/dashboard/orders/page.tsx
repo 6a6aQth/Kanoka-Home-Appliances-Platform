@@ -244,73 +244,73 @@ export default function DashboardOrdersPage() {
 
   return (
     <div className="px-4 py-8 sm:px-8 sm:py-10">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="eyebrow text-gold-600">Fulfilment</p>
-          <h1 className="mt-3 font-display text-3xl text-indigo-950">Orders</h1>
-        </div>
-        <div className="flex w-full flex-col gap-2.5 sm:flex-row sm:items-center lg:w-auto">
-          <div className="flex flex-wrap items-center gap-2">
-            <PillSelect
-              id="filter-by-dimension"
-              ariaLabel="Filter by"
-              value={filterBy}
-              onChange={(value) => setFilterBy(value as "scope" | "payment" | "stage")}
-              options={[
-                { value: "scope", label: "Filter by: Scope" },
-                { value: "payment", label: "Filter by: Payment" },
-                { value: "stage", label: "Filter by: Stage" },
-              ]}
-            />
-            {filterBy === "scope" && (
-              <PillSelect
-                id="order-list-filter"
-                ariaLabel="Order scope"
-                value={listFilter}
-                onChange={(value) => setListFilter(value as "open" | "all" | "closed")}
-                options={[
-                  { value: "open", label: "Open orders" },
-                  { value: "closed", label: "Closed orders" },
-                  { value: "all", label: "All orders" },
-                ]}
-              />
-            )}
-            {filterBy === "payment" && (
-              <PillSelect
-                id="payment-status-filter"
-                ariaLabel="Payment status"
-                value={paymentFilter}
-                onChange={(value) => setPaymentFilter(value as "all" | "unpaid" | PaymentStatus)}
-                options={[
-                  { value: "all", label: "All payments" },
-                  ...PAYMENT_STATUSES.map((s) => ({ value: s, label: PAYMENT_STATUS_LABEL[s] })),
-                  { value: "unpaid", label: "Unpaid" },
-                ]}
-              />
-            )}
-            {filterBy === "stage" && (
-              <PillSelect
-                id="order-stage-filter"
-                ariaLabel="Order stage"
-                value={stageFilter}
-                onChange={(value) => setStageFilter(value as "all" | OrderStatus)}
-                options={[
-                  { value: "all", label: "All stages" },
-                  { value: "order_pending", label: ORDER_STATUS_LABEL.order_pending },
-                  { value: "review", label: ORDER_STATUS_LABEL.review },
-                  ...POST_DEPOSIT_STAGES.map((s) => ({ value: s, label: ORDER_STATUS_LABEL[s] })),
-                ]}
-              />
-            )}
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="eyebrow text-gold-600">Fulfilment</p>
+            <h1 className="mt-2 font-display text-3xl text-indigo-950">Orders</h1>
           </div>
-          <div className="w-full sm:w-auto">
+          <div className="flex justify-start sm:justify-end">
             <GooeyInput
               placeholder="Search..."
               value={query}
               onValueChange={setQuery}
-              expandedWidth={180}
+              expandedWidth={220}
             />
           </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <PillSelect
+            id="filter-by-dimension"
+            ariaLabel="Filter by"
+            value={filterBy}
+            onChange={(value) => setFilterBy(value as "scope" | "payment" | "stage")}
+            options={[
+              { value: "scope", label: "Filter by: Scope" },
+              { value: "payment", label: "Filter by: Payment" },
+              { value: "stage", label: "Filter by: Stage" },
+            ]}
+          />
+          {filterBy === "scope" && (
+            <PillSelect
+              id="order-list-filter"
+              ariaLabel="Order scope"
+              value={listFilter}
+              onChange={(value) => setListFilter(value as "open" | "all" | "closed")}
+              options={[
+                { value: "open", label: "Open orders" },
+                { value: "closed", label: "Closed orders" },
+                { value: "all", label: "All orders" },
+              ]}
+            />
+          )}
+          {filterBy === "payment" && (
+            <PillSelect
+              id="payment-status-filter"
+              ariaLabel="Payment status"
+              value={paymentFilter}
+              onChange={(value) => setPaymentFilter(value as "all" | "unpaid" | PaymentStatus)}
+              options={[
+                { value: "all", label: "All payments" },
+                ...PAYMENT_STATUSES.map((s) => ({ value: s, label: PAYMENT_STATUS_LABEL[s] })),
+                { value: "unpaid", label: "Unpaid" },
+              ]}
+            />
+          )}
+          {filterBy === "stage" && (
+            <PillSelect
+              id="order-stage-filter"
+              ariaLabel="Order stage"
+              value={stageFilter}
+              onChange={(value) => setStageFilter(value as "all" | OrderStatus)}
+              options={[
+                { value: "all", label: "All stages" },
+                { value: "order_pending", label: ORDER_STATUS_LABEL.order_pending },
+                { value: "review", label: ORDER_STATUS_LABEL.review },
+                ...POST_DEPOSIT_STAGES.map((s) => ({ value: s, label: ORDER_STATUS_LABEL[s] })),
+              ]}
+            />
+          )}
         </div>
       </div>
       {!loading && (
@@ -640,9 +640,11 @@ function OrderDetailsBlock({ order, detail }: { order: OrderSummary; detail?: Or
 }
 
 function DepositPaymentDetailsSection({
+  ready,
   detail,
   onUpdated,
 }: {
+  ready: boolean;
   detail: OrderDetail | null;
   onUpdated: () => void;
 }) {
@@ -651,6 +653,17 @@ function DepositPaymentDetailsSection({
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  if (!ready) {
+    return (
+      <div className="mt-6 rounded-2xl border border-indigo-950/10 bg-stone-150/50 p-4">
+        <h4 className="font-display text-lg text-indigo-950">Deposit Payment Details</h4>
+        <div className="mt-2">
+          <BrandLoader compact label="Loading payment details" />
+        </div>
+      </div>
+    );
+  }
 
   if (!detail || !detail.payments || detail.payments.length === 0) {
     return (
@@ -943,6 +956,7 @@ function TimestampsDialog({ order, onClose, onChanged }: { order: OrderSummary; 
           </div>
         )}
         <DepositPaymentDetailsSection
+          ready={ready}
           detail={detail}
           onUpdated={() => {
             onChanged();
@@ -1406,6 +1420,7 @@ function ReviewProofDialog({
           </div>
         )}
         <DepositPaymentDetailsSection
+          ready={ready}
           detail={detail}
           onUpdated={() => {
             onReviewed();

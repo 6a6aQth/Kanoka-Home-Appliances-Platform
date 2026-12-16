@@ -1,7 +1,7 @@
 # Kanoka Home Appliances — System Design Document (SDD)
 
-**Last Updated:** 14 December 2026
-**Version:** v1.7 (Direct Charge X: 25% deposit, 1:1 payment, Level 2 scheduling, late-payment review)
+**Last Updated:** 16 December 2026
+**Version:** v1.8 (Order Stage vs Payment Status separation, `order_pending`, `settled` unlock, `PAYMENT_STATUS_EVENT` audit trail, Admin Orders UX)
 **Owner / Solo Dev:** MidasCreed Technologies
 **Framework:** M.A.S.T.E.R. (Model → Architecture → Scale → Tradeoffs → Execution → Resilience )
 
@@ -13,6 +13,8 @@ A digital showroom and e-commerce platform for Kanoka Group. Customers browse a 
 > **Note on scale assumption:** This system is being built and operated by a solo developer for a single Malawian business. All Scale and Resilience decisions below are deliberately right-sized for that reality (hundreds, not millions, of users) — see [S — Scale](#s--scale-the-system-capacity-planning--traffic-model) for the explicit assumption.
 
 ### Changelog
+
+- **v1.8 (16 Dec 2026):** Separates **Order Stage** (`ORDER.status`) from **Deposit Payment Status** (`PAYMENT.status`). New orders start at `order_pending` (**Order Pending**) instead of `submitted`. Failed or expired deposit payments update `PAYMENT.status` (`failed`/`expired`) without advancing or mislabeling the order stage (`ORDER.status` stays `order_pending` instead of `payment_failed`). Adds `PAYMENT_STATUS_EVENT` to record an audit trail (`previous_status`, `new_status`, `source`, `changed_by_user_id`, `changed_by_name`, `note`, `occurred_at`) for every manual payment status change. Fulfilment stages (`deposit_paid` onward) are locked until `PAYMENT.status` is `success` or `settled`. Adds the `settled` payment status, set exclusively via an **Unlock order stages** toggle in **Edit order** (without automatically changing the order stage). Admin `/dashboard/orders` removes **Sweep now**, **Key check**, and the red `Payment failed` badge from the list view, moves the search bar to the top, introduces a scalable **Filter by** builder (Scope, Payment status, Order stage), and expands the Order Details modal with **Cart Items**, **Deposit Payment Details** (including manual status override + **Payment Audit Trail**), and **Stage timestamps**. Customer order views (`/orders`, `/orders/[id]`) display both the order stage (`Order Pending`, etc.) and the deposit payment status badge.
 
 - **v1.7 (14 Dec 2026):** Adopts `Docs/Direct Charge X.md` for the Paychangu Direct Charge deposit integration. Changes the deposit split from 20%/80% to **25% upfront deposit / 75% remaining balance** (`deposit_mwk` / `balance_mwk`). Enforces a **1:1** `ORDER`–`PAYMENT` relationship (`UNIQUE (order_id)` on `PAYMENT`, storing `amount` as the 25% deposit snapshot); optional extras including **resuming the same payable** and **auto-cleaning old records** are excluded initially (a "Try again" action on failed/expired deposits re-populates the customer's cart for a fresh order). Customer names and email addresses are retrieved from their logged-in accounts. Payment windows stay 5 minutes (mobile money) and 10 minutes (bank transfer), with **late successful payments sent to manual `review`** (`lateSuccess: "review"`) and **failed payments treated as final** (`failedPayments: "final"`, resulting in `payment_failed`). Payment tracking moves from Level 1 to **Level 2** (customer polling, traffic-based `after` sweeps, admin Sweep now, and **one scheduled daily sweep via `cron-job.org`** protected by `CRON_SECRET`, `trackHours: 48`, plus a daily comparison against the Paychangu dashboard). Adds the **Staff Payments dashboard** (look up payments, view a day's transactions, check Paychangu on demand) and quick filters/badges for `review` and `payment_failed` orders. Webhooks use **nudge-and-polling-fallback** (`nudge_with_polling`) once wired in Paychangu (`none` until then), alerts remain disabled, and the payable reference (`order_number`) is displayed on every payment screen. The remaining 75% balance continues to be handled outside Paychangu via independent bank transfer and uploaded Proof of Payment (POP) verified manually by staff.
 
@@ -429,14 +431,16 @@ v1.1 unified the prototype labels and the v1.0 backend enum on `awaiting_payment
 
 #### Order stages and deposit
 
-Checkout creates the order at stage 1 automatically. The customer pays **25% of `total_mwk`** by Paychangu Direct Charge and nothing else at checkout. `deposit_mwk = round(total_mwk × 0.25)` using half-up rounding to whole kwacha; `balance_mwk = total_mwk − deposit_mwk` (the remaining 75%), so the two amounts always sum to the total. The deposit charge amount is `deposit_mwk` only.
+Checkout creates the order at `order_pending` (**Order Pending**) automatically. The customer pays **25% of `total_mwk`** by Paychangu Direct Charge and nothing else at checkout. `deposit_mwk = round(total_mwk × 0.25)` using half-up rounding to whole kwacha; `balance_mwk = total_mwk − deposit_mwk` (the remaining 75%), so the two amounts always sum to the total. The deposit charge amount is `deposit_mwk` only.
 
-Canonical stages, in order:
+Pre-fulfilment / exception order state: `order_pending` (**Order Pending**) is the generic order stage shown on both the customer dashboard and admin orders whenever `PAYMENT.status` is not `success` or `settled`. Fulfilment stages (`deposit_paid` onward) are locked until `PAYMENT.status` is `success` or `settled`.
+
+Canonical fulfilment stages, in order:
 
 | # | Stored value | Customer label | Who moves it |
 |---|---|---|---|
-| 1 | `submitted` | Order submitted | System, when the order row is created |
-| 2 | `deposit_paid` | Deposit paid successfully | Verified Direct Charge success on time (status poll, webhook nudge, traffic sweep, or daily cron sweep). Admin may also set this |
+| 1 | `order_pending` | Order Pending | System, when the order row is created (stays here if deposit payment fails/expires) |
+| 2 | `deposit_paid` | Deposit paid successfully | Verified Direct Charge success on time (status poll, webhook nudge, traffic sweep, or daily cron sweep), or admin payment override to `success` |
 | 3 | `awaiting_preparation` | Order awaiting preparation | Admin. Leave this stage when the goods are dispatched from Takealot |
 | 4 | `warehouse_awaiting_shipping` | International warehouse awaiting shipping | Admin, once Takealot has dispatched |
 | 5 | `estimated_arrival` | Estimated arrival | Admin, when the international warehouse **departs**. Set `shipped_at` if empty, and `estimated_ready_at` to **3 to 4 days** after `shipped_at` (default 4 days; admin may overwrite within that window). Do not show an arrival date before this stage |
@@ -444,9 +448,11 @@ Canonical stages, in order:
 | 7 | `awaiting_balance` | Awaiting payment, ready for collection | Admin. The customer uploads proof of payment for `balance_mwk`. Admin reviews that proof |
 | 8 | `ready_for_collection` | Ready for collection | Admin **Update**, only when the latest proof is `approved`, together with a pickup photo. **Edit** may set this stage without approval. The customer sees that photo on the order |
 
-`payment_failed` and `review` stay as exceptions, not numbered stages. A Paychangu `failed` result is **final**: `PAYMENT.status = failed` and `ORDER.status = payment_failed` (no stock decrement, no reopen). Ending the customer’s wait (cancel, or the 5-minute mobile / 10-minute bank window) sets `PAYMENT.status = expired`; the order is not reopened on the same payment row (`UNIQUE (order_id)` — resuming the same payable is excluded initially, so trying again starts a new order). A late verified success (completed after the window + 30s grace, or after the order was closed/failed/expired) sets `PAYMENT.status = success` and moves the order to `review` for manual staff review.
+`review` remains an exception state for late/mismatched deposits. A Paychangu `failed` result is **final**: `PAYMENT.status = failed` while `ORDER.status` stays `order_pending` (no stock decrement, no reopen). Ending the customer’s wait (cancel, or the 5-minute mobile / 10-minute bank window) sets `PAYMENT.status = expired` and leaves `ORDER.status = order_pending`; the order is not reopened on the same payment row (`UNIQUE (order_id)` — resuming the same payable is excluded initially, so trying again starts a new order). A late verified success (completed after the window + 30s grace, or after the order was closed/failed/expired) sets `PAYMENT.status = success` and moves the order to `review` for manual staff review.
 
-Admin order actions, per order, are **Edit**, **Update**, and **Delete**.
+Admin order actions, per order, are **Edit**, **Update**, and **Delete** (with fulfilment stage selection gated on `PAYMENT.status IN ('success', 'settled')`):
+
+- **Edit** also includes an **Unlock order stages** toggle when `PAYMENT.status` is not `success`. Toggling it on sets `PAYMENT.status = settled` and appends a `PAYMENT_STATUS_EVENT` audit row without changing `ORDER.status` (so an order can remain `order_pending` with `PAYMENT.status = settled` until admin picks a stage). `settled` can only be set via this toggle.
 
 - **Update** offers only canonical stages **after** the current one. **Ready for collection** is shown and **disabled** until the latest `BALANCE_PROOF` for that order is `approved`. Other later stages stay selectable. Entering `estimated_arrival` still sets `shipped_at` when empty and `estimated_ready_at` to 3–4 days after `shipped_at` (default 4). Entering `ready_for_collection` still requires `collection_image_url`.
 - **Edit** can rewrite the customer-visible `message` on the **current** stage event without changing the stage, and can set the order to **any** canonical stage, including the last stage from the first and including a step backward. That overwrite is allowed when the proof is missing, pending, or declined. A stage change appends a new `ORDER_STATUS_EVENT` (`source = admin`) and does not delete earlier events. If Edit sets `ready_for_collection` without an approved proof, the proof is **not** marked approved, the customer does not see an approved message (they see Ready for collection), and the timeline shows that the proof was not approved.
@@ -538,7 +544,7 @@ Each order has **one** corresponding `PAYMENT` row (`UNIQUE (order_id)`). Option
 
 The charge id is generated by Kanoka and is `PAYMENT.id`: `airtel-`, `tnm-`, or `bank-`, plus 10 lowercase characters from an alphabet with no look-alike characters. It is saved **before** Paychangu is called. A collision retries a new id. Customers never see it. A reused id is a start failure, stored in `note`, and the customer sees a generic message.
 
-Payment status is `pending`, `expired`, `success`, `failed`, or `review`. `expired` means Kanoka stopped waiting. It does **not** mean checking stopped. Open rows (`pending` and `expired`) keep being verified for **48 hours** (`trackHours: 48`, per Level 2 daily-cron guidance) after `created_at`. Paychangu `success` is stored as `success`. Paychangu `pending` stays `pending`. A provider decline is **final** (`failedPayments: "final"`): `PAYMENT.status = failed` and `ORDER.status = payment_failed`; failed payments are not reopened. A verified success in a currency other than `MK` or `MWK`, or for an amount other than `PAYMENT.amount` / `deposit_mwk`, sets `review` and does not fulfill. A later failure does not undo a `success`.
+Payment status is `pending`, `expired`, `success`, `settled`, `failed`, or `review`. `expired` means Kanoka stopped waiting. It does **not** mean checking stopped. Open rows (`pending` and `expired`) keep being verified for **48 hours** (`trackHours: 48`, per Level 2 daily-cron guidance) after `created_at`. Paychangu `success` is stored as `success`. Paychangu `pending` stays `pending`. A provider decline is **final** (`failedPayments: "final"`): `PAYMENT.status = failed` while `ORDER.status` stays `order_pending`; failed payments are not reopened. A verified success in a currency other than `MK` or `MWK`, or for an amount other than `PAYMENT.amount` / `deposit_mwk`, sets `review` and does not fulfill. A later failure does not undo a `success`. Every manual admin payment status change (including unlocking stages to `settled`) requires/records a `PAYMENT_STATUS_EVENT` audit entry (`previous_status`, `new_status`, `source`, `changed_by_user_id`, `changed_by_name`, `note`, `occurred_at`).
 
 `bank_details` follows `Direct Charge X.md` (`{ ours, payer }`): `ours` (`bank`, `name`, `number`) is saved when a bank charge is accepted because Paychangu stops returning that account once paid. When a bank transfer verifies as paid, `payer` (`bank`, `name`, `number`) is filled in from the verify response. `payer` fields are personal data for admin and manual refunds and are never shown publicly.
 
@@ -582,7 +588,7 @@ Depots are first-class rows so admin can change address, phone, and Google Maps 
 | `/api/bundles` | GET, POST | List / create bundles (incl. `tagline`, `icon`) | GET public, POST admin |
 | `/api/cart` | GET, POST, PATCH, DELETE | Cart operations (pre-order items allowed) | Customer |
 | `/api/wishlist` | GET, POST, DELETE | Wishlist operations | Customer |
-| `/api/checkout` | POST | Create order at `submitted` with `deposit_mwk` / `balance_mwk`. Does not call Paychangu and does not return a redirect URL | Customer |
+| `/api/checkout` | POST | Create order at `order_pending` with `deposit_mwk` / `balance_mwk`. Does not call Paychangu and does not return a redirect URL | Customer |
 | `/api/paychangu/operators` | GET | Mobile-money operators for the checkout screen (`name`, `ref_id`, `short_code`). The secret key stays on the server | Customer |
 | `/api/orders/[id]/deposit` | POST | Start a deposit Direct Charge (25% `deposit_mwk`). Body is either mobile money (`mobile`) or `method: bank_transfer`. Customer name and email are retrieved from the logged-in account. Inserts `PAYMENT` (`UNIQUE (order_id)`) before calling Paychangu. Allowed only when status is `submitted` and no `PAYMENT` row exists yet for that order (1:1; resume excluded initially) | Customer (own order) |
 | `/api/orders/[id]/deposit/cancel` | POST | One last verify, then either fulfill (if on time), move to `review` (if late), or mark the open deposit `expired` | Customer (own order) |
@@ -597,7 +603,9 @@ Depots are first-class rows so admin can change address, phone, and Google Maps 
 | `/api/reviews/[id]` | PATCH | Set `blocked` true or false | Admin |
 | `/api/webhooks/paychangu` | POST | **Deposit** nudge webhook (`nudge_with_polling`). Verifies the `Signature` header, answers `200` quickly, and runs `after(() => settle(chargeId))` to re-verify and apply [Direct Charge payments](#direct-charge-payments). Does not trust the body status. Not used for the remaining 75% balance | Verified via signature, not user auth |
 | `/api/cron/reconcile` | GET | Level 2 daily scheduled sweep, protected by `CRON_SECRET` (`Authorization: Bearer`). Re-verifies open deposit charges (`pending` or `expired`, created within 48 hours) with `settle` | `CRON_SECRET` bearer |
-| `/api/admin/payments/sweep` | POST | Admin **Sweep now**. Re-verifies open deposit charges (`pending` or `expired`, created within 48 hours) with the same settle path | Admin |
+| `/api/admin/payments/sweep` | POST | Admin sweep endpoint. Re-verifies open deposit charges (`pending` or `expired`, created within 48 hours) with the same settle path | Admin |
+| `/api/admin/payments/[chargeId]/status` | PATCH | Admin manual payment status override (`pending`, `success`, `failed`, `expired`, `review`) with mandatory `note` written to `PAYMENT_STATUS_EVENT` audit trail | Admin |
+| `/api/admin/orders/[id]/unlock-stages` | POST | Admin **Edit order** toggle to unlock/re-lock fulfilment stages by setting `PAYMENT.status = settled` (creating a `manual` payment row if none exists) without altering `ORDER.status` | Admin |
 | `/api/warranty` | POST | Register a serial on the caller’s `ready_for_collection` order. Server sets `delivery_date` from that order’s collection event. The client does not send a date | Customer |
 | `/api/account/warranties` | GET | The caller’s registrations with collection date, cover end, and days remaining (Account Warranties) | Customer |
 | `/api/reviews` | GET, POST | List/submit reviews — `district` snapshotted server-side from a `ready_for_collection` source order, not client-supplied. Public GET omits `blocked` rows | GET public, POST customer |
