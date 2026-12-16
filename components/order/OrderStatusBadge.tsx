@@ -1,6 +1,7 @@
 import { customerStatusLabel, type BalanceProofStatus, type OrderStatus } from "@/lib/order-types";
 
 const statusStyles: Record<OrderStatus, string> = {
+  order_pending: "bg-stone-200 text-indigo-950/75",
   submitted: "bg-stone-200 text-indigo-950/70",
   deposit_paid: "bg-gold-50 text-gold-700",
   awaiting_preparation: "bg-gold-50 text-gold-700",

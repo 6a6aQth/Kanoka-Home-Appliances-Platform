@@ -14,9 +14,26 @@ export const CANONICAL_STAGES = [
 
 export type CanonicalStage = (typeof CANONICAL_STAGES)[number];
 
-export type OrderStatus = CanonicalStage | "payment_failed" | "review";
+export type OrderStatus = CanonicalStage | "order_pending" | "payment_failed" | "review";
+
+export type PaymentStatus = "pending" | "success" | "failed" | "expired" | "review";
+
+export const PAYMENT_STATUSES: PaymentStatus[] = ["pending", "success", "failed", "expired", "review"];
+
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  pending: "Pending",
+  success: "Success",
+  failed: "Failed",
+  expired: "Expired",
+  review: "Review",
+};
+
+export function isPaymentStatus(value: string): value is PaymentStatus {
+  return (PAYMENT_STATUSES as string[]).includes(value);
+}
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
+  order_pending: "Order Pending",
   submitted: "Order submitted",
   deposit_paid: "Deposit paid successfully",
   awaiting_preparation: "Order awaiting preparation",
@@ -32,9 +49,9 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   review: "Under staff review",
 };
 
-export const ORDER_STATUSES: OrderStatus[] = [...CANONICAL_STAGES, "payment_failed", "review"];
+export const ORDER_STATUSES: OrderStatus[] = ["order_pending", ...CANONICAL_STAGES, "payment_failed", "review"];
 
-/** Deposit paid and every later canonical stage. Excludes submitted and payment_failed. */
+/** Deposit paid and every later canonical stage. Excludes order_pending, submitted, payment_failed, and review. */
 export const POST_DEPOSIT_STAGES: CanonicalStage[] = CANONICAL_STAGES.filter((stage) => stage !== "submitted");
 
 export function isOrderStatus(value: string): value is OrderStatus {
@@ -46,7 +63,7 @@ export function isCanonicalStage(value: string): value is CanonicalStage {
 }
 
 export function stageIndex(status: OrderStatus): number {
-  if (status === "payment_failed" || status === "review") return -1;
+  if (status === "order_pending" || status === "payment_failed" || status === "review") return -1;
   return CANONICAL_STAGES.indexOf(status);
 }
 
@@ -117,6 +134,17 @@ export type OrderPayment = {
   createdAt: string;
 };
 
+export type PaymentStatusEvent = {
+  id: string;
+  paymentId: string;
+  previousStatus: string | null;
+  newStatus: string;
+  source: string;
+  changedByName: string | null;
+  note: string | null;
+  occurredAt: string;
+};
+
 export type OrderDeliveryStation = {
   id: string;
   district: string;
@@ -133,6 +161,7 @@ export type OrderCustomer = {
 export type OrderLinePreview = {
   name: string;
   quantity: number;
+  unitPriceMwk?: number;
   imageUrl: string | null;
 };
 
@@ -140,6 +169,8 @@ export type OrderSummary = {
   id: string;
   orderNumber: string;
   status: OrderStatus;
+  paymentStatus: PaymentStatus | null;
+  paymentMethod: string | null;
   totalMwk: number;
   depositMwk: number;
   balanceMwk: number;
@@ -163,5 +194,6 @@ export type OrderDetail = OrderSummary & {
   pendingChargeId: string | null;
   latestProof: BalanceProof | null;
   payments: OrderPayment[];
+  paymentEvents: PaymentStatusEvent[];
   events: OrderStatusEvent[];
 };

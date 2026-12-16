@@ -24,7 +24,12 @@ export async function POST(_request: Request, { params }: RouteCtx) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  if (order.status !== "payment_failed" && order.status !== "submitted" && order.status !== "review") {
+  if (
+    order.status !== "order_pending" &&
+    order.status !== "payment_failed" &&
+    order.status !== "submitted" &&
+    order.status !== "review"
+  ) {
     return NextResponse.json(
       { error: "Only unpaid or failed orders can be retried." },
       { status: 400 }

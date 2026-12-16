@@ -253,19 +253,8 @@ export async function startPayment(input: StartInput): Promise<StartResult> {
       UPDATE payment SET status = 'expired', note = ${res.message} WHERE id = ${chargeId}`;
   } else {
     await db`
-      WITH hit AS (
-        UPDATE payment SET status = 'failed', note = ${res.message}
-        WHERE id = ${chargeId}
-        RETURNING order_id
-      ),
-      ord AS (
-        UPDATE orders SET status = 'payment_failed'
-        FROM hit
-        WHERE orders.id = hit.order_id AND orders.status = 'submitted'
-        RETURNING orders.id
-      )
-      INSERT INTO order_status_event (order_id, status, source)
-      SELECT id, 'payment_failed', 'payment' FROM ord`;
+      UPDATE payment SET status = 'failed', note = ${res.message}
+      WHERE id = ${chargeId}`;
   }
   alertOps(`Could not start ${chargeId} (${res.outcome}): ${res.message}`);
   return { ok: false, message: GENERIC_START_ERROR };
@@ -321,25 +310,12 @@ export async function settle(paymentId: string): Promise<void> {
 
   if (s.state === "failed") {
     await db`
-      WITH hit AS (
-        UPDATE payment
-        SET status = 'failed',
-            note = ${s.lastLog ?? null},
-            fee_mwk = COALESCE(${s.feeMwk ?? null}, fee_mwk),
-            finalized_at = ${s.lastLogAt ?? null}
-        WHERE id = ${p.id} AND status IN ('pending', 'expired')
-        RETURNING order_id
-      ),
-      ord AS (
-        UPDATE orders
-        SET status = 'payment_failed'
-        FROM hit
-        WHERE orders.id = hit.order_id
-          AND orders.status = 'submitted'
-        RETURNING orders.id
-      )
-      INSERT INTO order_status_event (order_id, status, source)
-      SELECT ord.id, 'payment_failed', 'payment' FROM ord`;
+      UPDATE payment
+      SET status = 'failed',
+          note = ${s.lastLog ?? null},
+          fee_mwk = COALESCE(${s.feeMwk ?? null}, fee_mwk),
+          finalized_at = ${s.lastLogAt ?? null}
+      WHERE id = ${p.id} AND status IN ('pending', 'expired')`;
     return;
   }
 
@@ -363,7 +339,7 @@ export async function settle(paymentId: string): Promise<void> {
         SET status = 'review'
         FROM hit
         WHERE orders.id = hit.order_id
-          AND orders.status IN ('submitted', 'payment_failed')
+          AND orders.status IN ('order_pending', 'submitted', 'payment_failed')
         RETURNING orders.id
       )
       INSERT INTO order_status_event (order_id, status, message, source)
@@ -387,7 +363,7 @@ export async function settle(paymentId: string): Promise<void> {
   const completedMs = s.completedAt ? new Date(s.completedAt).getTime() : Date.now();
   const expiresMs = p.payment_expires_at ? new Date(p.payment_expires_at).getTime() : null;
   const withinWindow = expiresMs === null || completedMs <= expiresMs + 30_000;
-  const isOnTime = withinWindow && p.pay_status === "pending" && p.order_status === "submitted";
+  const isOnTime = withinWindow && p.pay_status === "pending" && (p.order_status === "order_pending" || p.order_status === "submitted");
 
   if (isOnTime) {
     const done = await db`
@@ -411,7 +387,7 @@ export async function settle(paymentId: string): Promise<void> {
             deposit_paid_at = now()
         FROM won
         WHERE orders.id = won.order_id
-          AND orders.status = 'submitted'
+          AND orders.status IN ('order_pending', 'submitted')
         RETURNING orders.id
       ),
       stock AS (
@@ -466,7 +442,7 @@ export async function settle(paymentId: string): Promise<void> {
       SET status = 'review'
       FROM won
       WHERE orders.id = won.order_id
-        AND orders.status IN ('submitted', 'payment_failed')
+        AND orders.status IN ('order_pending', 'submitted', 'payment_failed')
       RETURNING orders.id
     )
     INSERT INTO order_status_event (order_id, status, message, source)

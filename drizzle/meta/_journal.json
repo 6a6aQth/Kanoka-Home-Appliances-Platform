@@ -162,6 +162,20 @@
       "when": 1797270000000,
       "tag": "0022_direct_charge_x",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797450000000,
+      "tag": "0023_order_pending_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797450100000,
+      "tag": "0024_payment_status_audit",
+      "breakpoints": true
     }
   ]
 }

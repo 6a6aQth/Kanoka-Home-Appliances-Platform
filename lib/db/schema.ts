@@ -18,6 +18,7 @@ import {
 export const userRoleEnum = pgEnum("user_role", ["customer", "admin"]);
 
 export const orderStatusEnum = pgEnum("order_status", [
+  "order_pending",
   "submitted",
   "deposit_paid",
   "awaiting_preparation",
@@ -202,7 +203,7 @@ export const orders = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id),
-    status: orderStatusEnum("status").notNull().default("submitted"),
+    status: orderStatusEnum("status").notNull().default("order_pending"),
     totalMwk: integer("total_mwk").notNull(),
     depositMwk: integer("deposit_mwk").notNull(),
     balanceMwk: integer("balance_mwk").notNull(),
@@ -298,6 +299,23 @@ export const payments = pgTable(
       .where(sql`${table.status} IN ('pending', 'expired')`),
   ]
 );
+
+export const paymentStatusEvents = pgTable("payment_status_event", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  paymentId: text("payment_id")
+    .notNull()
+    .references(() => payments.id, { onDelete: "cascade" }),
+  orderId: uuid("order_id")
+    .notNull()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  previousStatus: text("previous_status"),
+  newStatus: text("new_status").notNull(),
+  source: text("source").notNull(), // system | payment | admin
+  changedByUserId: uuid("changed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  changedByName: text("changed_by_name"),
+  note: text("note"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const wishlistItems = pgTable(
   "wishlist_item",

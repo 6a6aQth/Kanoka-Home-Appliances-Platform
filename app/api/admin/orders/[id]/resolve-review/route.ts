@@ -87,13 +87,27 @@ export async function POST(request: Request, { params }: RouteCtx) {
   await db`
     WITH ord AS (
       UPDATE orders
-      SET status = 'payment_failed'
+      SET status = 'order_pending'
       WHERE id = ${order.id} AND status = 'review'
       RETURNING id
+    ),
+    pay AS (
+      UPDATE payment
+      SET status = 'failed',
+          finalized_at = COALESCE(finalized_at, now()),
+          note = ${note ?? "Closed after staff review / manual refund"}
+      FROM ord
+      WHERE payment.order_id = ord.id
+      RETURNING payment.id, payment.order_id
+    ),
+    pevt AS (
+      INSERT INTO payment_status_event (payment_id, order_id, previous_status, new_status, source, changed_by_user_id, changed_by_name, note)
+      SELECT pay.id, pay.order_id, 'review', 'failed', 'admin', ${adminCheck.admin.id}, ${adminCheck.admin.name ?? adminCheck.admin.email}, ${note ?? "Closed after staff review / manual refund"}
+      FROM pay
     )
     INSERT INTO order_status_event (order_id, status, message, source)
-    SELECT ord.id, 'payment_failed', ${note ?? "Closed after staff review / manual refund"}, 'admin'
+    SELECT ord.id, 'order_pending', ${note ?? "Closed after staff review / manual refund"}, 'admin'
     FROM ord`;
 
-  return NextResponse.json({ ok: true, status: "payment_failed" });
+  return NextResponse.json({ ok: true, status: "order_pending" });
 }

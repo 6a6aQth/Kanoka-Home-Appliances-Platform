@@ -9,6 +9,7 @@ import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
 import { customerStatusLabel, type OrderSummary } from "@/lib/order-types";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+import PaymentStatusBadge from "@/components/order/PaymentStatusBadge";
 import BrandLoader from "@/components/ui/BrandLoader";
 import { GooeyInput } from "@/components/ui/gooey-input";
 
@@ -142,8 +143,9 @@ export default function OrdersPage() {
                   {new Date(o.createdAt).toLocaleDateString("en-GB")} · Items ({o.itemCount}) · Collect in {o.district}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <OrderStatusBadge status={o.status} proofStatus={o.latestProofStatus} />
+                <PaymentStatusBadge status={o.paymentStatus} prefix="Deposit" />
                 <p className="font-mono text-sm text-indigo-950">{formatMWK(o.totalMwk)}</p>
                 <Link
                   href={`/orders/${o.orderNumber}`}

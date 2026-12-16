@@ -12,6 +12,7 @@ import { customerStatusLabel, showsArrivalEstimate } from "@/lib/order-types";
 import { StationMap, StationMapLink } from "@/components/delivery/StationMap";
 import OrderFileCard from "@/components/order/OrderFileCard";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+import PaymentStatusBadge from "@/components/order/PaymentStatusBadge";
 import OrderTimeline from "@/components/order/OrderTimeline";
 import PaymentDetails from "@/components/order/PaymentDetails";
 import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
@@ -151,6 +152,7 @@ export default function OrderDetailPage() {
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <h1 className="font-display text-3xl text-indigo-950">{order.orderNumber}</h1>
         <OrderStatusBadge status={order.status} proofStatus={order.latestProofStatus} />
+        <PaymentStatusBadge status={order.paymentStatus} prefix="Deposit" />
       </div>
       {order.status === "review" && (
         <section className="mt-8 rounded-2xl border border-gold-400/40 bg-gold-400/10 p-6">
@@ -160,7 +162,7 @@ export default function OrderDetailPage() {
           </p>
         </section>
       )}
-      {order.status === "payment_failed" && (
+      {(order.status === "payment_failed" || (order.status === "order_pending" && order.paymentStatus === "failed")) && (
         <section className="mt-8 rounded-2xl border border-rust/30 bg-rust/5 p-6">
           <p className="eyebrow text-rust">Payment failed</p>
           <p className="mt-2 text-sm text-indigo-950/80">
@@ -178,7 +180,7 @@ export default function OrderDetailPage() {
           </button>
         </section>
       )}
-      {order.status === "submitted" && (
+      {(order.status === "submitted" || (order.status === "order_pending" && order.paymentStatus !== "failed")) && (
         <section className="mt-8 rounded-2xl border border-indigo-950/10 bg-white p-6">
           <p className="eyebrow text-indigo-950/40">Deposit</p>
           {order.payments.length > 0 && !order.pendingChargeId ? (

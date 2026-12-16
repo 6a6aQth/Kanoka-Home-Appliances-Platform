@@ -113,7 +113,7 @@ export async function checkoutFromCart(
     .insert(orders)
     .values({
       userId: user.id,
-      status: "submitted",
+      status: "order_pending",
       totalMwk,
       depositMwk,
       balanceMwk,
@@ -131,7 +131,7 @@ export async function checkoutFromCart(
         unitPriceMwk: row.unitPriceMwk,
       }))
     );
-    await recordOrderStatusEvent(order.id, "submitted", "system");
+    await recordOrderStatusEvent(order.id, "order_pending", "system");
     await clearCartForUser(user.id);
     return { orderId: order.id, orderNumber: order.orderNumber, depositMwk, balanceMwk };
   } catch (err) {

@@ -9,6 +9,7 @@ import {
   orderStatusEvents,
   orders,
   payments,
+  paymentStatusEvents,
   products,
   reviews,
   users,
@@ -30,6 +31,8 @@ import {
   type OrderStatus,
   type OrderStatusEventSource,
   type OrderSummary,
+  type PaymentStatus,
+  type PaymentStatusEvent,
 } from "@/lib/order-types";
 
 export class OrderError extends Error {
@@ -101,13 +104,16 @@ function toSummary(
   previews: OrderLinePreview[] = [],
   latestProofStatus: BalanceProofStatus | null = null,
   customer?: { name: string; email: string },
-  deliveryStation: OrderDeliveryStation | null = null
+  deliveryStation: OrderDeliveryStation | null = null,
+  paymentInfo?: { status: PaymentStatus | null; method: string | null }
 ): OrderSummary {
   const status = asStatus(order.status);
   return {
     id: order.id,
     orderNumber: order.orderNumber,
     status,
+    paymentStatus: paymentInfo?.status ?? null,
+    paymentMethod: paymentInfo?.method ?? null,
     totalMwk: order.totalMwk,
     depositMwk: order.depositMwk,
     balanceMwk: order.balanceMwk,
@@ -143,6 +149,32 @@ function stationFromRow(row: {
   };
 }
 
+async function paymentInfoByOrderId(
+  orderIds: string[]
+): Promise<Map<string, { status: PaymentStatus | null; method: string | null }>> {
+  const map = new Map<string, { status: PaymentStatus | null; method: string | null }>();
+  if (orderIds.length === 0) return map;
+  const db = createDb();
+  const rows = await db
+    .select({
+      orderId: payments.orderId,
+      status: payments.status,
+      method: payments.method,
+    })
+    .from(payments)
+    .where(inArray(payments.orderId, orderIds))
+    .orderBy(desc(payments.createdAt));
+  for (const row of rows) {
+    if (!map.has(row.orderId)) {
+      map.set(row.orderId, {
+        status: row.status as PaymentStatus,
+        method: row.method,
+      });
+    }
+  }
+  return map;
+}
+
 async function previewsByOrderId(orderIds: string[]): Promise<Map<string, OrderLinePreview[]>> {
   const map = new Map<string, OrderLinePreview[]>();
   if (orderIds.length === 0) return map;
@@ -152,6 +184,7 @@ async function previewsByOrderId(orderIds: string[]): Promise<Map<string, OrderL
       orderId: orderItems.orderId,
       name: products.name,
       quantity: orderItems.quantity,
+      unitPriceMwk: orderItems.unitPriceMwk,
       imageUrl: products.imageUrl,
     })
     .from(orderItems)
@@ -162,6 +195,7 @@ async function previewsByOrderId(orderIds: string[]): Promise<Map<string, OrderL
     list.push({
       name: row.name,
       quantity: row.quantity,
+      unitPriceMwk: row.unitPriceMwk,
       imageUrl: row.imageUrl,
     });
     map.set(row.orderId, list);
@@ -289,10 +323,11 @@ export async function listOrdersForUser(userId: string): Promise<OrderSummary[]>
     .where(eq(orders.userId, userId))
     .orderBy(desc(orders.createdAt));
   const ids = rows.map((r) => r.order.id);
-  const [counts, previews, proofs] = await Promise.all([
+  const [counts, previews, proofs, paymentInfos] = await Promise.all([
     itemCountsByOrderId(ids),
     previewsByOrderId(ids),
     latestProofByOrderId(ids),
+    paymentInfoByOrderId(ids),
   ]);
   return rows.map((r) =>
     toSummary(
@@ -304,7 +339,8 @@ export async function listOrdersForUser(userId: string): Promise<OrderSummary[]>
         name: r.customerName,
         email: r.customerEmail,
       },
-      stationFromRow({ ...r, district: r.order.district })
+      stationFromRow({ ...r, district: r.order.district }),
+      paymentInfos.get(r.order.id)
     )
   );
 }
@@ -327,10 +363,11 @@ export async function listAllOrders(): Promise<OrderSummary[]> {
     .leftJoin(deliveryStations, eq(orders.deliveryStationId, deliveryStations.id))
     .orderBy(desc(orders.createdAt));
   const ids = rows.map((r) => r.order.id);
-  const [counts, previews, proofs] = await Promise.all([
+  const [counts, previews, proofs, paymentInfos] = await Promise.all([
     itemCountsByOrderId(ids),
     previewsByOrderId(ids),
     latestProofByOrderId(ids),
+    paymentInfoByOrderId(ids),
   ]);
   return rows.map((r) =>
     toSummary(
@@ -342,7 +379,8 @@ export async function listAllOrders(): Promise<OrderSummary[]> {
         name: r.customerName,
         email: r.customerEmail,
       },
-      stationFromRow({ ...r, district: r.order.district })
+      stationFromRow({ ...r, district: r.order.district }),
+      paymentInfos.get(r.order.id)
     )
   );
 }
@@ -393,11 +431,28 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
   const latestProof = await latestProofForOrder(id);
   const balancePaid = latestProof?.status === "approved";
   const pendingChargeId =
-    row.status === "submitted" || row.status === "payment_failed"
+    row.status === "order_pending" || row.status === "submitted" || row.status === "payment_failed"
       ? (payRows
           .filter((pay) => pay.status === "pending")
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.id ?? null)
       : null;
+
+  const paymentEventRows = await db
+    .select({
+      id: paymentStatusEvents.id,
+      paymentId: paymentStatusEvents.paymentId,
+      previousStatus: paymentStatusEvents.previousStatus,
+      newStatus: paymentStatusEvents.newStatus,
+      source: paymentStatusEvents.source,
+      changedByName: paymentStatusEvents.changedByName,
+      note: paymentStatusEvents.note,
+      occurredAt: paymentStatusEvents.occurredAt,
+    })
+    .from(paymentStatusEvents)
+    .where(eq(paymentStatusEvents.orderId, id))
+    .orderBy(desc(paymentStatusEvents.occurredAt));
+
+  const latestPay = payRows[0];
 
   const eventRows = await db
     .select({
@@ -417,7 +472,16 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
       itemCount,
       [],
       latestProof?.status ?? null,
-      customer ? { name: customer.name, email: customer.email } : undefined
+      customer ? { name: customer.name, email: customer.email } : undefined,
+      stationFromRow({
+        stationId: station.id,
+        stationDistrict: station.district,
+        stationAddress: station.address,
+        stationMapsUrl: station.mapsUrl,
+        stationPhone: station.phone,
+        district: row.district,
+      }),
+      latestPay ? { status: latestPay.status as PaymentStatus, method: latestPay.method } : undefined
     ),
     shippedAt: row.shippedAt ? row.shippedAt.toISOString() : null,
     balancePaid,
@@ -434,6 +498,18 @@ export async function getOrderDetail(key: string): Promise<(OrderDetail & { user
       bankDetails: pay.bankDetails as OrderPayment["bankDetails"],
       createdAt: pay.createdAt.toISOString(),
     })),
+    paymentEvents: paymentEventRows.map(
+      (evt): PaymentStatusEvent => ({
+        id: evt.id,
+        paymentId: evt.paymentId,
+        previousStatus: evt.previousStatus,
+        newStatus: evt.newStatus,
+        source: evt.source,
+        changedByName: evt.changedByName,
+        note: evt.note,
+        occurredAt: evt.occurredAt.toISOString(),
+      })
+    ),
     events: eventRows
       .map((event) => ({
         status: asStatus(event.status),
@@ -547,6 +623,12 @@ export async function patchOrderStage(key: string, input: StagePatch): Promise<O
   }
 
   const nextStatus = input.status ?? current.status;
+  if (input.status && current.paymentStatus !== "success") {
+    throw new OrderError("Deposit payment must be marked as Success before advancing order stages", 409);
+  }
+  if (input.status && current.status === "review") {
+    throw new OrderError("Confirm the deposit payment from manual review before advancing order stages", 409);
+  }
   if (!isCanonicalStage(nextStatus)) {
     throw new OrderError("Choose one of the fulfilment stages", 400);
   }

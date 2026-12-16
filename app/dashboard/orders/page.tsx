@@ -4,16 +4,21 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatK, formatMWK } from "@/lib/format";
 import {
-  CANONICAL_STAGES,
   ORDER_STATUS_LABEL,
+  PAYMENT_STATUSES,
+  PAYMENT_STATUS_LABEL,
+  POST_DEPOSIT_STAGES,
   showsArrivalEstimate,
   stageIndex,
   type CanonicalStage,
   type OrderDetail,
+  type OrderStatus,
   type OrderSummary,
+  type PaymentStatus,
 } from "@/lib/order-types";
 import OrderFileCard from "@/components/order/OrderFileCard";
 import OrderStatusBadge from "@/components/order/OrderStatusBadge";
+import PaymentStatusBadge from "@/components/order/PaymentStatusBadge";
 import OrderTimeline from "@/components/order/OrderTimeline";
 import { FileUpload } from "@/components/ui/file-upload";
 import BrandLoader, { TableLoadingRow } from "@/components/ui/BrandLoader";
@@ -34,47 +39,12 @@ export default function DashboardOrdersPage() {
   const [needsPhoto, setNeedsPhoto] = useState(false);
   const [needsArrivalWindow, setNeedsArrivalWindow] = useState(false);
   const [query, setQuery] = useState("");
-  const [listFilter, setListFilter] = useState<"open" | "review" | "failed" | "all" | "closed">("open");
+  const [listFilter, setListFilter] = useState<"open" | "all" | "closed">("open");
+  const [paymentFilter, setPaymentFilter] = useState<"all" | "unpaid" | PaymentStatus>("all");
+  const [stageFilter, setStageFilter] = useState<"all" | OrderStatus>("all");
   const [pendingDelete, setPendingDelete] = useState<OrderSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [sweeping, setSweeping] = useState(false);
-  const [sweepMsg, setSweepMsg] = useState<string | null>(null);
-  const [keyChecking, setKeyChecking] = useState(false);
-  const [keyMsg, setKeyMsg] = useState<string | null>(null);
-
-  const handleSweep = async () => {
-    setSweeping(true);
-    setSweepMsg(null);
-    try {
-      const res = await fetch("/api/admin/payments/sweep", { method: "POST" });
-      const data = await res.json();
-      setSweepMsg(`Sweep checked ${data.checked ?? 0} charges.`);
-      await load();
-    } catch {
-      setSweepMsg("Sweep failed.");
-    } finally {
-      setSweeping(false);
-      setTimeout(() => setSweepMsg(null), 5000);
-    }
-  };
-
-  const handleKeyCheck = async () => {
-    setKeyChecking(true);
-    setKeyMsg(null);
-    try {
-      const res = await fetch("/api/admin/payments/key-check");
-      const data = await res.json();
-      if (data.status === "ok") setKeyMsg("Key healthy (404 on missing charge)");
-      else if (data.status === "bad_key") setKeyMsg("Key invalid (403 forbidden)");
-      else setKeyMsg("Paychangu unreachable");
-    } catch {
-      setKeyMsg("Check failed.");
-    } finally {
-      setKeyChecking(false);
-      setTimeout(() => setKeyMsg(null), 6000);
-    }
-  };
 
   const load = useCallback(async () => {
     setError(null);
@@ -239,15 +209,20 @@ export default function DashboardOrdersPage() {
 
   const openCount = orders.filter((order) => order.status !== "collected").length;
   const reviewCount = orders.filter((order) => order.status === "review").length;
-  const failedCount = orders.filter((order) => order.status === "payment_failed").length;
 
   const visibleOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
     return orders.filter((order) => {
       if (listFilter === "open" && order.status === "collected") return false;
       if (listFilter === "closed" && order.status !== "collected") return false;
-      if (listFilter === "review" && order.status !== "review") return false;
-      if (listFilter === "failed" && order.status !== "payment_failed") return false;
+      if (paymentFilter !== "all") {
+        if (paymentFilter === "unpaid") {
+          if (order.paymentStatus !== null) return false;
+        } else if (order.paymentStatus !== paymentFilter) {
+          return false;
+        }
+      }
+      if (stageFilter !== "all" && order.status !== stageFilter) return false;
       if (!q) return true;
       const hay = [
         order.orderNumber,
@@ -255,6 +230,7 @@ export default function DashboardOrdersPage() {
         order.customer?.name,
         order.customer?.email,
         ORDER_STATUS_LABEL[order.status],
+        order.paymentStatus ? PAYMENT_STATUS_LABEL[order.paymentStatus] : "unpaid",
         ...(order.previews ?? []).map((line) => line.name),
       ]
         .filter(Boolean)
@@ -262,83 +238,78 @@ export default function DashboardOrdersPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [orders, query, listFilter]);
+  }, [orders, query, listFilter, paymentFilter, stageFilter]);
 
   return (
     <div className="px-4 py-8 sm:px-8 sm:py-10">
-      <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="eyebrow text-gold-600">Fulfilment</p>
           <h1 className="mt-3 font-display text-3xl text-indigo-950">Orders</h1>
         </div>
-        <div className="flex w-full flex-col items-start gap-3 sm:w-auto sm:flex-row sm:items-center">
-          <PillSelect
-            id="order-list-filter"
-            ariaLabel="Order list"
-            value={listFilter}
-            onChange={(value) => setListFilter(value as "open" | "review" | "failed" | "all" | "closed")}
-            options={[
-              { value: "open", label: "Open orders" },
-              { value: "review", label: `Under review (${reviewCount})` },
-              { value: "failed", label: `Payment failed (${failedCount})` },
-              { value: "all", label: "All orders" },
-              { value: "closed", label: "Closed orders" },
-            ]}
-          />
-          <GooeyInput
-            placeholder="Search..."
-            value={query}
-            onValueChange={setQuery}
-            expandedWidth={168}
-          />
-          <button
-            type="button"
-            onClick={() => void handleSweep()}
-            disabled={sweeping}
-            className="rounded-full border border-indigo-950/15 bg-white px-3.5 py-2 text-xs font-medium text-indigo-950 hover:bg-stone-150 transition disabled:opacity-50"
-          >
-            {sweeping ? "Sweeping..." : "Sweep now"}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleKeyCheck()}
-            disabled={keyChecking}
-            className="rounded-full border border-indigo-950/15 bg-white px-3.5 py-2 text-xs font-medium text-indigo-950 hover:bg-stone-150 transition disabled:opacity-50"
-          >
-            {keyChecking ? "Checking..." : "Key check"}
-          </button>
+        <div className="flex w-full flex-col gap-2.5 lg:w-auto lg:flex-row lg:items-center">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <PillSelect
+              id="order-list-filter"
+              ariaLabel="Order scope"
+              value={listFilter}
+              onChange={(value) => setListFilter(value as "open" | "all" | "closed")}
+              options={[
+                { value: "open", label: "Open orders" },
+                { value: "closed", label: "Closed orders" },
+                { value: "all", label: "All orders" },
+              ]}
+            />
+            <PillSelect
+              id="payment-status-filter"
+              ariaLabel="Payment status"
+              value={paymentFilter}
+              onChange={(value) => setPaymentFilter(value as "all" | "unpaid" | PaymentStatus)}
+              options={[
+                { value: "all", label: "All payments" },
+                ...PAYMENT_STATUSES.map((s) => ({ value: s, label: `Pay: ${PAYMENT_STATUS_LABEL[s]}` })),
+                { value: "unpaid", label: "Pay: Unpaid" },
+              ]}
+            />
+            <div className="col-span-2 sm:col-span-1">
+              <PillSelect
+                id="order-stage-filter"
+                ariaLabel="Order stage"
+                value={stageFilter}
+                onChange={(value) => setStageFilter(value as "all" | OrderStatus)}
+                options={[
+                  { value: "all", label: "All stages" },
+                  { value: "order_pending", label: ORDER_STATUS_LABEL.order_pending },
+                  { value: "review", label: ORDER_STATUS_LABEL.review },
+                  ...POST_DEPOSIT_STAGES.map((s) => ({ value: s, label: ORDER_STATUS_LABEL[s] })),
+                ]}
+              />
+            </div>
+          </div>
+          <div className="w-full sm:w-auto">
+            <GooeyInput
+              placeholder="Search..."
+              value={query}
+              onValueChange={setQuery}
+              expandedWidth={180}
+            />
+          </div>
         </div>
       </div>
-      {(sweepMsg || keyMsg) && (
-        <p className="mt-2 text-xs font-medium text-gold-600">
-          {sweepMsg || keyMsg}
-        </p>
-      )}
       {!loading && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
           <span className="text-indigo-950/50">
             {openCount} open · {orders.length} {orders.length === 1 ? "order" : "orders"}
           </span>
           {reviewCount > 0 && (
             <button
               type="button"
-              onClick={() => setListFilter(listFilter === "review" ? "open" : "review")}
+              onClick={() => setStageFilter(stageFilter === "review" ? "all" : "review")}
               className={`rounded-full px-2.5 py-0.5 font-medium transition ${
-                listFilter === "review" ? "bg-gold-400 text-indigo-950" : "bg-gold-400/20 text-indigo-950 hover:bg-gold-400/35"
+                stageFilter === "review" ? "bg-gold-400 text-indigo-950" : "bg-gold-400/20 text-indigo-950 hover:bg-gold-400/35"
               }`}
             >
               Under review: {reviewCount}
-            </button>
-          )}
-          {failedCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setListFilter(listFilter === "failed" ? "open" : "failed")}
-              className={`rounded-full px-2.5 py-0.5 font-medium transition ${
-                listFilter === "failed" ? "bg-rust text-white" : "bg-rust/10 text-rust hover:bg-rust/20"
-              }`}
-            >
-              Payment failed: {failedCount}
             </button>
           )}
         </div>
@@ -365,7 +336,7 @@ export default function DashboardOrdersPage() {
                   <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{o.orderNumber}</p>
                   <p className="mt-1 text-xs text-indigo-950/45">{o.district}</p>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
                   <StatusButton order={o} onOpen={openTimestamps} onReview={setReviewTarget} />
                   <RowActions
                     label={o.orderNumber}
@@ -377,6 +348,9 @@ export default function DashboardOrdersPage() {
                     }}
                   />
                 </div>
+              </div>
+              <div className="mt-2">
+                <PaymentStatusBadge status={o.paymentStatus} />
               </div>
               <h2 className="mt-3 font-display text-xl tracking-tight text-indigo-950">{o.customer?.name ?? "—"}</h2>
               <p className="mt-1 text-xs text-indigo-950/40">{o.customer?.email}</p>
@@ -441,7 +415,10 @@ export default function DashboardOrdersPage() {
                 <td className="px-6 py-4 text-sm text-indigo-950">{formatK(o.depositMwk)}</td>
                 <td className="px-6 py-4 text-sm text-indigo-950">{formatK(o.balanceMwk)}</td>
                 <td className="px-6 py-4">
-                  <StatusButton order={o} onOpen={openTimestamps} onReview={setReviewTarget} />
+                  <div className="flex flex-col items-start gap-1.5">
+                    <StatusButton order={o} onOpen={openTimestamps} onReview={setReviewTarget} />
+                    <PaymentStatusBadge status={o.paymentStatus} />
+                  </div>
                   {showsArrivalEstimate(o.status) && o.estimatedReadyAt && (
                     <p className="mt-2 text-xs text-indigo-950/50">
                       Ready {new Date(o.estimatedReadyAt).toLocaleDateString("en-GB")}
@@ -546,11 +523,20 @@ function StatusButton({
   );
 }
 
-function OrderDetailsBlock({ order }: { order: OrderSummary }) {
+function OrderDetailsBlock({ order, detail }: { order: OrderSummary; detail?: OrderDetail | null }) {
+  const items = detail?.lines
+    ? detail.lines.map((l) => ({ name: l.name, quantity: l.quantity, lineTotal: l.unitPriceMwk * l.quantity }))
+    : (order.previews ?? []).map((p) => ({
+        name: p.name,
+        quantity: p.quantity,
+        lineTotal: p.unitPriceMwk != null ? p.unitPriceMwk * p.quantity : null,
+      }));
+
   return (
     <>
-      <h3 className="mt-2 font-display text-2xl text-indigo-950">Details</h3>
-      <p className="mt-1 text-sm text-indigo-950/45">{order.customer?.name ?? "Order"}</p>
+      <h3 className="mt-2 font-display text-2xl text-indigo-950">Order &amp; User Details</h3>
+      <p className="mt-1 text-sm font-medium text-indigo-950">{order.customer?.name ?? "Customer"}</p>
+      {order.customer?.email && <p className="text-xs text-indigo-950/50">{order.customer.email}</p>}
       <dl className="mt-4 space-y-2 text-sm text-indigo-950">
         <div className="flex items-baseline justify-between gap-4">
           <dt className="text-indigo-950/45">Full amount</dt>
@@ -577,7 +563,233 @@ function OrderDetailsBlock({ order }: { order: OrderSummary }) {
           </dd>
         </div>
       </dl>
+      {items.length > 0 && (
+        <div className="mt-4 border-t border-indigo-950/10 pt-3">
+          <p className="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-indigo-950/45">Cart Items ({items.length})</p>
+          <ul className="mt-2 space-y-1.5 text-xs text-indigo-950">
+            {items.map((item, idx) => (
+              <li key={`${item.name}-${idx}`} className="flex items-start justify-between gap-3">
+                <span className="text-indigo-950/85">
+                  <span className="font-mono text-indigo-950/50">{item.quantity}×</span> {item.name}
+                </span>
+                {item.lineTotal != null && (
+                  <span className="shrink-0 font-mono text-indigo-950">{formatMWK(item.lineTotal)}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </>
+  );
+}
+
+function DepositPaymentDetailsSection({
+  detail,
+  onUpdated,
+}: {
+  detail: OrderDetail | null;
+  onUpdated: () => void;
+}) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [nextStatus, setNextStatus] = useState<PaymentStatus>("success");
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  if (!detail || !detail.payments || detail.payments.length === 0) {
+    return (
+      <div className="mt-6 rounded-2xl border border-indigo-950/10 bg-stone-150/50 p-4">
+        <h4 className="font-display text-lg text-indigo-950">Deposit Payment Details</h4>
+        <p className="mt-2 text-xs text-indigo-950/50">No deposit payment attempt recorded yet.</p>
+      </div>
+    );
+  }
+
+  const submitStatus = async (paymentId: string) => {
+    setSaving(true);
+    setErr(null);
+    try {
+      const res = await fetch(`/api/admin/payments/${paymentId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus, note }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Could not update payment status");
+      setEditingId(null);
+      setNote("");
+      onUpdated();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Could not update payment status");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mt-6 rounded-2xl border border-indigo-950/10 bg-stone-150/50 p-4">
+      <h4 className="font-display text-lg text-indigo-950">Deposit Payment Details</h4>
+      <div className="mt-3 space-y-3">
+        {detail.payments.map((p) => {
+          const isEditing = editingId === p.id;
+          return (
+            <div key={p.id} className="rounded-xl border border-indigo-950/10 bg-white p-3 text-xs text-indigo-950 shadow-sm">
+              <div className="flex items-center justify-between border-b border-indigo-950/10 pb-1.5">
+                <span className="font-semibold uppercase tracking-wider text-indigo-950/70">
+                  {p.method.replace("_", " ")}
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className={`rounded-full px-2 py-0.5 text-[0.65rem] font-semibold ${
+                    p.status === "success"
+                      ? "bg-moss/10 text-moss"
+                      : p.status === "pending"
+                      ? "bg-gold-500/10 text-gold-700"
+                      : "bg-rust/10 text-rust"
+                  }`}>
+                    {p.status}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isEditing) {
+                        setEditingId(null);
+                        setErr(null);
+                      } else {
+                        setEditingId(p.id);
+                        setNextStatus((PAYMENT_STATUSES.includes(p.status as PaymentStatus) ? p.status : "success") as PaymentStatus);
+                        setNote("");
+                        setErr(null);
+                      }
+                    }}
+                    className="rounded-full border border-indigo-950/15 px-2 py-0.5 text-[0.65rem] font-medium text-indigo-950/70 hover:bg-stone-150"
+                  >
+                    {isEditing ? "Cancel" : "Change status"}
+                  </button>
+                </div>
+              </div>
+              <dl className="mt-2 space-y-1">
+                {p.mobile && (
+                  <div className="flex justify-between">
+                    <dt className="text-indigo-950/50">Mobile</dt>
+                    <dd className="font-mono">{p.mobile}</dd>
+                  </div>
+                )}
+                {p.feeMwk != null && (
+                  <div className="flex justify-between">
+                    <dt className="text-indigo-950/50">Fee</dt>
+                    <dd className="font-mono">{formatMWK(p.feeMwk)}</dd>
+                  </div>
+                )}
+                {p.ids?.ref && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-indigo-950/50">Ref</dt>
+                    <dd className="font-mono truncate" title={p.ids.ref}>{p.ids.ref}</dd>
+                  </div>
+                )}
+                {p.ids?.trace && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-indigo-950/50">Trace</dt>
+                    <dd className="font-mono truncate" title={p.ids.trace}>{p.ids.trace}</dd>
+                  </div>
+                )}
+                {p.ids?.receipt && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-indigo-950/50">Receipt</dt>
+                    <dd className="font-mono truncate" title={p.ids.receipt}>{p.ids.receipt}</dd>
+                  </div>
+                )}
+                {(p.bankDetails?.payer?.name ?? p.bankDetails?.payer_account_name) && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-indigo-950/50">Payer Name</dt>
+                    <dd className="font-medium truncate">{p.bankDetails?.payer?.name ?? p.bankDetails?.payer_account_name}</dd>
+                  </div>
+                )}
+                {(p.bankDetails?.payer?.number ?? p.bankDetails?.payer_account_number) && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-indigo-950/50">Payer Account</dt>
+                    <dd className="font-mono">{p.bankDetails?.payer?.number ?? p.bankDetails?.payer_account_number}</dd>
+                  </div>
+                )}
+                {(p.bankDetails?.payer?.bank ?? p.bankDetails?.payer_bank) && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-indigo-950/50">Payer Bank</dt>
+                    <dd className="truncate">{p.bankDetails?.payer?.bank ?? p.bankDetails?.payer_bank}</dd>
+                  </div>
+                )}
+              </dl>
+              {p.note && (
+                <p className="mt-2 border-t border-indigo-950/10 pt-1.5 text-[0.7rem] text-rust">
+                  <span className="font-medium">Note:</span> {p.note}
+                </p>
+              )}
+              {isEditing && (
+                <div className="mt-3 space-y-2 border-t border-indigo-950/10 pt-3">
+                  <label className="block text-[0.7rem] font-medium text-indigo-950/70">
+                    New payment status
+                    <select
+                      value={nextStatus}
+                      onChange={(e) => setNextStatus(e.target.value as PaymentStatus)}
+                      disabled={saving}
+                      className="mt-1 w-full rounded-xl border border-indigo-950/15 bg-white px-2.5 py-1.5 text-xs text-indigo-950"
+                    >
+                      {PAYMENT_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {PAYMENT_STATUS_LABEL[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-[0.7rem] font-medium text-indigo-950/70">
+                    Reason (audit trail)
+                    <input
+                      type="text"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="e.g. Verified bank transfer in Paychangu dashboard"
+                      disabled={saving}
+                      className="mt-1 w-full rounded-xl border border-indigo-950/15 px-2.5 py-1.5 text-xs text-indigo-950"
+                    />
+                  </label>
+                  {err && <p className="text-[0.7rem] text-rust">{err}</p>}
+                  <button
+                    type="button"
+                    disabled={saving || note.trim().length < 3 || nextStatus === p.status}
+                    onClick={() => void submitStatus(p.id)}
+                    className="rounded-full bg-indigo-950 px-3.5 py-1.5 text-[0.7rem] font-medium text-ivory hover:bg-indigo-900 disabled:opacity-50"
+                  >
+                    {saving ? "Saving..." : "Save payment status"}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {detail.paymentEvents && detail.paymentEvents.length > 0 && (
+        <div className="mt-4 border-t border-indigo-950/10 pt-3">
+          <p className="text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-indigo-950/45">Payment Audit Trail</p>
+          <ul className="mt-2 space-y-2 text-[0.7rem] text-indigo-950/80">
+            {detail.paymentEvents.map((evt) => (
+              <li key={evt.id} className="rounded-xl bg-white/80 px-3 py-2 border border-indigo-950/5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-indigo-950">
+                    {evt.previousStatus ?? "created"} → {evt.newStatus}
+                  </span>
+                  <span className="text-[0.65rem] text-indigo-950/45">
+                    {new Date(evt.occurredAt).toLocaleString("en-GB")}
+                  </span>
+                </div>
+                {evt.changedByName && (
+                  <p className="mt-0.5 text-[0.65rem] text-indigo-950/55">By {evt.changedByName} ({evt.source})</p>
+                )}
+                {evt.note && <p className="mt-0.5 text-indigo-950/70">{evt.note}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -630,7 +842,7 @@ function TimestampsDialog({ order, onClose, onChanged }: { order: OrderSummary; 
           <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{order.orderNumber}</p>
           <DialogClose onClick={onClose} />
         </div>
-        <OrderDetailsBlock order={order} />
+        <OrderDetailsBlock order={order} detail={detail} />
         {order.status === "review" && (
           <div className="mt-4 rounded-2xl border border-gold-400/40 bg-gold-400/10 p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-indigo-950">Manual Review Required</p>
@@ -675,86 +887,16 @@ function TimestampsDialog({ order, onClose, onChanged }: { order: OrderSummary; 
             </div>
           </div>
         )}
-        {detail && detail.payments && detail.payments.length > 0 && (
-          <div className="mt-6 rounded-2xl border border-indigo-950/10 bg-stone-150/50 p-4">
-            <h4 className="font-display text-lg text-indigo-950">Deposit Payment</h4>
-            <div className="mt-3 space-y-2">
-              {detail.payments.map((p) => (
-                <div key={p.id} className="rounded-xl border border-indigo-950/10 bg-white p-3 text-xs text-indigo-950 shadow-sm">
-                  <div className="flex items-center justify-between border-b border-indigo-950/10 pb-1.5">
-                    <span className="font-semibold uppercase tracking-wider text-indigo-950/70">
-                      {p.method.replace("_", " ")}
-                    </span>
-                    <span className={`rounded-full px-2 py-0.5 text-[0.65rem] font-semibold ${
-                      p.status === "success"
-                        ? "bg-moss/10 text-moss"
-                        : p.status === "pending"
-                        ? "bg-gold-500/10 text-gold-700"
-                        : "bg-rust/10 text-rust"
-                    }`}>
-                      {p.status}
-                    </span>
-                  </div>
-                  <dl className="mt-2 space-y-1">
-                    {p.mobile && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Mobile</dt>
-                        <dd className="font-mono">{p.mobile}</dd>
-                      </div>
-                    )}
-                    {p.feeMwk != null && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Fee</dt>
-                        <dd className="font-mono">{formatMWK(p.feeMwk)}</dd>
-                      </div>
-                    )}
-                    {p.ids?.ref && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Ref</dt>
-                        <dd className="font-mono truncate" title={p.ids.ref}>{p.ids.ref}</dd>
-                      </div>
-                    )}
-                    {p.ids?.trace && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Trace</dt>
-                        <dd className="font-mono truncate" title={p.ids.trace}>{p.ids.trace}</dd>
-                      </div>
-                    )}
-                    {p.ids?.receipt && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Receipt</dt>
-                        <dd className="font-mono truncate" title={p.ids.receipt}>{p.ids.receipt}</dd>
-                      </div>
-                    )}
-                    {(p.bankDetails?.payer?.name ?? p.bankDetails?.payer_account_name) && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Payer Name</dt>
-                        <dd className="font-medium truncate">{p.bankDetails?.payer?.name ?? p.bankDetails?.payer_account_name}</dd>
-                      </div>
-                    )}
-                    {(p.bankDetails?.payer?.number ?? p.bankDetails?.payer_account_number) && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Payer Account</dt>
-                        <dd className="font-mono">{p.bankDetails?.payer?.number ?? p.bankDetails?.payer_account_number}</dd>
-                      </div>
-                    )}
-                    {(p.bankDetails?.payer?.bank ?? p.bankDetails?.payer_bank) && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Payer Bank</dt>
-                        <dd className="truncate">{p.bankDetails?.payer?.bank ?? p.bankDetails?.payer_bank}</dd>
-                      </div>
-                    )}
-                  </dl>
-                  {p.note && (
-                    <p className="mt-2 border-t border-indigo-950/10 pt-1 text-[0.7rem] text-rust">
-                      <span className="font-medium">Note:</span> {p.note}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        <DepositPaymentDetailsSection
+          detail={detail}
+          onUpdated={() => {
+            onChanged();
+            void (async () => {
+              const res = await fetch(`/api/orders/${order.id}`);
+              if (res.ok) setDetail((await res.json()) as OrderDetail);
+            })();
+          }}
+        />
         <h3 className="mt-6 font-display text-2xl text-indigo-950">Stage timestamps</h3>
         <div className="mt-3 rounded-2xl border border-indigo-950/10 bg-stone-150/60 p-4">
           {!ready ? (
@@ -864,10 +1006,12 @@ function StageDialog({
       cancelled = true;
     };
   }, [mode, order.id, order.status]);
-  const stages =
-    mode === "edit"
-      ? [...CANONICAL_STAGES]
-      : CANONICAL_STAGES.filter((stage) => stageIndex(stage) > stageIndex(order.status));
+  const paymentConfirmed = order.paymentStatus === "success" && order.status !== "order_pending" && order.status !== "review";
+  const stages = !paymentConfirmed
+    ? []
+    : mode === "edit"
+    ? [...POST_DEPOSIT_STAGES]
+    : POST_DEPOSIT_STAGES.filter((stage) => stageIndex(stage) > stageIndex(order.status));
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -933,7 +1077,14 @@ function StageDialog({
             {ORDER_STATUS_LABEL[order.status]} (current)
           </p>
         )}
-        {stages.length === 0 ? (
+        {!paymentConfirmed ? (
+          <div className="mt-5 rounded-2xl border border-rust/25 bg-rust/5 p-4 text-sm text-indigo-950">
+            <p className="font-medium text-rust">Order stages locked</p>
+            <p className="mt-1 text-xs text-indigo-950/75">
+              This order cannot move to fulfilment stages until its deposit payment status is updated to <span className="font-semibold">Success</span>. Open the order&apos;s details to update the deposit payment status first.
+            </p>
+          </div>
+        ) : stages.length === 0 ? (
           <p className="mt-5 text-sm text-indigo-950/50">This order is already at the last stage.</p>
         ) : (
           <ul className={`${mode === "update" ? "mt-2" : "mt-5"} space-y-2`}>
@@ -1100,7 +1251,7 @@ function ReviewProofDialog({
           <p className="font-mono text-[0.65rem] tracking-[0.18em] text-gold-600">{order.orderNumber}</p>
           <DialogClose onClick={() => !saving && onClose()} />
         </div>
-        <OrderDetailsBlock order={order} />
+        <OrderDetailsBlock order={order} detail={detail} />
         {order.status === "review" && (
           <div className="mt-4 rounded-2xl border border-gold-400/40 bg-gold-400/10 p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-indigo-950">Manual Review Required</p>
@@ -1145,86 +1296,16 @@ function ReviewProofDialog({
             </div>
           </div>
         )}
-        {detail && detail.payments && detail.payments.length > 0 && (
-          <div className="mt-6 rounded-2xl border border-indigo-950/10 bg-stone-150/50 p-4">
-            <h4 className="font-display text-lg text-indigo-950">Deposit Payment</h4>
-            <div className="mt-3 space-y-2">
-              {detail.payments.map((p) => (
-                <div key={p.id} className="rounded-xl border border-indigo-950/10 bg-white p-3 text-xs text-indigo-950 shadow-sm">
-                  <div className="flex items-center justify-between border-b border-indigo-950/10 pb-1.5">
-                    <span className="font-semibold uppercase tracking-wider text-indigo-950/70">
-                      {p.method.replace("_", " ")}
-                    </span>
-                    <span className={`rounded-full px-2 py-0.5 text-[0.65rem] font-semibold ${
-                      p.status === "success"
-                        ? "bg-moss/10 text-moss"
-                        : p.status === "pending"
-                        ? "bg-gold-500/10 text-gold-700"
-                        : "bg-rust/10 text-rust"
-                    }`}>
-                      {p.status}
-                    </span>
-                  </div>
-                  <dl className="mt-2 space-y-1">
-                    {p.mobile && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Mobile</dt>
-                        <dd className="font-mono">{p.mobile}</dd>
-                      </div>
-                    )}
-                    {p.feeMwk != null && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Fee</dt>
-                        <dd className="font-mono">{formatMWK(p.feeMwk)}</dd>
-                      </div>
-                    )}
-                    {p.ids?.ref && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Ref</dt>
-                        <dd className="font-mono truncate" title={p.ids.ref}>{p.ids.ref}</dd>
-                      </div>
-                    )}
-                    {p.ids?.trace && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Trace</dt>
-                        <dd className="font-mono truncate" title={p.ids.trace}>{p.ids.trace}</dd>
-                      </div>
-                    )}
-                    {p.ids?.receipt && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Receipt</dt>
-                        <dd className="font-mono truncate" title={p.ids.receipt}>{p.ids.receipt}</dd>
-                      </div>
-                    )}
-                    {(p.bankDetails?.payer?.name ?? p.bankDetails?.payer_account_name) && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Payer Name</dt>
-                        <dd className="font-medium truncate">{p.bankDetails?.payer?.name ?? p.bankDetails?.payer_account_name}</dd>
-                      </div>
-                    )}
-                    {(p.bankDetails?.payer?.number ?? p.bankDetails?.payer_account_number) && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Payer Account</dt>
-                        <dd className="font-mono">{p.bankDetails?.payer?.number ?? p.bankDetails?.payer_account_number}</dd>
-                      </div>
-                    )}
-                    {(p.bankDetails?.payer?.bank ?? p.bankDetails?.payer_bank) && (
-                      <div className="flex justify-between">
-                        <dt className="text-indigo-950/50">Payer Bank</dt>
-                        <dd className="truncate">{p.bankDetails?.payer?.bank ?? p.bankDetails?.payer_bank}</dd>
-                      </div>
-                    )}
-                  </dl>
-                  {p.note && (
-                    <p className="mt-2 border-t border-indigo-950/10 pt-1 text-[0.7rem] text-rust">
-                      <span className="font-medium">Note:</span> {p.note}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        <DepositPaymentDetailsSection
+          detail={detail}
+          onUpdated={() => {
+            onReviewed();
+            void (async () => {
+              const res = await fetch(`/api/orders/${order.id}`);
+              if (res.ok) setDetail((await res.json()) as OrderDetail);
+            })();
+          }}
+        />
         {error && <p className="mt-4 text-sm text-rust">{error}</p>}
         <h3 className="mt-6 font-display text-2xl text-indigo-950">Stage timestamps</h3>
         <div className="mt-3 rounded-2xl border border-indigo-950/10 bg-stone-150/60 p-4">
