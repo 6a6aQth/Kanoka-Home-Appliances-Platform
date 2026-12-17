@@ -12,7 +12,7 @@ export default function Footer() {
 
   return (
     <footer className="border-t border-indigo-950/10 bg-indigo-950 text-ivory">
-      <div className="mx-auto max-w-7xl px-6 py-16 lg:px-10">
+      <div className="mx-auto max-w-7xl px-6 pt-16 pb-8 lg:px-10">
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
           <div>
             <span className="font-display text-xl tracking-wide text-ivory">KANOKA</span>
@@ -69,7 +69,7 @@ export default function Footer() {
           </div>
         </div>
       </div>
-      <div className="bg-black py-6 text-center text-gray-500">
+      <div className="bg-black py-5 text-center text-gray-500">
         <p className="text-sm">Powered By</p>
         <LinkPreview
           url="https://www.midascreed.com/"
