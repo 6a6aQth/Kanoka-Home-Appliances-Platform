@@ -28,11 +28,11 @@ export default function Footer() {
           <div>
             <p className="eyebrow text-gold-400/80">Showroom</p>
             <ul className="mt-4 space-y-2.5 text-sm text-ivory/70">
-              <li><Link href="/products?category=Washing+Machines" className="hover:text-gold-300">Washing Machines</Link></li>
-              <li><Link href="/products?category=Televisions" className="hover:text-gold-300">Televisions</Link></li>
-              <li><Link href="/products?category=Microwaves" className="hover:text-gold-300">Microwaves</Link></li>
-              <li><Link href="/products?category=Refrigerators" className="hover:text-gold-300">Refrigerators</Link></li>
-              <li><Link href="/products?category=Cookers" className="hover:text-gold-300">Cookers</Link></li>
+              <li><Link href="/products?category=Front+Load+Washing+Machine" className="hover:text-gold-300">Washing Machines</Link></li>
+              <li><Link href="/products?category=Smart+TV" className="hover:text-gold-300">Televisions</Link></li>
+              <li><Link href="/products?category=Microwave" className="hover:text-gold-300">Microwaves</Link></li>
+              <li><Link href="/products?category=Refridgerator" className="hover:text-gold-300">Refrigerators</Link></li>
+              <li><Link href="/products?category=Gas+Cooker" className="hover:text-gold-300">Cookers</Link></li>
               <li><Link href="/bundles" className="hover:text-gold-300">Smart Bundles</Link></li>
             </ul>
           </div>

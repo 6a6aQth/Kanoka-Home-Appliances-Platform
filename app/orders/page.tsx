@@ -12,6 +12,7 @@ import OrderStatusBadge from "@/components/order/OrderStatusBadge";
 import PaymentStatusBadge from "@/components/order/PaymentStatusBadge";
 import BrandLoader from "@/components/ui/BrandLoader";
 import { GooeyInput } from "@/components/ui/gooey-input";
+import { PillSelect } from "@/components/ui/PillSelect";
 
 function AccountBack() {
   return (
@@ -30,6 +31,7 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "pending">("all");
 
   useEffect(() => {
     if (isPending) return;
@@ -67,8 +69,11 @@ export default function OrdersPage() {
 
   const visibleOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return orders;
     return orders.filter((order) => {
+      const isPending = order.status === "order_pending" || order.status === "submitted" || order.status === "payment_failed";
+      if (statusFilter === "active" && isPending) return false;
+      if (statusFilter === "pending" && !isPending) return false;
+      if (!q) return true;
       const hay = [
         order.orderNumber,
         order.district,
@@ -79,7 +84,7 @@ export default function OrdersPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [orders, query]);
+  }, [orders, query, statusFilter]);
 
   if (!ready || isPending || !user || loading) {
     return <BrandLoader label="Loading orders" />;
@@ -120,12 +125,25 @@ export default function OrdersPage() {
           <p className="eyebrow text-gold-600">Account</p>
           <h1 className="mt-3 font-display text-4xl text-indigo-950">Your orders · {orders.length}</h1>
         </div>
-        <GooeyInput
-          placeholder="Search..."
-          value={query}
-          onValueChange={setQuery}
-          expandedWidth={168}
-        />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <PillSelect
+            id="customer-orders-filter"
+            ariaLabel="Filter orders"
+            value={statusFilter}
+            onChange={(value) => setStatusFilter(value as "all" | "active" | "pending")}
+            options={[
+              { value: "all", label: "All orders" },
+              { value: "active", label: "Confirmed & active" },
+              { value: "pending", label: "Order Pending" },
+            ]}
+          />
+          <GooeyInput
+            placeholder="Search..."
+            value={query}
+            onValueChange={setQuery}
+            expandedWidth={168}
+          />
+        </div>
       </div>
 
       {visibleOrders.length === 0 ? (

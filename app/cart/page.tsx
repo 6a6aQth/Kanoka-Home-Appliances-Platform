@@ -47,6 +47,7 @@ export default function CartPage() {
     balanceMwk: number;
     itemCount: number;
   } | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const placedRef = useRef(placed);
   placedRef.current = placed;
 
@@ -370,7 +371,7 @@ export default function CartPage() {
           )}
           {stationsError && <p className="mt-2 text-xs text-gold-300">{stationsError}</p>}
           <MobileMoneyForm
-            key={placed?.orderId ?? "new"}
+            key={retryKey}
             payLabel="Pay deposit"
             fieldId="cart-mobile"
             disabled={!placed && (!stationId || blocked || lines.length === 0)}
@@ -398,6 +399,7 @@ export default function CartPage() {
                       await refresh();
                       placedRef.current = null;
                       setPlaced(null);
+                      setRetryKey((k) => k + 1);
                     }
                   }
                 : undefined

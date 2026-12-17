@@ -5,26 +5,31 @@ import { OrganicButton } from "@/components/ui/organic-button";
 const departments = [
   {
     name: "Cookers",
+    category: "Gas Cooker",
     image: "/Cookers.jpg",
     copy: "Gas, electric & built-in ovens",
   },
   {
     name: "Microwaves",
+    category: "Microwave",
     image: "/Microwaves.webp",
     copy: "Solo, grill & digital models",
   },
   {
     name: "Refrigerators",
+    category: "Refridgerator",
     image: "/Refrigerators.webp",
     copy: "Single & double door cooling",
   },
   {
     name: "Televisions",
+    category: "Smart TV",
     image: "/Televisions.webp",
     copy: "HD to Neo QLED, 32\" to 85\"",
   },
   {
     name: "Washing Machines",
+    category: "Front Load Washing Machine",
     image: "/Washing Machines.jpg",
     copy: "Front loaders, top loaders & combos",
   },
@@ -43,7 +48,7 @@ export default function CategoryGrid() {
 
       <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
         {departments.map((department) => (
-          <Link key={department.name} href={`/products?category=${encodeURIComponent(department.name)}`} className="group">
+          <Link key={department.name} href={`/products?category=${encodeURIComponent(department.category)}`} className="group">
             <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-indigo-plinth transition-transform duration-500 group-hover:-translate-y-1">
               <Image src={department.image} alt={department.name} fill className="object-cover" />
             </div>

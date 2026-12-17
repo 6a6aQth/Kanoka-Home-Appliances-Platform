@@ -43,10 +43,21 @@ export default function ProductsBrowser({
   initialCategory?: string;
 }) {
   const [typeSlug, setTypeSlug] = useState<string>("All");
-  const [category, setCategory] = useState<string>(() => {
-    const match = categories.find((row) => row.name === initialCategory || row.slug === initialCategory);
+  const resolveCategory = (raw?: string) => {
+    if (!raw) return "All";
+    const match = categories.find(
+      (row) => row.name.toLowerCase() === raw.toLowerCase() || row.slug.toLowerCase() === raw.toLowerCase()
+    );
     return match?.name ?? "All";
-  });
+  };
+  const [category, setCategory] = useState<string>(() => resolveCategory(initialCategory));
+
+  useEffect(() => {
+    if (initialCategory !== undefined) {
+      setCategory(resolveCategory(initialCategory));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCategory]);
   const [brand, setBrand] = useState<string>("All");
   const [priceBracketId, setPriceBracketId] = useState<string>("All");
   const [sort, setSort] = useState<(typeof sortOptions)[number]["value"]>("featured");

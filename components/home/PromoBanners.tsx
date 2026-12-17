@@ -7,7 +7,7 @@ export default function PromoBanners({ variant }: { variant: "showroom" | "kitch
     return (
       <section className="bg-ivory">
         <Link
-          href="/products?category=Cookers"
+          href="/products?category=Gas+Cooker"
           className="mx-auto flex min-h-[220px] max-w-7xl flex-col items-center justify-center px-6 py-14 text-center lg:px-10"
         >
           <p className="eyebrow text-gold-600">Kitchen</p>
