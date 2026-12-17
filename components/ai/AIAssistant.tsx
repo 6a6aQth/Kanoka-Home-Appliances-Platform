@@ -36,6 +36,7 @@ export default function AIAssistant() {
     },
   ]);
   const [typing, setTyping] = useState(false);
+  const [hideOverFooter, setHideOverFooter] = useState(false);
   const [knowledge, setKnowledge] = useState<AssistantKnowledge>({ products: [], bundles: [], stations: [] });
   const loadedRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -48,6 +49,18 @@ export default function AIAssistant() {
     const onOpen = () => setOpen(true);
     window.addEventListener(OPEN_ASSISTANT_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpen);
+  }, []);
+
+  useEffect(() => {
+    const target = document.getElementById("powered-by-midascreed");
+    if (!target || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setHideOverFooter(Boolean(entry?.isIntersecting)),
+      { threshold: 0.05 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [pathname]);
   }, []);
 
   useEffect(() => {
@@ -113,7 +126,9 @@ export default function AIAssistant() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ask Kanoka"
-        className={`fixed bottom-5 right-5 z-40 h-12 w-12 items-center justify-center rounded-full bg-indigo-950 text-ivory shadow-plinth transition hover:bg-indigo-900 ${open ? "hidden" : "flex"}`}
+        className={`fixed bottom-5 right-5 z-40 h-12 w-12 items-center justify-center rounded-full bg-indigo-950 text-ivory shadow-plinth transition hover:bg-indigo-900 ${
+          open || hideOverFooter ? "hidden" : "flex"
+        }`}
       >
         <Sparkles className="h-4 w-4 text-gold-400" />
       </button>

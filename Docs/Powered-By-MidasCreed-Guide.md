@@ -154,7 +154,7 @@ export const LinkPreview = ({
       >
         <HoverCardPrimitive.Trigger
           onMouseMove={handleMouseMove}
-          className={cn("text-black dark:text-white", className)}
+          className={cn(className ?? "text-black dark:text-white")}
           href={url}
         >
           {children}
@@ -221,16 +221,19 @@ In the project's footer component (e.g., `components/footer.tsx`):
 import { LinkPreview } from "@/components/ui/link-preview"
 ```
 
-2. Place the following block at the **very bottom** of the footer (edge-to-edge on a solid `bg-black` strip, directly below the main footer/copyright section, so `"Powered By"` sits in `text-gray-500` and `"MidasCreed"` always renders in blue `text-blue-500` on black):
+2. Place the following block at the **very bottom** of the footer (edge-to-edge on a solid `bg-black` strip with a fixed `h-16` / 64px vertical space, directly below the main footer/copyright section, so `"Powered By"` sits in `text-gray-500` and `"MidasCreed"` always renders in blue `text-blue-500` on black):
 
 ```tsx
-<div className="bg-black py-6 text-center text-gray-500">
-  <p className="text-sm">Powered By</p>
+<div
+  id="powered-by-midascreed"
+  className="flex h-16 flex-col items-center justify-center bg-black text-center text-gray-500"
+>
+  <p className="text-xs leading-tight">Powered By</p>
   <LinkPreview
     url="https://www.midascreed.com/"
     imageSrc="/LinkPreview.png"
     isStatic
-    className="mt-1 inline-block font-medium text-blue-500 hover:text-blue-400"
+    className="mt-0.5 inline-block text-sm font-medium leading-tight text-blue-500 hover:text-blue-400"
   >
     MidasCreed
   </LinkPreview>

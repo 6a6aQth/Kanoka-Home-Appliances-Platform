@@ -69,13 +69,16 @@ export default function Footer() {
           </div>
         </div>
       </div>
-      <div className="bg-black py-5 text-center text-gray-500">
-        <p className="text-sm">Powered By</p>
+      <div
+        id="powered-by-midascreed"
+        className="flex h-16 flex-col items-center justify-center bg-black text-center text-gray-500"
+      >
+        <p className="text-xs leading-tight">Powered By</p>
         <LinkPreview
           url="https://www.midascreed.com/"
           imageSrc="/LinkPreview.png"
           isStatic
-          className="mt-1 inline-block font-medium text-blue-500 hover:text-blue-400"
+          className="mt-0.5 inline-block text-sm font-medium leading-tight text-blue-500 hover:text-blue-400"
         >
           MidasCreed
         </LinkPreview>
