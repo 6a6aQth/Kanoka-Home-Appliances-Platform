@@ -34,16 +34,16 @@ export default function PromoBanners({ variant }: { variant: "showroom" | "kitch
             Washing machines, televisions, fridges and cookers, ready to collect from four stations.
           </p>
         </div>
-        <div className="relative px-4 pb-6 pt-28 sm:px-6 sm:pt-36">
-          <div className="pointer-events-none absolute inset-x-0 top-0 aspect-[738/338] w-full">
+        <div className="relative overflow-hidden px-4 pb-8 pt-20 sm:px-6 sm:pb-10 sm:pt-28">
+          <div className="pointer-events-none absolute inset-0">
             <Image
               src="/Banner-Image.png"
               alt="Washers, fridges, and kitchen appliances"
               fill
-              className="object-contain object-top"
+              className="scale-110 object-cover object-center"
               sizes="100vw"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-indigo-950 via-indigo-950/35 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-indigo-950/85 via-indigo-950/35 to-indigo-950/50" />
           </div>
           <div className="relative z-10">
             <KanokaIsland />
