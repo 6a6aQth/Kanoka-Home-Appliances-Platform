@@ -10,6 +10,8 @@ import {
 } from "@/lib/cart";
 import { isUuid } from "@/lib/uuid";
 
+export const dynamic = "force-dynamic";
+
 function cartError(err: unknown) {
   if (err instanceof CartError) {
     return NextResponse.json({ error: err.message }, { status: err.status });
@@ -26,7 +28,7 @@ export async function GET() {
   const result = await requireCustomer();
   if (!isCustomerGuard(result)) return result;
   const cart = await getCart(result.user.id, result.user.district);
-  return NextResponse.json(cart);
+  return NextResponse.json(cart, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {

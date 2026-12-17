@@ -5,6 +5,7 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
 import { loginHref } from "@/lib/auth/safe-next";
 import { formatMWK } from "@/lib/format";
 import type { BalanceProofStatus, OrderDetail } from "@/lib/order-types";
@@ -24,6 +25,7 @@ export default function OrderDetailPage() {
   const pathname = usePathname();
   const params = useParams<{ id: string }>();
   const { user, isPending } = useAuth();
+  const { refresh: refreshCart } = useCart();
   const [ready, setReady] = useState(false);
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -172,7 +174,10 @@ export default function OrderDetailPage() {
             type="button"
             onClick={async () => {
               const res = await fetch(`/api/orders/${order.orderNumber}/retry`, { method: "POST" });
-              if (res.ok) router.push("/cart");
+              if (res.ok) {
+                await refreshCart();
+                router.push("/cart");
+              }
             }}
             className="mt-4 rounded-full bg-indigo-950 px-5 py-2.5 text-xs font-medium text-ivory hover:bg-indigo-900"
           >
@@ -192,7 +197,10 @@ export default function OrderDetailPage() {
                 type="button"
                 onClick={async () => {
                   const res = await fetch(`/api/orders/${order.orderNumber}/retry`, { method: "POST" });
-                  if (res.ok) router.push("/cart");
+                  if (res.ok) {
+                    await refreshCart();
+                    router.push("/cart");
+                  }
                 }}
                 className="mt-4 rounded-full bg-indigo-950 px-5 py-2.5 text-xs font-medium text-ivory hover:bg-indigo-900"
               >
@@ -212,7 +220,10 @@ export default function OrderDetailPage() {
               onCancel={() => router.push("/orders")}
               onRetryNewOrder={async () => {
                 const res = await fetch(`/api/orders/${order.orderNumber}/retry`, { method: "POST" });
-                if (res.ok) router.push("/cart");
+                if (res.ok) {
+                  await refreshCart();
+                  router.push("/cart");
+                }
               }}
             />
           )}

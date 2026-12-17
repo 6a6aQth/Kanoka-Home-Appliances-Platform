@@ -38,7 +38,7 @@ function emptyCart(): Pick<CartPayload, "lines" | "subtotal" | "itemCount" | "de
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const { user, isPending } = useAuth();
+  const { user, isPending, profileReady } = useAuth();
   const [payload, setPayload] = useState(emptyCart);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
   const [addingKey, setAddingKey] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
     setIsLoading(true);
     try {
-      const res = await fetch("/api/cart");
+      const res = await fetch("/api/cart", { cache: "no-store" });
       if (!res.ok) {
         setPayload(emptyCart());
         return;
@@ -74,9 +74,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [user, apply]);
 
   useEffect(() => {
-    if (isPending) return;
+    if (isPending || (user && !profileReady)) return;
     void refresh();
-  }, [isPending, refresh]);
+  }, [isPending, profileReady, user, refresh]);
 
   const markAdded = useCallback((key: string) => {
     setLastAdded(key);

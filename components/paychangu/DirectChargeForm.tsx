@@ -371,7 +371,7 @@ export function DirectChargeForm({
             </div>
           ) : (
             <div className="py-6">
-              <BrandLoader compact label="Loading bank account details..." />
+              <BrandLoader compact label="Please Wait for Account Details to Wire the Deposit to" />
             </div>
           )}
 
@@ -392,7 +392,7 @@ export function DirectChargeForm({
                 navy ? "bg-gold-400 text-indigo-950 hover:bg-gold-300" : "bg-indigo-950 text-ivory hover:bg-indigo-900"
               }`}
             >
-              {manualChecking ? "Checking..." : "I've paid"}
+              {manualChecking ? "Checking..." : "Verify"}
             </button>
             <button
               type="button"

@@ -47,30 +47,26 @@ export async function POST(_request: Request, { params }: RouteCtx) {
     return NextResponse.json({ error: "This order has no items." }, { status: 400 });
   }
 
-  let added = 0;
-  const skipped: string[] = [];
+  const inStock = items.filter((item) => item.stock_status !== "Out of Stock");
+  const skipped = items
+    .filter((item) => item.stock_status === "Out of Stock")
+    .map((item) => String(item.name));
 
-  for (const item of items) {
-    if (item.stock_status === "Out of Stock") {
-      skipped.push(String(item.name));
-      continue;
-    }
-    await db`
-      INSERT INTO cart_item (user_id, product_id, quantity, unit_price_mwk)
-      VALUES (${customer.id}, ${item.product_id}, ${Number(item.quantity)}, ${Number(item.price_mwk)})
-      ON CONFLICT (user_id, product_id) WHERE product_id IS NOT NULL
-      DO UPDATE SET
-        quantity = cart_item.quantity + EXCLUDED.quantity,
-        unit_price_mwk = EXCLUDED.unit_price_mwk`;
-    added += 1;
-  }
-
-  if (added === 0) {
+  if (inStock.length === 0) {
     return NextResponse.json(
       { error: "Items from this order are currently out of stock." },
       { status: 400 }
     );
   }
 
-  return NextResponse.json({ ok: true, added, skipped });
+  // Wipe current cart before restoring this order's items
+  await db`DELETE FROM cart_item WHERE user_id = ${customer.id}`;
+
+  for (const item of inStock) {
+    await db`
+      INSERT INTO cart_item (user_id, product_id, quantity, unit_price_mwk)
+      VALUES (${customer.id}, ${item.product_id}, ${Number(item.quantity)}, ${Number(item.price_mwk)})`;
+  }
+
+  return NextResponse.json({ ok: true, added: inStock.length, skipped });
 }
