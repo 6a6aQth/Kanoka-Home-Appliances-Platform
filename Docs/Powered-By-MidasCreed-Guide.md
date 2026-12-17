@@ -221,7 +221,10 @@ In the project's footer component (e.g., `components/footer.tsx`):
 import { LinkPreview } from "@/components/ui/link-preview"
 ```
 
-2. Place the following block at the **very bottom** of the footer (edge-to-edge on a solid `bg-black` strip with a fixed `h-16` / 64px vertical space, directly below the main footer/copyright section, so `"Powered By"` sits in `text-gray-500` and `"MidasCreed"` always renders in blue `text-blue-500` on black):
+2. Place the following block at the **very bottom** of `<footer>` (outside the footer's inner padded container so it spans edge-to-edge):
+   - **Background:** Always use a solid `bg-black` strip if the site's footer background is not already black.
+   - **Fixed vertical height:** Keep the strip at a fixed `h-16` (`64px`) with centered flex alignment (`flex h-16 flex-col items-center justify-center`). Also check the main footer container's bottom padding so it doesn't leave excessive gap above this strip.
+   - **Text color:** `"Powered By"` stays `text-gray-500` and **`"MidasCreed"` must always render in blue (`text-blue-500 hover:text-blue-400`)**—never white, black, or overridden by theme classes.
 
 ```tsx
 <div
@@ -244,9 +247,36 @@ import { LinkPreview } from "@/components/ui/link-preview"
 
 ---
 
+## Step 6: Handle Floating / Overlapping Components
+
+If the client website has any fixed/floating UI components (such as an AI chat bubble, support widget, WhatsApp button, or back-to-top button) that could overlap or visually interfere with the `#powered-by-midascreed` strip when scrolled to the bottom:
+
+- Observe `#powered-by-midascreed` with an `IntersectionObserver` (re-attaching on route/pathname changes if needed) and hide those floating triggers while the strip is intersecting the viewport:
+
+```tsx
+const [hideOverBranding, setHideOverBranding] = useState(false);
+
+useEffect(() => {
+  const target = document.getElementById("powered-by-midascreed");
+  if (!target || typeof IntersectionObserver === "undefined") return;
+  const observer = new IntersectionObserver(
+    ([entry]) => setHideOverBranding(Boolean(entry?.isIntersecting)),
+    { threshold: 0.05 }
+  );
+  observer.observe(target);
+  return () => observer.disconnect();
+}, [pathname]);
+```
+
+- Apply `hideOverBranding` to hide the floating trigger (e.g., `className={hideOverBranding ? "hidden" : "flex"}`) so the `bg-black` branding strip remains clean and unobstructed.
+
+---
+
 ## Verification Checklist
 
 - [ ] `@radix-ui/react-hover-card`, `motion`, and `qss` are installed.
-- [ ] `components/ui/link-preview.tsx` exists and compiles without TypeScript errors.
+- [ ] `components/ui/link-preview.tsx` exists, compiles without TypeScript errors, and uses `cn(className ?? "text-black dark:text-white")` so `text-blue-500` is never overridden.
 - [ ] `public/LinkPreview.png` is present.
-- [ ] `"Powered By"` + `MidasCreed` appears centered at the very bottom of the footer, links to `https://www.midascreed.com/`, and shows the hover preview card on hover.
+- [ ] `"Powered By"` + **`MidasCreed`** sits in an edge-to-edge `bg-black` strip with fixed `h-16` (`64px`) height at the very bottom of `<footer>`, with `MidasCreed` always rendered in blue (`text-blue-500`).
+- [ ] Hovering `MidasCreed` opens the preview card and clicking links to `https://www.midascreed.com/`.
+- [ ] Any floating/fixed widgets (chat bubbles, FABs, back-to-top buttons) are hidden or cleared when `#powered-by-midascreed` enters the viewport.

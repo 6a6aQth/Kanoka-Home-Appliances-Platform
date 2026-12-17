@@ -42,10 +42,10 @@ export default async function HomePage() {
       <Hero />
       <CategoryGrid />
       <PromoBanners variant="showroom" />
+      <PromoBanners variant="kitchen" />
       <FeaturedProducts products={featured} />
       <Partners brands={partners} />
       <NewArrivals products={newArrivals} />
-      <PromoBanners variant="kitchen" />
       <BundleShowcase bundles={bundles} products={products} />
       <DeliveryNetwork stations={stations} />
       <Testimonials />
