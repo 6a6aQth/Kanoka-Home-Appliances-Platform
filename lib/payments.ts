@@ -100,7 +100,7 @@ export async function startPayment(input: StartInput): Promise<StartResult> {
       AND orders.user_id = ${input.userId}`;
 
   if (!order) return { ok: false, message: "Order not found." };
-  if (order.status !== "submitted") {
+  if (order.status !== "order_pending" && order.status !== "submitted") {
     return { ok: false, message: "This order is no longer open for payment." };
   }
 

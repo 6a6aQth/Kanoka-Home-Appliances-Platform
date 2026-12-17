@@ -15,6 +15,7 @@ interface CartContextValue {
   removeFromCart: (lineId: string) => Promise<void>;
   updateQty: (lineId: string, qty: number) => Promise<void>;
   clearCart: () => void;
+  refresh: () => Promise<void>;
   subtotal: number;
   itemCount: number;
   lastAdded: string | null;
@@ -181,6 +182,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeFromCart,
       updateQty,
       clearCart,
+      refresh,
       subtotal: payload.subtotal,
       itemCount: payload.itemCount,
       lastAdded,
@@ -197,6 +199,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeFromCart,
       updateQty,
       clearCart,
+      refresh,
       lastAdded,
       addingKey,
       pendingLineId,

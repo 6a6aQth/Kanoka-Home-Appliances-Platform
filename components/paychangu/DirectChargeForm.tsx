@@ -126,6 +126,12 @@ export function DirectChargeForm({
         onSuccessRef.current?.();
         return;
       }
+      if (
+        message.toLowerCase().includes("already been initiated") ||
+        message.toLowerCase().includes("no longer open for payment")
+      ) {
+        setTerminalLocked(true);
+      }
       setError(message);
       setState("form");
     }

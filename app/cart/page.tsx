@@ -34,6 +34,7 @@ export default function CartPage() {
     isLoading,
     pendingLineId,
     clearCart,
+    refresh,
   } = useCart();
   const [ready, setReady] = useState(false);
   const [stations, setStations] = useState<DeliveryStation[]>([]);
@@ -369,6 +370,7 @@ export default function CartPage() {
           )}
           {stationsError && <p className="mt-2 text-xs text-gold-300">{stationsError}</p>}
           <MobileMoneyForm
+            key={placed?.orderId ?? "new"}
             payLabel="Pay deposit"
             fieldId="cart-mobile"
             disabled={!placed && (!stationId || blocked || lines.length === 0)}
@@ -386,6 +388,20 @@ export default function CartPage() {
               const orderNumber = placedRef.current?.orderNumber;
               if (orderNumber) router.push(`/orders/${orderNumber}/confirmation`);
             }}
+            onRetryNewOrder={
+              placed
+                ? async () => {
+                    const orderNumber = placedRef.current?.orderNumber;
+                    if (!orderNumber) return;
+                    const res = await fetch(`/api/orders/${orderNumber}/retry`, { method: "POST" });
+                    if (res.ok) {
+                      await refresh();
+                      placedRef.current = null;
+                      setPlaced(null);
+                    }
+                  }
+                : undefined
+            }
             tone="navy"
             onCancel={
               placed
