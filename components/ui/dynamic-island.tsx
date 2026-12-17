@@ -378,7 +378,7 @@ const DynamicIslandContent = ({
   return (
     <motion.div
       id={id}
-      className="mx-auto h-0 w-0 items-center justify-center overflow-hidden border border-gold-500/40 bg-indigo-950/70 text-center text-ivory shadow-plinth backdrop-blur-sm transition duration-300 ease-in-out lg:bg-indigo-900 lg:backdrop-blur-none"
+      className="mx-auto h-0 w-0 items-center justify-center overflow-hidden border border-gold-500/40 bg-indigo-900 text-center text-ivory shadow-plinth transition duration-300 ease-in-out"
       animate={{
         width: dimensions.width,
         height: dimensions.height,

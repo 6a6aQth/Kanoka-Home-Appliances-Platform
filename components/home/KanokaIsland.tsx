@@ -17,9 +17,8 @@ import { openAssistant } from "@/lib/open-assistant";
 const STORY: { size: SizePresets; delay: number }[] = [
   { size: "compact", delay: 700 },
   { size: "large", delay: 2200 },
-  { size: "tall", delay: 2600 },
-  { size: "long", delay: 3400 },
-  { size: "medium", delay: 2400 },
+  { size: "long", delay: 2400 },
+  { size: "medium", delay: 2200 },
 ];
 
 function IslandStory() {

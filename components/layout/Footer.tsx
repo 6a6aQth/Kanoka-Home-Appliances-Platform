@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Phone, MapPin } from "lucide-react";
 import { DISTRICTS } from "@/lib/districts";
+import { LinkPreview } from "@/components/ui/link-preview";
 
 export default function Footer() {
   const pathname = usePathname();
@@ -66,6 +67,17 @@ export default function Footer() {
             <Link href="/terms" className="hover:text-gold-300">Terms</Link>
             <span>Est. 2026 · Lilongwe, Malawi</span>
           </div>
+        </div>
+        <div className="mt-8 border-t border-ivory/10 pt-6 text-center text-xs text-ivory/50">
+          <p>Powered By</p>
+          <LinkPreview
+            url="https://www.midascreed.com/"
+            imageSrc="/LinkPreview.png"
+            isStatic
+            className="mt-1 inline-block font-medium text-gold-300 hover:text-gold-200"
+          >
+            MidasCreed
+          </LinkPreview>
         </div>
       </div>
     </footer>
