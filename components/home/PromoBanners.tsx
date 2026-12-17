@@ -25,24 +25,51 @@ export default function PromoBanners({ variant }: { variant: "showroom" | "kitch
 
   return (
     <section className="overflow-hidden bg-indigo-950">
-      <div className="grid items-center lg:grid-cols-[minmax(0,1.15fr)_minmax(0,24rem)_minmax(16rem,20rem)]">
-        <div className="relative mx-auto h-36 w-full max-w-3xl sm:aspect-[738/338] sm:h-auto">
+      {/* Mobile: copy at top, then full-width crisp Banner-Image with KanokaIsland overlaid on top */}
+      <div className="lg:hidden">
+        <div className="px-4 pt-6 pb-4 text-left sm:px-6">
+          <p className="eyebrow text-gold-400">Showroom</p>
+          <h2 className="mt-2 font-display text-3xl leading-tight text-ivory sm:text-4xl">Add more to the house.</h2>
+          <p className="mt-2 max-w-sm text-sm leading-relaxed text-ivory/80">
+            Washing machines, televisions, fridges and cookers, ready to collect from four stations.
+          </p>
+        </div>
+        <div className="relative px-4 pb-6 pt-28 sm:px-6 sm:pt-36">
+          <div className="pointer-events-none absolute inset-x-0 top-0 aspect-[738/338] w-full">
+            <Image
+              src="/Banner-Image.png"
+              alt="Washers, fridges, and kitchen appliances"
+              fill
+              className="object-contain object-top"
+              sizes="100vw"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-indigo-950 via-indigo-950/35 to-transparent" />
+          </div>
+          <div className="relative z-10">
+            <KanokaIsland />
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop: 3-column layout */}
+      <div className="hidden lg:grid lg:items-center lg:grid-cols-[minmax(0,1.15fr)_minmax(0,24rem)_minmax(16rem,20rem)]">
+        <div className="relative mx-auto aspect-[738/338] w-full max-w-3xl">
           <Image
             src="/Banner-Image.png"
             alt="Washers, fridges, and kitchen appliances"
             fill
             className="object-contain object-center"
-            sizes="(min-width: 1024px) 46vw, 100vw"
+            sizes="46vw"
           />
         </div>
-        <div className="flex min-w-0 flex-col justify-center px-4 py-5 text-left sm:px-6 sm:py-8 lg:px-8 lg:py-10">
+        <div className="flex min-w-0 flex-col justify-center px-8 py-10 text-left">
           <p className="eyebrow text-gold-400">Showroom</p>
-          <h2 className="mt-2 font-display text-3xl leading-tight text-ivory sm:text-4xl">Add more to the house.</h2>
-          <p className="mt-2 max-w-sm text-sm leading-relaxed text-ivory/80 lg:text-base">
+          <h2 className="mt-2 font-display text-4xl leading-tight text-ivory">Add more to the house.</h2>
+          <p className="mt-2 max-w-sm text-base leading-relaxed text-ivory/80">
             Washing machines, televisions, fridges and cookers, ready to collect from four stations.
           </p>
         </div>
-        <div className="flex min-w-0 items-center px-4 pb-6 sm:px-6 sm:pb-8 lg:px-6 lg:py-8">
+        <div className="flex min-w-0 items-center px-6 py-8">
           <KanokaIsland />
         </div>
       </div>
