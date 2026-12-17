@@ -68,17 +68,17 @@ export default function Footer() {
             <span>Est. 2026 · Lilongwe, Malawi</span>
           </div>
         </div>
-        <div className="mt-8 border-t border-ivory/10 pt-6 text-center text-xs text-ivory/50">
-          <p>Powered By</p>
-          <LinkPreview
-            url="https://www.midascreed.com/"
-            imageSrc="/LinkPreview.png"
-            isStatic
-            className="mt-1 inline-block font-medium text-gold-300 hover:text-gold-200"
-          >
-            MidasCreed
-          </LinkPreview>
-        </div>
+      </div>
+      <div className="bg-black py-6 text-center text-gray-500">
+        <p className="text-sm">Powered By</p>
+        <LinkPreview
+          url="https://www.midascreed.com/"
+          imageSrc="/LinkPreview.png"
+          isStatic
+          className="mt-1 inline-block font-medium text-blue-500 hover:text-blue-400"
+        >
+          MidasCreed
+        </LinkPreview>
       </div>
     </footer>
   );

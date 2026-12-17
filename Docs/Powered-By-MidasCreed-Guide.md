@@ -221,26 +221,23 @@ In the project's footer component (e.g., `components/footer.tsx`):
 import { LinkPreview } from "@/components/ui/link-preview"
 ```
 
-2. Place the following block at the **very bottom** of the footer, right after the copyright line:
+2. Place the following block at the **very bottom** of the footer (edge-to-edge on a solid `bg-black` strip, directly below the main footer/copyright section, so `"Powered By"` sits in `text-gray-500` and `"MidasCreed"` always renders in blue `text-blue-500` on black):
 
 ```tsx
-<div className="text-center text-gray-500 mt-10 pt-6 border-t border-gray-800">
-  <p>&copy; {new Date().getFullYear()} Client Name. All Rights Reserved.</p>
-  <p className="mt-2 text-sm">
-    Powered By
-  </p>
+<div className="bg-black py-6 text-center text-gray-500">
+  <p className="text-sm">Powered By</p>
   <LinkPreview
     url="https://www.midascreed.com/"
     imageSrc="/LinkPreview.png"
     isStatic
-    className="text-blue-500 hover:text-blue-400 font-medium mt-1"
+    className="mt-1 inline-block font-medium text-blue-500 hover:text-blue-400"
   >
     MidasCreed
   </LinkPreview>
 </div>
 ```
 
-*(Keep the existing client copyright text/styling if the footer already has one—just append the `Powered By` paragraph and `LinkPreview` block directly below it at the very bottom.)*
+*(Keep the existing client copyright text/styling in the main footer above it—this `bg-black` strip goes at the very bottom of `<footer>`.)*
 
 ---
 
