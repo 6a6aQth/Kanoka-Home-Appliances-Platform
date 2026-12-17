@@ -22,7 +22,9 @@ type PriceBracket = {
 const PRICE_BRACKETS: PriceBracket[] = [
   { id: "under-500k", label: "Under MWK 500,000", max: 500_000 },
   { id: "500k-1.5m", label: "MWK 500,000 to MWK 1,500,000", min: 500_000, max: 1_500_000 },
-  { id: "over-1.5m", label: "Over MWK 1,500,000", min: 1_500_000 },
+  { id: "1.5m-5m", label: "MWK 1,500,000 to MWK 5,000,000", min: 1_500_000, max: 5_000_000 },
+  { id: "5m-10m", label: "MWK 5,000,000 to MWK 10,000,000", min: 5_000_000, max: 10_000_000 },
+  { id: "over-10m", label: "Over MWK 10,000,000", min: 10_000_000 },
 ];
 
 type OpenMenu = "applied" | "type" | "brand" | "price" | "sort" | null;
@@ -487,7 +489,7 @@ export default function ProductsBrowser({
 
           {/* Products grid */}
           {filtered.length > 0 ? (
-            <div className="mt-6 grid grid-cols-2 items-start gap-x-4 gap-y-8 md:grid-cols-3 xl:grid-cols-4">
+            <div className="mt-6 grid grid-cols-2 items-stretch gap-x-4 gap-y-8 md:grid-cols-3 xl:grid-cols-4">
               {filtered.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
