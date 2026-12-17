@@ -313,16 +313,14 @@ export default function ProductsBrowser({
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-10">
-      <div className="mb-6">
-        <p className="eyebrow text-gold-600">The Showroom</p>
-        <h1 className="mt-2 font-display text-3xl text-indigo-950 sm:text-4xl">Full Catalogue</h1>
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10 lg:px-10">
+      <div className="mb-5">
+        <h1 className="font-display text-2xl text-indigo-950 sm:text-3xl">Shop by category</h1>
       </div>
 
-      {/* Mobile: Shop by category (capped at 8 initially) */}
+      {/* Mobile: category list (capped at 8 initially) */}
       <div className="mb-4 lg:hidden">
-        <p className="text-sm font-semibold text-indigo-950">Shop by category</p>
-        <ul className="mt-2.5 space-y-2 text-sm">
+        <ul className="space-y-2 text-sm">
           {category !== "All" && (
             <li>
               <button
@@ -360,10 +358,9 @@ export default function ProductsBrowser({
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[220px_1fr] lg:gap-10">
-        {/* Desktop: Left sidebar Shop by category */}
+        {/* Desktop: Left sidebar categories */}
         <aside className="hidden lg:block">
-          <p className="text-sm font-semibold text-indigo-950">Shop by category</p>
-          <ul className="mt-3 space-y-2.5 text-sm">
+          <ul className="space-y-2.5 text-sm">
             <li>
               <button
                 type="button"
@@ -393,14 +390,14 @@ export default function ProductsBrowser({
 
         <div ref={barRef} className="min-w-0">
           {/* Filter pills bar */}
-          <div className="relative border-y border-indigo-950/10 py-2.5 lg:border-t-0 lg:border-b-0 lg:py-0">
-            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 lg:flex-wrap lg:overflow-visible">
+          <div className="relative border-y border-indigo-950/10 py-3 lg:border-t-0 lg:border-b-0 lg:py-0">
+            <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-wrap lg:gap-2.5 lg:overflow-visible">
               {appliedFilters.length > 0 && (
                 <>
                   <button
                     type="button"
                     onClick={() => setOpenMenu(openMenu === "applied" ? null : "applied")}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-indigo-950 px-3.5 py-1.5 text-xs font-medium text-ivory transition hover:bg-indigo-900"
+                    className="inline-flex shrink-0 items-center gap-2 rounded-full bg-indigo-950 px-4 py-1.5 text-xs font-medium text-ivory transition hover:bg-indigo-900 lg:px-5 lg:py-2"
                   >
                     <span>
                       {appliedFilters.length} {appliedFilters.length === 1 ? "filter" : "filters"} applied
@@ -414,7 +411,7 @@ export default function ProductsBrowser({
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === "type" ? null : "type")}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium transition lg:px-5 lg:py-2 ${
                   typeSlug !== "All"
                     ? "bg-indigo-950 text-ivory"
                     : "border border-indigo-950/20 bg-white text-indigo-950 hover:border-indigo-950/40"
@@ -427,7 +424,7 @@ export default function ProductsBrowser({
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === "brand" ? null : "brand")}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium transition lg:px-5 lg:py-2 ${
                   brand !== "All"
                     ? "bg-indigo-950 text-ivory"
                     : "border border-indigo-950/20 bg-white text-indigo-950 hover:border-indigo-950/40"
@@ -440,7 +437,7 @@ export default function ProductsBrowser({
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === "price" ? null : "price")}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium transition lg:px-5 lg:py-2 ${
                   priceBracketId !== "All"
                     ? "bg-indigo-950 text-ivory"
                     : "border border-indigo-950/20 bg-white text-indigo-950 hover:border-indigo-950/40"
@@ -513,28 +510,28 @@ export default function ProductsBrowser({
         </div>
       </div>
 
-      {/* Mobile bottom sheet when a filter or sort pill is tapped */}
+      {/* Mobile centered floating modal when a filter or sort pill is tapped */}
       {openMenu && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center lg:hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 lg:hidden">
           <button
             type="button"
             aria-label="Close filter"
-            className="absolute inset-0 bg-indigo-950/40"
+            className="absolute inset-0 bg-indigo-950/45"
             onClick={() => setOpenMenu(null)}
           />
           <div
             role="dialog"
             aria-modal="true"
             aria-label={menuTitle[openMenu]}
-            className="relative w-full max-h-[75vh] overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl"
+            className="relative w-full max-w-sm max-h-[75vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
           >
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-display text-lg font-semibold text-indigo-950">{menuTitle[openMenu]}</h3>
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="font-display text-xl font-semibold text-indigo-950">{menuTitle[openMenu]}</h3>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => setOpenMenu(null)}
-                className="rounded-full p-1.5 text-indigo-950/60 hover:bg-indigo-950/5"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-150/80 text-indigo-950/70 hover:bg-stone-200"
               >
                 <X className="h-4 w-4" />
               </button>
