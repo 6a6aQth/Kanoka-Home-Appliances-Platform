@@ -61,7 +61,6 @@ export default function AIAssistant() {
     observer.observe(target);
     return () => observer.disconnect();
   }, [pathname]);
-  }, []);
 
   useEffect(() => {
     if (!open || loadedRef.current) return;
