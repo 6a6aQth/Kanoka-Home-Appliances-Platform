@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { PackageCheck } from "lucide-react";
 import CatalogueImage from "@/components/product/CatalogueImage";
-import { isRemoteImageSrc, productImageSrc } from "@/lib/product-image";
+import { productImageSrc } from "@/lib/product-image";
 import { listBundles, listProducts } from "@/lib/catalogue";
 import type { Product } from "@/lib/types";
 import AddBundleButton from "@/components/product/AddBundleButton";
@@ -58,7 +58,7 @@ export default async function BundlesPage() {
                       src={b.imageUrl}
                       alt={b.name}
                       fill
-                      unoptimized={isRemoteImageSrc(b.imageUrl)}
+                      sizes="(min-width: 1024px) 42vw, 100vw"
                       className="object-cover"
                     />
                   </div>

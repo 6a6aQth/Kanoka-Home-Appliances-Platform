@@ -3,10 +3,12 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import ProductGallery from "@/components/product/ProductGallery";
 import RatingStars from "@/components/ui/RatingStars";
+import StockBadge from "@/components/ui/StockBadge";
 import PurchasePanel from "@/components/product/PurchasePanel";
 import ReviewsSection from "@/components/product/ReviewsSection";
 import RelatedProducts from "@/components/product/RelatedProducts";
 import { getProductBySlug, listProducts } from "@/lib/catalogue";
+import { formatMWK } from "@/lib/format";
 
 export const revalidate = 120;
 
@@ -36,6 +38,10 @@ export default async function ProductDetailPage({ params }: { params: { slug: st
         <div>
           <p className="brand-label text-gold-600">{product.brand} · {product.category}</p>
           <h1 className="mt-3 font-display text-3xl leading-tight text-indigo-950 sm:text-4xl">{product.name}</h1>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+            <span className="font-display text-3xl text-indigo-950 sm:text-4xl">{formatMWK(product.price)}</span>
+            <StockBadge status={product.stockStatus} count={product.stockCount} />
+          </div>
           <div className="mt-4">
             <RatingStars rating={product.rating} reviewCount={product.reviewCount} size="md" />
           </div>

@@ -6,13 +6,11 @@ import { Heart, Minus, Plus, ShieldCheck } from "lucide-react";
 import NavySpinner from "@/components/ui/NavySpinner";
 import { Button as StatefulButton } from "@/components/ui/stateful-button";
 import { Product } from "@/lib/types";
-import { formatMWK } from "@/lib/format";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useAuth } from "@/context/AuthContext";
 import { usePathname, useRouter } from "next/navigation";
 import { loginHref } from "@/lib/auth/safe-next";
-import StockBadge from "@/components/ui/StockBadge";
 
 export default function PurchasePanel({ product }: { product: Product }) {
   const pathname = usePathname();
@@ -28,13 +26,6 @@ export default function PurchasePanel({ product }: { product: Product }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <span className="font-display text-4xl text-indigo-950">{formatMWK(product.price)}</span>
-        </div>
-        <StockBadge status={product.stockStatus} count={product.stockCount} />
-      </div>
-
       <div className="flex items-center gap-4">
         <div className="flex items-center rounded-full border border-indigo-950/15">
           <button

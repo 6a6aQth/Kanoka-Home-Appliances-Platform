@@ -1,10 +1,10 @@
-import { put } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { getOptionalCustomer } from "@/lib/auth/customer";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
 import { OrderError, reviewBalanceProof, submitBalanceProof } from "@/lib/orders";
 import { parseOrderKey } from "@/lib/order-number";
 import { rateLimit } from "@/lib/rate-limit";
+import { isStorageConfigured, uploadToStorage } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +19,6 @@ const EXT_TYPE: Record<string, string> = {
   webp: "image/webp",
   gif: "image/gif",
 };
-
-function blobToken() {
-  return process.env["BLOB_READ_WRITE_TOKEN"]?.trim().replace(/^["']|["']$/g, "") ?? "";
-}
 
 function imageType(file: File) {
   const fromName = EXT_TYPE[file.name.split(".").pop()?.toLowerCase() ?? ""] ?? "";
@@ -47,8 +43,7 @@ export async function POST(request: Request, { params }: RouteCtx) {
     );
   }
 
-  const token = blobToken();
-  if (!token) {
+  if (!isStorageConfigured()) {
     return NextResponse.json({ error: "Image upload is not configured" }, { status: 503 });
   }
 
@@ -74,9 +69,7 @@ export async function POST(request: Request, { params }: RouteCtx) {
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 80) || "proof";
   let blob: { url: string };
   try {
-    blob = await put(`balance-proofs/${Date.now()}-${safeName}`, file, {
-      access: "public",
-      token,
+    blob = await uploadToStorage(`balance-proofs/${Date.now()}-${safeName}`, file, {
       addRandomSuffix: true,
       contentType: type,
     });

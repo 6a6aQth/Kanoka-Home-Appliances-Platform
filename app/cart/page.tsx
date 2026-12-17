@@ -14,7 +14,7 @@ import { loginHref } from "@/lib/auth/safe-next";
 import type { DeliveryStation } from "@/lib/types";
 import CatalogueImage from "@/components/product/CatalogueImage";
 import { PillSelect } from "@/components/ui/PillSelect";
-import { isRemoteImageSrc, productImageSrc } from "@/lib/product-image";
+import { productImageSrc } from "@/lib/product-image";
 import { MobileMoneyForm } from "@/components/paychangu/MobileMoneyForm";
 import BrandLoader from "@/components/ui/BrandLoader";
 import NavySpinner from "@/components/ui/NavySpinner";
@@ -199,7 +199,7 @@ export default function CartPage() {
                         src={imageSrc}
                         alt={l.bundle.name}
                         fill
-                        unoptimized={isRemoteImageSrc(imageSrc)}
+                        sizes="96px"
                         className="rounded-xl object-contain"
                       />
                     ) : (

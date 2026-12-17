@@ -21,10 +21,40 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 type MeResponse = { name: string; email: string; district: string | null };
 
+const AUTH_HINT_KEY = "kanoka_auth_hint";
+
+function readAuthHint(): AuthUser | null {
+  try {
+    const raw = window.localStorage.getItem(AUTH_HINT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AuthUser>;
+    if (!parsed || typeof parsed.name !== "string") return null;
+    return {
+      name: parsed.name,
+      email: typeof parsed.email === "string" ? parsed.email : "",
+      district: typeof parsed.district === "string" ? parsed.district : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeAuthHint(user: AuthUser | null) {
+  try {
+    if (!user) window.localStorage.removeItem(AUTH_HINT_KEY);
+    else window.localStorage.setItem(AUTH_HINT_KEY, JSON.stringify(user));
+  } catch {}
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const session = authClient.useSession();
   const [profile, setProfile] = useState<AuthUser | null>(null);
+  const [hint, setHint] = useState<AuthUser | null>(null);
   const [profileReady, setProfileReady] = useState(false);
+
+  useEffect(() => {
+    setHint(readAuthHint());
+  }, []);
 
   const sessionUser = session.data?.user;
   const sessionId = sessionUser?.id;
@@ -53,7 +83,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     const me = (await res.json()) as MeResponse;
-    setProfile({ name: me.name, email: me.email, district: me.district });
+    const nextUser = { name: me.name, email: me.email, district: me.district };
+    setProfile(nextUser);
+    writeAuthHint(nextUser);
     setProfileReady(true);
   };
 
@@ -64,6 +96,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (session.isPending) return;
       if (!sessionUser) {
         setProfile(null);
+        setHint(null);
+        writeAuthHint(null);
         setProfileReady(true);
         return;
       }
@@ -82,11 +116,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     await authClient.signOut();
     setProfile(null);
+    setHint(null);
+    writeAuthHint(null);
     setProfileReady(true);
   };
 
   const isPending = session.isPending;
-  const user = isPending || !sessionUser ? null : profile ?? sessionFallback;
+  const user = isPending ? hint : sessionUser ? (profile ?? sessionFallback) : null;
 
   return (
     <AuthContext.Provider value={{ user, isPending, profileReady, signOut, refreshProfile }}>

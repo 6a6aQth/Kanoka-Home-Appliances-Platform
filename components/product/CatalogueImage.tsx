@@ -1,6 +1,5 @@
 import Image from "next/image";
 import ProductVisual from "@/components/product/ProductVisual";
-import { isRemoteImageSrc } from "@/lib/product-image";
 import type { Product } from "@/lib/types";
 
 export default function CatalogueImage({
@@ -9,6 +8,7 @@ export default function CatalogueImage({
   icon,
   featured = false,
   contain = false,
+  sizes = "(min-width: 1280px) 280px, (min-width: 768px) 33vw, 50vw",
   className = "",
 }: {
   src?: string;
@@ -17,6 +17,7 @@ export default function CatalogueImage({
   featured?: boolean;
   /** Keep the whole photo inside the frame. Cover crops to fill the frame. */
   contain?: boolean;
+  sizes?: string;
   className?: string;
 }) {
   if (!src) {
@@ -29,8 +30,8 @@ export default function CatalogueImage({
         src={src}
         alt={alt}
         fill
+        sizes={sizes}
         className={contain ? "object-contain" : "object-cover"}
-        unoptimized={isRemoteImageSrc(src)}
       />
     </div>
   );

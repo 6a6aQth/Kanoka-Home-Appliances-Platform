@@ -3,7 +3,6 @@ import Image from "next/image";
 import { ArrowRight, PackageCheck } from "lucide-react";
 import { OrganicButton } from "@/components/ui/organic-button";
 import type { Bundle, Product } from "@/lib/types";
-import { isRemoteImageSrc } from "@/lib/product-image";
 import { formatMWK } from "@/lib/format";
 
 export default function BundleShowcase({ bundles = [], products = [] }: { bundles: Bundle[]; products: Product[] }) {
@@ -37,7 +36,7 @@ export default function BundleShowcase({ bundles = [], products = [] }: { bundle
                       src={b.imageUrl}
                       alt={b.name}
                       fill
-                      unoptimized={isRemoteImageSrc(b.imageUrl)}
+                      sizes="(min-width: 1024px) 33vw, 100vw"
                       className="object-cover transition duration-700 group-hover:scale-105"
                     />
                   </div>

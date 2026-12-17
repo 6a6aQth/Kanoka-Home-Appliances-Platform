@@ -1,10 +1,10 @@
-import { put } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { isAdminGuard, requireAdmin } from "@/lib/auth/require-admin";
 import { CatalogueError, attachProductImage, patchBundle } from "@/lib/admin-catalogue";
 import "@/lib/db/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { revalidateCatalogue } from "@/lib/revalidate-catalogue";
+import { isStorageConfigured, uploadToStorage } from "@/lib/storage";
 import { isUuid } from "@/lib/uuid";
 
 export const dynamic = "force-dynamic";
@@ -19,11 +19,6 @@ const EXT_TYPE: Record<string, string> = {
   gif: "image/gif",
   svg: "image/svg+xml",
 };
-
-function blobToken() {
-  // Dynamic lookup so a token added to .env.local is read at request time.
-  return process.env["BLOB_READ_WRITE_TOKEN"]?.trim().replace(/^["']|["']$/g, "") ?? "";
-}
 
 function imageType(file: File, brandLogo: boolean) {
   const fromName = EXT_TYPE[file.name.split(".").pop()?.toLowerCase() ?? ""] ?? "";
@@ -44,8 +39,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const token = blobToken();
-  if (!token) {
+  if (!isStorageConfigured()) {
     return NextResponse.json({ error: "Image upload is not configured" }, { status: 503 });
   }
 
@@ -89,14 +83,12 @@ export async function POST(request: Request) {
   const folder = brandLogo ? "brands" : bundlePhoto || bundleId ? "bundles" : "products";
   let blob: { url: string };
   try {
-    blob = await put(`${folder}/${Date.now()}-${safeName}`, file, {
-      access: "public",
-      token,
+    blob = await uploadToStorage(`${folder}/${Date.now()}-${safeName}`, file, {
       addRandomSuffix: true,
       contentType: type,
     });
   } catch (err) {
-    console.error("blob upload failed", err instanceof Error ? err.name : "error");
+    console.error("r2 upload failed", err instanceof Error ? err.name : "error");
     return NextResponse.json({ error: "Could not store the image. Try again in a moment." }, { status: 502 });
   }
 

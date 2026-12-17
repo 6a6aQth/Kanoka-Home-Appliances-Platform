@@ -1,7 +1,7 @@
-import { del } from "@vercel/blob";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { addDays } from "@/lib/deposit";
 import { createDb } from "@/lib/db";
+import { deleteFromStorage } from "@/lib/storage";
 import {
   balanceProofs,
   deliveryStations,
@@ -274,18 +274,8 @@ export async function recordStageSpan(
   }
 }
 
-function blobToken() {
-  return process.env["BLOB_READ_WRITE_TOKEN"]?.trim().replace(/^["']|["']$/g, "") ?? "";
-}
-
 async function deleteBlob(url: string | null | undefined): Promise<void> {
-  const token = blobToken();
-  if (!token || !url || !url.startsWith("https://")) return;
-  try {
-    await del(url, { token });
-  } catch (err) {
-    console.error("blob delete failed", err instanceof Error ? err.name : "error");
-  }
+  await deleteFromStorage(url);
 }
 
 function declineAlert(note: string | null): string {

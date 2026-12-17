@@ -45,7 +45,7 @@ export default function Navbar() {
   const router = useRouter();
   const { itemCount } = useCart();
   const { items } = useWishlist();
-  const { user, signOut } = useAuth();
+  const { user, isPending, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -100,6 +100,8 @@ export default function Navbar() {
               <User className="h-4.5 w-4.5" />
               <span className="sr-only">Signed in as {user.name}</span>
             </Link>
+          ) : isPending ? (
+            <div className="hidden h-10 w-24 animate-pulse rounded-full bg-indigo-950/10 lg:block" aria-hidden="true" />
           ) : (
             <div className="hidden lg:block">
               <StatefulButton

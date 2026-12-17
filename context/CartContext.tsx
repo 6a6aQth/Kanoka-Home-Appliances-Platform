@@ -37,16 +37,41 @@ function emptyCart(): Pick<CartPayload, "lines" | "subtotal" | "itemCount" | "de
   };
 }
 
+const CART_COUNT_KEY = "kanoka_cart_count";
+
+function readCartCountHint(): number {
+  try {
+    const n = Number(window.localStorage.getItem(CART_COUNT_KEY));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeCartCountHint(count: number) {
+  try {
+    if (count > 0) window.localStorage.setItem(CART_COUNT_KEY, String(count));
+    else window.localStorage.removeItem(CART_COUNT_KEY);
+  } catch {}
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
-  const { user, isPending, profileReady } = useAuth();
+  const { user, isPending } = useAuth();
   const [payload, setPayload] = useState(emptyCart);
+  const [countHint, setCountHint] = useState(0);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
   const [addingKey, setAddingKey] = useState<string | null>(null);
   const [pendingLineId, setPendingLineId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
+  useEffect(() => {
+    setCountHint(readCartCountHint());
+  }, []);
+
   const apply = useCallback((data: CartPayload) => {
+    writeCartCountHint(data.itemCount);
+    setCountHint(data.itemCount);
     setPayload({
       lines: data.lines,
       subtotal: data.subtotal,
@@ -57,6 +82,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!user) {
+      writeCartCountHint(0);
+      setCountHint(0);
       setPayload(emptyCart());
       return;
     }
@@ -74,9 +101,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [user, apply]);
 
   useEffect(() => {
-    if (isPending || (user && !profileReady)) return;
+    if (isPending) return;
     void refresh();
-  }, [isPending, profileReady, user, refresh]);
+  }, [isPending, refresh]);
 
   const markAdded = useCallback((key: string) => {
     setLastAdded(key);
@@ -184,7 +211,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       clearCart,
       refresh,
       subtotal: payload.subtotal,
-      itemCount: payload.itemCount,
+      itemCount: isPending && user ? countHint : payload.itemCount,
       lastAdded,
       addingKey,
       pendingLineId,
@@ -194,6 +221,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }),
     [
       payload,
+      countHint,
+      isPending,
+      user,
       addToCart,
       addBundle,
       removeFromCart,
