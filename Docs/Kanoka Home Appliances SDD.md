@@ -1,7 +1,7 @@
 # Kanoka Home Appliances — System Design Document (SDD)
 
-**Last Updated:** 16 December 2026
-**Version:** v1.8 (Order Stage vs Payment Status separation, `order_pending`, `settled` unlock, `PAYMENT_STATUS_EVENT` audit trail, Admin Orders UX)
+**Last Updated:** 22 December 2026
+**Version:** v1.9 (Cloudflare R2 image storage + Next.js Image Optimization, Auth/Cart hydration & retry fixes, Showroom/Home/Product UX, Powered By MidasCreed footer)
 **Owner / Solo Dev:** MidasCreed Technologies
 **Framework:** M.A.S.T.E.R. (Model → Architecture → Scale → Tradeoffs → Execution → Resilience )
 
@@ -13,6 +13,8 @@ A digital showroom and e-commerce platform for Kanoka Group. Customers browse a 
 > **Note on scale assumption:** This system is being built and operated by a solo developer for a single Malawian business. All Scale and Resilience decisions below are deliberately right-sized for that reality (hundreds, not millions, of users) — see [S — Scale](#s--scale-the-system-capacity-planning--traffic-model) for the explicit assumption.
 
 ### Changelog
+
+- **v1.9 (22 Dec 2026):** Migrates object storage for product photos, brand logos, bundle photos, collection photos, and balance proofs from **Vercel Blob** to **Cloudflare R2** (`@aws-sdk/client-s3` via `lib/storage.ts`, `R2_BUCKET`, `R2_PUBLIC_URL`), migrating all 1,038 existing Blob assets and enabling **Next.js Image Optimization** (`avif`/`webp`, `minimumCacheTTL: 31536000`, responsive `sizes`) across catalogue, bundle, and cart images. Eliminates the reload **Sign In** hydration flash and sequential cart waterfall (`localStorage` auth/cart hints, navbar skeleton during `isPending`, parallel `/api/cart` fetch with `Cache-Control: no-store`). Fixes `startPayment` to accept `order_pending` orders, keeps `MobileMoneyForm` mounted on `/cart` across order creation (`key={retryKey}`), updates `POST /api/orders/[id]/retry` to wipe and restore the customer's cart + refresh `CartContext`, and adds an order status filter (`All orders` / `Confirmed & active` / `Order Pending`) on `/orders`. Updates homepage promo ordering (`Shop the kitchen` directly below the showroom promo banner), `PromoBanners` + `KanokaIsland` mobile layout (crisp full-bleed `Banner-Image.png` behind solid opaque island, `"tall"` stage removed), footer/homepage category links, product detail layout (price and stock badge directly below product name), and adds the fixed `h-16` `bg-black` **Powered By MidasCreed** (`LinkPreview`) footer strip with `AIAssistant` overlap hiding.
 
 - **v1.8 addendum (17 Dec 2026):** Showroom (`F1`) moves to a category-first layout (**Shop by category** sidebar on desktop; initial 8 categories on mobile) with filter pills for **Type** (defaulting to All Types), **Brand**, and **Price** (discrete MWK price brackets instead of a range slider), plus **Sort** (`Featured`, `Price: Low to High`, `Price: High to Low`, `Highest Rated`). Removes the customer-facing **Availability / stock status** filter.
 
@@ -84,7 +86,7 @@ A digital showroom and e-commerce platform for Kanoka Group. Customers browse a 
 - **Expected traffic:** low hundreds of visitors/day at launch, realistically fewer initially (see Scale section for the explicit assumption)
 - **Peak traffic:** promotional spikes possible (e.g. a bundle promoted on social media) but expected to stay in the low thousands of requests/day even at peak
 - **Data size:** small — tens of SKUs today, realistically growing to low hundreds over time; product images are the largest storage line item
-- **Storage type:** relational (Postgres via Neon) for structured data; object storage (Vercel Blob) for images
+- **Storage type:** relational (Postgres via Neon) for structured data; object storage (**Cloudflare R2**) for images
 - **Budget:** solo-dev/small-business budget — favor managed, usage-based, free-tier-friendly services over anything requiring dedicated infrastructure spend
 - **Team skillset:** solo developer, TypeScript/React/Next.js focused
 - **Deadlines:** none formally fixed as of this version
@@ -141,7 +143,7 @@ flowchart LR
     subgraph Vercel["Vercel Platform"]
         WEB
         API[Next.js Route Handlers<br/>REST API]
-        BLOB[Vercel Blob<br/>Product images and balance proofs]
+        R2[Cloudflare R2<br/>Product images and balance proofs]
     end
 
     subgraph Neon["Neon (Postgres)"]
@@ -268,8 +270,8 @@ erDiagram
         string icon "frontend visual-cue key, e.g. 'washer' | 'tv' | 'microwave' | 'fridge' | 'cooker'"
         boolean featured
         boolean new_arrival
-        string image_url "nullable — cover photo on Vercel Blob"
-        text_array image_urls "Blob gallery; first entry is the cover"
+        string image_url "nullable — cover photo on Cloudflare R2"
+        text_array image_urls "R2 gallery; first entry is the cover"
         timestamp created_at
     }
     BUNDLE {
@@ -280,7 +282,7 @@ erDiagram
         string icon "frontend visual-cue key"
         int bundle_price_mwk
         string audience
-        string image_url "nullable — bundle photo on Vercel Blob"
+        string image_url "nullable — bundle photo on Cloudflare R2"
     }
     BUNDLE_ITEM {
         uuid bundle_id FK
@@ -300,7 +302,7 @@ erDiagram
         timestamp deposit_paid_at "nullable — when a verified deposit succeeded"
         timestamp shipped_at "nullable — set when estimated_arrival is entered"
         timestamp estimated_ready_at "nullable — 3 to 4 days after shipped_at; shown only from that stage"
-        string collection_image_url "nullable — pickup photo on Blob"
+        string collection_image_url "nullable — pickup photo on Cloudflare R2"
         timestamp created_at
     }
     ORDER_STATUS_EVENT {
@@ -326,7 +328,7 @@ erDiagram
         string method "airtel_money | tnm_mpamba | bank_transfer"
         string mobile "nullable — normalised number, mobile money only"
         int amount "snapshot of ORDER.deposit_mwk sent to Paychangu"
-        string status "pending | expired | success | failed | review"
+        string status "pending | expired | success | settled | failed | review"
         jsonb ids "ref, trace, receipt"
         jsonb bank_details "ours (receiving account) + payer (once paid)"
         int fee_mwk "nullable — Paychangu transaction_charges.amount as reported"
@@ -338,7 +340,7 @@ erDiagram
     BALANCE_PROOF {
         uuid id PK
         uuid order_id FK
-        string image_url "Vercel Blob"
+        string image_url "Cloudflare R2"
         string status "pending | approved | declined"
         string note "nullable — admin note on approve or decline"
         timestamp reviewed_at "nullable"
@@ -408,7 +410,7 @@ Homepage **Featured** and **New Arrival** rails list `home_appliance` products o
 
 #### Catalogue images
 
-Product and bundle photographs live on **Vercel Blob**. `PRODUCT.image_url` is the cover; `PRODUCT.image_urls` is the gallery (the cover is the first entry, up to five). `BUNDLE.image_url` is the photo on the home bundle cards, `/bundles`, the cart, and the admin bundle list. Admin product upload (`POST /api/upload`) writes the Blob URL onto the product. Products with no photo yet show the category icon until an admin upload sets one.
+Product and bundle photographs live on **Cloudflare R2** (`R2_PUBLIC_URL`, served through Next.js Image Optimization `avif`/`webp`). `PRODUCT.image_url` is the cover; `PRODUCT.image_urls` is the gallery (the cover is the first entry, up to five). `BUNDLE.image_url` is the photo on the home bundle cards, `/bundles`, the cart, and the admin bundle list. Admin product upload (`POST /api/upload`) writes the R2 URL onto the product. Products with no photo yet show the category icon until an admin upload sets one.
 
 Those catalogue files are not served from the repo `public` folder. Department photos on the home category grid (Cookers, Microwaves, Refrigerators, Televisions, Washing Machines) stay in the codebase, as do the hero, the promo banner, and the logo.
 
@@ -460,13 +462,13 @@ Admin order actions, per order, are **Edit**, **Update**, and **Delete** (with f
 - **Edit** can rewrite the customer-visible `message` on the **current** stage event without changing the stage, and can set the order to **any** canonical stage, including the last stage from the first and including a step backward. That overwrite is allowed when the proof is missing, pending, or declined. A stage change appends a new `ORDER_STATUS_EVENT` (`source = admin`) and does not delete earlier events. If Edit sets `ready_for_collection` without an approved proof, the proof is **not** marked approved, the customer does not see an approved message (they see Ready for collection), and the timeline shows that the proof was not approved.
 - **Delete** removes the order.
 
-Each stage change appends an `ORDER_STATUS_EVENT` with `occurred_at` (server time). System-created `submitted` and payment-driven `deposit_paid` / `payment_failed` also append events (`source = system` or `payment`). The optional `message` is shown on the admin and customer timelines next to that stage. Free-text stage names are not allowed. Stage 8 requires `collection_image_url` (admin upload to Vercel Blob). The photo is how the customer is told they can collect; a Resend message that links to it remains the email follow-up in [Open Items](#open-items).
+Each stage change appends an `ORDER_STATUS_EVENT` with `occurred_at` (server time). System-created `submitted` and payment-driven `deposit_paid` / `payment_failed` also append events (`source = system` or `payment`). The optional `message` is shown on the admin and customer timelines next to that stage. Free-text stage names are not allowed. Stage 8 requires `collection_image_url` (admin upload to Cloudflare R2). The photo is how the customer is told they can collect; a Resend message that links to it remains the email follow-up in [Open Items](#open-items).
 
 A verified on-time deposit success records `PAYMENT.status = success`, sets `deposit_paid` and `deposit_paid_at` when the current stage is `submitted`, decrements stock in that same statement, and is idempotent on the charge id (`PAYMENT.id`). If admin has already moved the order past `deposit_paid`, a later success records the payment and does not pull the stage backward. A **late** verified success (after the window + 30s grace, or on a closed/failed order) records `PAYMENT.status = success` and sets `ORDER.status = review` for manual staff review (`lateSuccess: "review"`). A success whose amount is not `deposit_mwk` (or unexpected currency) sets `PAYMENT.status = review` and `ORDER.status = review` and does not move the order to `deposit_paid`. There is **no balance Direct Charge**. The remaining 75% balance is handled outside Paychangu via independent bank transfer and a proof-of-payment image (see [Balance proof of payment](#balance-proof-of-payment)). The status poll, the webhook nudge, the traffic sweep, and the daily cron sweep all call this same settle path. None of them trusts the browser or the initialize response. Stock is still taken only on an on-time verified success. A `pending` deposit does not reserve stock, so the guide’s “held slot” rule is not used.
 
 #### Balance proof of payment
 
-At `awaiting_balance` the customer uploads one image of proof that they paid `balance_mwk`. The file goes to Vercel Blob. The row is `BALANCE_PROOF` with `status = pending`. A declined proof may be replaced by a new upload, which becomes the latest proof and is `pending` again.
+At `awaiting_balance` the customer uploads one image of proof that they paid `balance_mwk`. The file goes to Cloudflare R2. The row is `BALANCE_PROOF` with `status = pending`. A declined proof may be replaced by a new upload, which becomes the latest proof and is `pending` again.
 
 While the latest proof is `pending`, the admin order **status** control reads **Review POP** instead of the stage badge. Opening it shows the stage timestamps **and** the proof image, with **Approve** and **Decline**. Each action may include an optional note stored on that proof (`note`, `reviewed_at`). Approval and decline are visible on the customer order, including the note when one was saved.
 
@@ -592,9 +594,9 @@ Depots are first-class rows so admin can change address, phone, and Google Maps 
 | `/api/wishlist` | GET, POST, DELETE | Wishlist operations | Customer |
 | `/api/checkout` | POST | Create order at `order_pending` with `deposit_mwk` / `balance_mwk`. Does not call Paychangu and does not return a redirect URL | Customer |
 | `/api/paychangu/operators` | GET | Mobile-money operators for the checkout screen (`name`, `ref_id`, `short_code`). The secret key stays on the server | Customer |
-| `/api/orders/[id]/deposit` | POST | Start a deposit Direct Charge (25% `deposit_mwk`). Body is either mobile money (`mobile`) or `method: bank_transfer`. Customer name and email are retrieved from the logged-in account. Inserts `PAYMENT` (`UNIQUE (order_id)`) before calling Paychangu. Allowed only when status is `submitted` and no `PAYMENT` row exists yet for that order (1:1; resume excluded initially) | Customer (own order) |
+| `/api/orders/[id]/deposit` | POST | Start a deposit Direct Charge (25% `deposit_mwk`). Body is either mobile money (`mobile`) or `method: bank_transfer`. Customer name and email are retrieved from the logged-in account. Inserts `PAYMENT` (`UNIQUE (order_id)`) before calling Paychangu. Allowed only when status is `order_pending` (or legacy `submitted`) and no `PAYMENT` row exists yet for that order (1:1; resume excluded initially) | Customer (own order) |
 | `/api/orders/[id]/deposit/cancel` | POST | One last verify, then either fulfill (if on time), move to `review` (if late), or mark the open deposit `expired` | Customer (own order) |
-| `/api/orders/[id]/balance-proof` | POST | Upload a proof-of-payment image for the remaining 75% `balance_mwk` to Vercel Blob and insert `BALANCE_PROOF` as `pending`. Allowed only while status is `awaiting_balance`. A new upload after `declined` becomes the latest proof | Customer (own order) |
+| `/api/orders/[id]/balance-proof` | POST | Upload a proof-of-payment image for the remaining 75% `balance_mwk` to Cloudflare R2 and insert `BALANCE_PROOF` as `pending`. Allowed only while status is `awaiting_balance`. A new upload after `declined` becomes the latest proof | Customer (own order) |
 | `/api/orders/[id]/balance-proof` | PATCH | Approve or decline the latest proof. Optional `note`. Admin only | Admin |
 | `/api/payments/[chargeId]/status` | GET | Poll. Verifies that deposit charge (mobile-money or bank endpoint), enforces `pageCheckGapMs()` (15s with nudge webhook, 5s without), then settles. After the response, checks up to three other open charges (`after`) | Customer (own order) |
 | `/api/orders` | GET | List own orders as **summaries** (customer) / all orders (admin). Include `order_number` and current status; omit line items | Customer / Admin |
@@ -612,7 +614,7 @@ Depots are first-class rows so admin can change address, phone, and Google Maps 
 | `/api/account/warranties` | GET | The caller’s registrations with collection date, cover end, and days remaining (Account Warranties) | Customer |
 | `/api/reviews` | GET, POST | List/submit reviews — `district` snapshotted server-side from a `ready_for_collection` source order, not client-supplied. Public GET omits `blocked` rows | GET public, POST customer |
 | `/api/account/reviews` | GET | Products on the caller's `ready_for_collection` orders that are not yet reviewed (Account Reviews card) | Customer |
-| `/api/upload` | POST | Upload product image to Vercel Blob | Admin |
+| `/api/upload` | POST | Upload product, brand, bundle, or collection image to Cloudflare R2 | Admin |
 | `/api/delivery-stations` | GET | List depots (district, address, phone, `maps_url`) | Public |
 | `/api/delivery-stations` | POST, PATCH | Admin manage depot info including Google Maps URL | Admin |
 
@@ -636,7 +638,7 @@ flowchart TD
     VERCEL --> PROD[Production — kanoka domain]
     VERCEL --> PREVIEW[Preview Deployments — per PR/branch]
     VERCEL <--> NEON[(Neon Postgres + Neon Auth)]
-    VERCEL <--> BLOB[Vercel Blob Storage]
+    VERCEL <--> R2[Cloudflare R2 Storage]
     VERCEL <--> PAYCHANGU[Paychangu API]
     VERCEL <--> RESEND[Resend API]
 ```
@@ -652,7 +654,7 @@ flowchart TD
 - **Daily Active Users:** tens to low hundreds at launch
 - **Peak RPS:** well under 10 req/s even during a promotional spike
 - **Burst traffic:** possible around bundle promotions on social media — Vercel's serverless functions auto-scale per request, so this is absorbed without any manual intervention
-- **Upload/download sizes:** product images, bundle photos, one pickup photo per order (admin-uploaded), and a customer balance-proof image (via Vercel Blob). Department, hero, banner, and logo files stay in the repo. The admin sidebar logo is `public/Icon Logo.png`.
+- **Upload/download sizes:** product images, bundle photos, one pickup photo per order (admin-uploaded), and a customer balance-proof image (via Cloudflare R2 + Next.js Image Optimization). Department, hero, banner, and logo files stay in the repo. The admin sidebar logo is `public/Icon Logo.png`.
 - **Read/write ratio:** heavily read-dominant (browsing catalogue) with occasional writes (checkout, review, warranty registration)
 
 ### 2. Capacity Planning
@@ -690,7 +692,7 @@ At current scale, the realistic bottleneck is not infrastructure — it's **data
 | API Protocol | REST via Route Handlers | Simplest option for a solo dev; GraphQL/gRPC would add complexity with no benefit at this scale |
 | Payments | **Paychangu — Direct Charge** for the **25% deposit** (`deposit_mwk`), by Airtel Money, TNM Mpamba, or bank transfer, on Kanoka’s screen. The **remaining 75% balance** is an independent bank transfer with customer-uploaded proof of payment that admin approves or declines before the order can be updated to ready for collection. Each order has one `PAYMENT` row (`1:1`, PK is charge id, `amount` snapshot). The reported Paychangu fee is stored on that row. A paid bank transfer stores `ours` and `payer` on `bank_details` | The browser never decides that a deposit is paid. Cards stay out (see [Open Items](#open-items)). Level 2 scheduling (customer polling + traffic sweeps + daily cron + daily dashboard comparison) and `nudge_with_polling` webhooks cover unwatched charges; late successes go to `review`; failed payments are final |
 | Real-time strategy | **SWR polling** (not WebSockets/SSE) | Solves the exact problem the dev flagged (order/stock status not reflecting live) with a simple, well-understood pattern — no persistent connection infrastructure to operate. WebSockets would be over-engineering at this scale and adds real operational cost on serverless (connection state doesn't fit the model well) |
-| Image storage | **Vercel Blob** | Same platform as deployment — no extra vendor, works natively with `next/image` |
+| Image storage | **Cloudflare R2** + Next.js Image Optimization | Zero egress fees on public reads, S3-compatible uploads via `@aws-sdk/client-s3`, and compressed `avif`/`webp` delivery cached by Vercel CDN |
 | Email | **Resend** | Modern, developer-friendly transactional email API; specific trigger events to be defined (see Open Items) |
 | Deployment | **Vercel** | Zero-config Next.js hosting, automatic preview deployments per PR, generous free tier |
 | Version control | Git + GitHub | Standard; GitHub → Vercel integration gives CI/CD "for free" |
@@ -708,7 +710,7 @@ Strong consistency preferred over eventual consistency for stock counts and orde
 ### Hosting Plan
 - **Frontend + Backend:** Vercel (single Next.js deployment)
 - **Database + Auth:** Neon (project already created, Neon Auth already enabled)
-- **Object storage:** Vercel Blob
+- **Object storage:** Cloudflare R2 (`appliances` bucket)
 
 ### Domain & DNS
 - Domain purchase and ownership: **client's responsibility** (Kanoka Group), per commercial agreement
