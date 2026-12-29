@@ -535,8 +535,16 @@ export default function DashboardOrdersPage() {
           onMessage={(message) => void save(stageTarget.id, { intent: "edit", message }).then((saved) => saved && closeStage())}
           onArrivalWindow={(days) => void pickArrivalWindow(days)}
           onPhoto={(file) => void uploadPhoto(stageTarget.id, file, stageMode)}
-          onPaymentUnlocked={(newStatus) => {
-            setStageTarget((prev) => (prev ? { ...prev, paymentStatus: newStatus } : prev));
+          onPaymentUnlocked={(newStatus, nextOrderStatus) => {
+            setStageTarget((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    paymentStatus: newStatus,
+                    status: nextOrderStatus ?? prev.status,
+                  }
+                : prev
+            );
             void load();
           }}
         />
@@ -1050,11 +1058,12 @@ function StageDialog({
   onMessage: (message: string) => void;
   onArrivalWindow: (days: 3 | 4) => void;
   onPhoto: (file: File) => void;
-  onPaymentUnlocked: (paymentStatus: PaymentStatus | null) => void;
+  onPaymentUnlocked: (paymentStatus: PaymentStatus | null, orderStatus?: CanonicalStage) => void;
 }) {
   const [message, setMessage] = useState("");
   const [messageReady, setMessageReady] = useState(mode !== "edit");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [depositPaidAtInput, setDepositPaidAtInput] = useState("");
   const [unlocking, setUnlocking] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const proofApproved = order.latestProofStatus === "approved";
@@ -1086,20 +1095,33 @@ function StageDialog({
     ? [...POST_DEPOSIT_STAGES]
     : POST_DEPOSIT_STAGES.filter((stage) => stageIndex(stage) > stageIndex(order.status));
 
-  const toggleSettled = async (settled: boolean) => {
+  const unlockStages = async () => {
+    if (order.paymentStatus === "settled") return;
     setUnlocking(true);
     setUnlockError(null);
     try {
+      const payload: { settled: boolean; depositPaidAt?: string } = { settled: true };
+      if (depositPaidAtInput.trim()) {
+        const parsed = new Date(depositPaidAtInput);
+        if (Number.isNaN(parsed.getTime())) {
+          throw new Error("Please enter a valid deposit paid date and time.");
+        }
+        payload.depositPaidAt = parsed.toISOString();
+      }
       const res = await fetch(`/api/admin/orders/${order.id}/unlock-stages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settled }),
+        body: JSON.stringify(payload),
       });
-      const body = (await res.json().catch(() => null)) as { error?: string; paymentStatus?: PaymentStatus } | null;
-      if (!res.ok) throw new Error(body?.error ?? "Could not update stage lock");
-      onPaymentUnlocked(body?.paymentStatus ?? (settled ? "settled" : null));
+      const body = (await res.json().catch(() => null)) as {
+        error?: string;
+        paymentStatus?: PaymentStatus;
+        orderStatus?: CanonicalStage;
+      } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Could not unlock order stages");
+      onPaymentUnlocked(body?.paymentStatus ?? "settled", body?.orderStatus);
     } catch (err) {
-      setUnlockError(err instanceof Error ? err.message : "Could not update stage lock");
+      setUnlockError(err instanceof Error ? err.message : "Could not unlock order stages");
     } finally {
       setUnlocking(false);
     }
@@ -1170,32 +1192,49 @@ function StageDialog({
           </p>
         )}
         {mode === "edit" && order.paymentStatus !== "success" && (
-          <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-indigo-950/10 bg-stone-150/60 px-4 py-3">
-            <div>
-              <p className="text-xs font-semibold text-indigo-950">Unlock order stages</p>
-              <p className="mt-0.5 text-[0.7rem] text-indigo-950/60">
-                {order.paymentStatus === "settled"
-                  ? "Payment status is Settled. Order stages are unlocked."
-                  : "Mark payment as Settled to unlock stages without changing the order stage."}
-              </p>
-              {unlockError && <p className="mt-1 text-[0.7rem] text-rust">{unlockError}</p>}
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={order.paymentStatus === "settled"}
-              disabled={unlocking || (order.paymentStatus === "settled" && order.status !== "order_pending")}
-              onClick={() => void toggleSettled(order.paymentStatus !== "settled")}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
-                order.paymentStatus === "settled" ? "bg-indigo-950" : "bg-indigo-950/20"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
-                  order.paymentStatus === "settled" ? "translate-x-6" : "translate-x-1"
+          <div className="mt-5 rounded-2xl border border-indigo-950/10 bg-stone-150/60 px-4 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-indigo-950">Unlock order stages</p>
+                <p className="mt-0.5 text-[0.7rem] text-indigo-950/60">
+                  {order.paymentStatus === "settled"
+                    ? "Payment status is Settled. Order stages are unlocked (one-way)."
+                    : "Mark payment as Settled, advance pre-deposit orders to Deposit Paid, and deduct stock once."}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={order.paymentStatus === "settled"}
+                disabled={unlocking || order.paymentStatus === "settled"}
+                onClick={() => void unlockStages()}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
+                  order.paymentStatus === "settled" ? "bg-indigo-950" : "bg-indigo-950/20"
                 }`}
-              />
-            </button>
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                    order.paymentStatus === "settled" ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+            {order.paymentStatus !== "settled" && (
+              <label className="mt-3 block text-[0.7rem] font-medium text-indigo-950/75">
+                Deposit paid date & time (optional)
+                <input
+                  type="datetime-local"
+                  value={depositPaidAtInput}
+                  onChange={(event) => setDepositPaidAtInput(event.target.value)}
+                  disabled={unlocking}
+                  className="mt-1 w-full rounded-xl border border-indigo-950/15 bg-white px-2.5 py-1.5 text-xs text-indigo-950 disabled:opacity-50"
+                />
+                <span className="mt-1 block font-normal text-indigo-950/50">
+                  Leave blank to record the current time.
+                </span>
+              </label>
+            )}
+            {unlockError && <p className="mt-2 text-[0.7rem] text-rust">{unlockError}</p>}
           </div>
         )}
         {!paymentConfirmed ? (

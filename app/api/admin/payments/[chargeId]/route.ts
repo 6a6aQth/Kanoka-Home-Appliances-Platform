@@ -9,9 +9,21 @@ export const dynamic = "force-dynamic";
 
 type RouteCtx = { params: { chargeId: string } };
 
+function resolveInspectMethod(method: string, chargeId: string): Method | null {
+  if (method === "airtel_money" || method === "tnm_mpamba" || method === "bank_transfer") {
+    return method;
+  }
+  if (chargeId.startsWith("airtel-")) return "airtel_money";
+  if (chargeId.startsWith("tnm-")) return "tnm_mpamba";
+  if (chargeId.startsWith("bank-")) return "bank_transfer";
+  return null;
+}
+
 /**
  * Staff on-demand Paychangu check:
  * - Settles if the payment is still pending/expired
+ * - Skips Paychangu lookup for manual-* charges
+ * - Derives Paychangu Method from chargeId prefix when method === 'manual'
  * - Returns the updated payment row and the raw Paychangu response for inspection
  */
 export async function POST(_request: Request, { params }: RouteCtx) {
@@ -30,11 +42,20 @@ export async function POST(_request: Request, { params }: RouteCtx) {
     return NextResponse.json({ error: "Payment not found" }, { status: 404 });
   }
 
-  if (before.status === "pending" || before.status === "expired") {
+  const isManualCharge = chargeId.startsWith("manual-");
+  const inspectMethod = isManualCharge
+    ? null
+    : resolveInspectMethod(String(before.method ?? ""), chargeId);
+
+  if (!isManualCharge && inspectMethod && (before.status === "pending" || before.status === "expired")) {
     await settle(chargeId);
   }
 
-  const rawResult = await getChargeStatus(before.method as Method, chargeId);
+  const rawResult =
+    !isManualCharge && inspectMethod
+      ? await getChargeStatus(inspectMethod, chargeId)
+      : null;
+
   const [updated] = await db`
     SELECT p.id, p.order_id, p.order_number, p.customer_name, p.method, p.mobile,
            p.amount, p.status, p.ids, p.bank_details, p.fee_mwk, p.note,
@@ -66,8 +87,10 @@ export async function POST(_request: Request, { params }: RouteCtx) {
           createdAt: updated.created_at,
         }
       : null,
-    paychangu: rawResult.ok
-      ? { ok: true, state: rawResult.state, raw: rawResult.raw }
-      : { ok: false, http: rawResult.http, kind: rawResult.kind, message: rawResult.message },
+    paychangu: !rawResult
+      ? { ok: false, message: "Manual payment — no Paychangu charge" }
+      : rawResult.ok
+        ? { ok: true, state: rawResult.state, raw: rawResult.raw }
+        : { ok: false, http: rawResult.http, kind: rawResult.kind, message: rawResult.message },
   });
 }
